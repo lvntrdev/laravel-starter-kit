@@ -5,6 +5,14 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.8.8] - 2026-10-31
+
+### Fixed
+
+- **`sk:install` offers the "fresh" reset on a first install over a stock Laravel database.** `laravel new` runs the stock migrations before the kit arrives, so `users.id` is a bigint and the install stops on the uuid schema conflict — but the "Drop all tables and run fresh migrations" option was withheld because those tables already held rows (a visit writes a `sessions` row) or `APP_DEBUG` was off. On a first install (also when resumed with `--resume`) only a production-looking `APP_ENV` or a session that cannot prompt withholds it now; the typed database-name confirmation is still required. Re-installs keep the stricter checks.
+- **The existing-table probe no longer reads other databases on the same MySQL server.** `Schema::getTables()` without a schema lists every database on the server, so a neighbouring app's table (e.g. `activity_log`) failed the row probe as "could not be read" and withheld the reset, and an empty database could be reported as already holding tables. The probe is now scoped to the connection's own database.
+- **The stub `package-lock.json` installs `vite` 7.3.7 and `follow-redirects` 1.16.2.** Vite 7.0.0–7.3.6 carries high-severity advisories ([GHSA-9jrq-w75r-8gcw](https://github.com/advisories/GHSA-9jrq-w75r-8gcw), [GHSA-rq7h-c2jc-7f22](https://github.com/advisories/GHSA-rq7h-c2jc-7f22) and the bundled `launch-editor` ones), and follow-redirects 1.16.0–1.16.1 can forward credential headers across origins, so `npm audit --audit-level=high` failed on a fresh app. New installs get the fixed versions; an existing app runs `npm update vite follow-redirects`.
+
 ## [13.8.7] - 2026-10-18
 
 ### Security

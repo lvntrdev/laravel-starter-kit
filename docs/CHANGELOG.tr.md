@@ -2,6 +2,13 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-10-31 — v13.8.8
+
+### Düzeltildi
+
+- **İlk kurulum, `laravel new`'in zaten migrate ettiği bir veritabanını sıfırlayabiliyor.** Stok `users` tablosu kurulumu durdurduğunda `sk:install` (ve `sk:install --resume`) artık "Drop all tables and run fresh migrations" seçeneğini gizlemiyor; veritabanı adını yazarak onaylıyorsunuz. Aynı MySQL sunucusundaki başka veritabanlarının tablolarını da artık uygulamanın tablosu sanmıyor.
+- **Yeni uygulamalar artık yüksek önemli `npm audit` uyarılarıyla başlamıyor.** Pakette gelen `package-lock.json` artık `vite` 7.3.7 ve `follow-redirects` 1.16.2 kuruyor. Mevcut bir uygulamada `npm update vite follow-redirects` çalıştırın.
+
 ## 2026-10-18 — v13.8.7
 
 ### Güvenlik

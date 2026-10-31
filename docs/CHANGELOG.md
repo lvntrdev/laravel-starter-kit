@@ -2,6 +2,13 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-10-31 — v13.8.8
+
+### Fixed
+
+- **First install can reset a database that `laravel new` already migrated.** When the stock `users` table blocks the install, `sk:install` (and `sk:install --resume`) now offers "Drop all tables and run fresh migrations" after you type the database name, instead of hiding it. It also no longer mistakes tables from other databases on the same MySQL server for your app's tables.
+- **New apps no longer start with high-severity `npm audit` warnings.** The shipped `package-lock.json` now installs `vite` 7.3.7 and `follow-redirects` 1.16.2. In an existing app run `npm update vite follow-redirects`.
+
 ## 2026-10-18 — v13.8.7
 
 ### Security
