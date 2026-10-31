@@ -24,6 +24,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
  *   5. Reaching `fresh` requires a TYPED confirmation; "y" does not authorise it.
  *   6. The genuine case survives: an interactive, debug, leftover-EMPTY-tables
  *      database still gets the option, so this is a narrowing, not a removal.
+ *   7. A FIRST install skips the APP_DEBUG and row checks — a brand-new app
+ *      already carries stock Laravel rows — but never APP_ENV or the prompt.
  *
  * Nothing here runs migrate:fresh. The assertions stop at the DECISION the
  * command reaches — chooseMigrationStrategy() returning 'fresh' is the last
@@ -42,7 +44,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
  */
 final class MfgProbeRunner extends InstallCommand
 {
-    protected $signature = 'sk:test-fresh-guard {--tables=} {--typed=}';
+    protected $signature = 'sk:test-fresh-guard {--tables=} {--typed=} {--first}';
 
     protected $description = 'Test-only: report the migrate:fresh guard decision.';
 
@@ -53,7 +55,7 @@ final class MfgProbeRunner extends InstallCommand
             static fn (string $table): bool => $table !== '',
         ));
 
-        $reason = mfgMethod('destructiveMigrationBlockReason')->invoke($this, $tables);
+        $reason = mfgMethod('destructiveMigrationBlockReason')->invoke($this, $tables, (bool) $this->option('first'));
 
         $this->output->writeln('SKGUARD'.json_encode([
             'canPrompt' => (bool) mfgMethod('canPrompt')->invoke($this),
@@ -356,4 +358,24 @@ it('reports leftover application tables alongside the ledger', function (): void
 
     expect($tables)->toContain('mfg_leftover')
         ->and($tables)->not->toContain('migrations');
+});
+
+// ── 7. First install ──────────────────────────────────────────────────────────
+
+it('offers the option on a first install even when tables hold rows and APP_DEBUG is off', function (): void {
+    config(['app.debug' => false]);
+    mfgSeedTable('mfg_stock_users', withRow: true);
+
+    $probe = mfgProbe(['--tables' => 'mfg_stock_users', '--first' => true]);
+
+    expect($probe['reason'])->toBeNull()
+        ->and($probe['options'])->toBe(['migrate', 'fresh', 'skip']);
+});
+
+it('still withholds the option on a first install under a production APP_ENV or without a prompt', function (): void {
+    expect(mfgProbe(['--first' => true, '--no-interaction' => true])['reason'])->toContain('cannot prompt');
+
+    app()->detectEnvironment(fn (): string => 'production');
+
+    expect(mfgProbe(['--first' => true])['reason'])->toContain('APP_ENV is "production"');
 });

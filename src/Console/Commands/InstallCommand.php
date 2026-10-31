@@ -727,7 +727,7 @@ class InstallCommand extends Command
                 // is not a valid outcome, so this always runs. The destructive
                 // fresh/skip choice inside runMigrations() is untouched — that
                 // one is a genuine safety decision, not installer noise.
-                $this->runMigrations();
+                $this->runMigrations($isFirstInstall);
 
                 // 8. Run seeders
                 $this->runSeeders();
@@ -3183,8 +3183,13 @@ class InstallCommand extends Command
      * re-install onto an all-empty schema is offered the option too. That is
      * deliberate — the row probe is the guarantee that matters, and it blocks
      * the moment any table holds a row.
+     *
+     * A FIRST install is the exception to the row probe: `laravel new` runs the
+     * stock migrations (and a visit writes a session row) before the kit ever
+     * arrives, so "rows exist" is the normal state of a brand-new app, not a
+     * sign of live data. There the typed confirmation is the guard.
      */
-    private function runMigrations(): void
+    private function runMigrations(bool $isFirstInstall = false): void
     {
         $appTables = $this->existingApplicationTables();
 
@@ -3198,7 +3203,7 @@ class InstallCommand extends Command
                 $this->renderSchemaConflictNotice($schemaConflict);
             }
 
-            $action = $this->chooseMigrationStrategy($appTables, $schemaConflict);
+            $action = $this->chooseMigrationStrategy($appTables, $schemaConflict, $isFirstInstall);
 
             if ($action === 'skip') {
                 $this->components->info('Migrations skipped.');
@@ -3246,7 +3251,7 @@ class InstallCommand extends Command
      * @param  string|null  $schemaConflict  Why the existing schema cannot host the kit, from {@see usersTableSchemaConflict()}
      * @return 'migrate'|'fresh'|'skip'
      */
-    private function chooseMigrationStrategy(array $appTables, ?string $schemaConflict = null): string
+    private function chooseMigrationStrategy(array $appTables, ?string $schemaConflict = null, bool $isFirstInstall = false): string
     {
         // A session with no human on the other end is never offered a
         // destructive branch and never has one selected for it. Deciding that
@@ -3260,7 +3265,7 @@ class InstallCommand extends Command
             return 'migrate';
         }
 
-        $blockReason = $this->destructiveMigrationBlockReason($appTables);
+        $blockReason = $this->destructiveMigrationBlockReason($appTables, $isFirstInstall);
 
         if ($blockReason !== null) {
             $this->line('  <fg=gray>The destructive "fresh" option is withheld: '.$blockReason.'.</>');
@@ -3354,7 +3359,10 @@ class InstallCommand extends Command
     private function existingApplicationTables(): array
     {
         try {
-            $tables = Schema::getTables();
+            // Scoped to the connection's own schema: with no argument, MySQL
+            // reports the tables of EVERY database on the server, and a table
+            // from a neighbouring app then fails the row probe as "unreadable".
+            $tables = Schema::getTables(Schema::getCurrentSchemaListing());
         } catch (\Throwable) {
             return [];
         }
@@ -3474,12 +3482,22 @@ class InstallCommand extends Command
      * printed when several hold at once, and "your APP_ENV says production" is
      * more actionable than "there is no TTY".
      *
+     * On a first install only APP_ENV and the prompt check apply: the rows a
+     * brand-new app already carries are stock Laravel's, and the typed
+     * confirmation names the database before anything is dropped.
+     *
      * @param  list<string>  $appTables
      */
-    private function destructiveMigrationBlockReason(array $appTables): ?string
+    private function destructiveMigrationBlockReason(array $appTables, bool $isFirstInstall = false): ?string
     {
         if ($this->isProductionLikeEnvironment()) {
             return sprintf('APP_ENV is "%s"', (string) app()->environment());
+        }
+
+        if ($isFirstInstall) {
+            return $this->canPrompt()
+                ? null
+                : 'this session cannot prompt for confirmation (--no-interaction, CI, or no TTY)';
         }
 
         if (! (bool) config('app.debug')) {
