@@ -27,6 +27,12 @@
             hetzner_bucket: string | null;
             hetzner_endpoint: string | null;
             hetzner_url: string | null;
+            r2_key: string | null;
+            r2_secret: null;
+            r2_secret_is_set: boolean;
+            r2_bucket: string | null;
+            r2_endpoint: string | null;
+            r2_url: string | null;
         };
     }
 
@@ -41,11 +47,12 @@
     const HTTPS = 'https://';
     const withoutScheme = (url: string | null) => (url ?? '').replace(/^https:\/\//i, '');
 
-    // Card-style driver picker.
+    // Driver picker options (`description` is unused by the select).
     const diskOptions = [
         { label: 'sk-setting.storage.local', value: 'local', description: 'sk-setting.storage.local_desc' },
         { label: 'sk-setting.storage.spaces', value: 'do', description: 'sk-setting.storage.spaces_desc' },
         { label: 'sk-setting.storage.hetzner', value: 'hetzner', description: 'sk-setting.storage.hetzner_desc' },
+        { label: 'sk-setting.storage.r2', value: 'r2', description: 'sk-setting.storage.r2_desc' },
         { label: 'sk-setting.storage.s3', value: 's3', description: 'sk-setting.storage.s3_desc' },
     ];
 
@@ -118,12 +125,14 @@
     const providerHeaders = [
         { slot: 'spaces_header', title: 'sk-setting.storage.spaces_title', subtitle: 'sk-setting.storage.spaces_subtitle' },
         { slot: 'hetzner_header', title: 'sk-setting.storage.hetzner_title', subtitle: 'sk-setting.storage.hetzner_subtitle' },
+        { slot: 'r2_header', title: 'sk-setting.storage.r2_title', subtitle: 'sk-setting.storage.r2_subtitle' },
         { slot: 's3_header', title: 'sk-setting.storage.s3_title', subtitle: 'sk-setting.storage.s3_subtitle' },
     ];
 
     const isLocal = (values: Record<string, unknown>) => values.media_disk === 'local';
     const isDo = (values: Record<string, unknown>) => values.media_disk === 'do';
     const isHetzner = (values: Record<string, unknown>) => values.media_disk === 'hetzner';
+    const isR2 = (values: Record<string, unknown>) => values.media_disk === 'r2';
     const isS3 = (values: Record<string, unknown>) => values.media_disk === 's3';
 
     const formConfig = computed(() =>
@@ -154,6 +163,11 @@
                 hetzner_bucket: props.settings.hetzner_bucket ?? '',
                 hetzner_endpoint: withoutScheme(props.settings.hetzner_endpoint),
                 hetzner_url: withoutScheme(props.settings.hetzner_url),
+                r2_key: props.settings.r2_key ?? '',
+                r2_secret: '',
+                r2_bucket: props.settings.r2_bucket ?? '',
+                r2_endpoint: withoutScheme(props.settings.r2_endpoint),
+                r2_url: withoutScheme(props.settings.r2_url),
             })
             .submit({
                 url: adminSettings.update.storage.url(),
@@ -161,15 +175,12 @@
                 preserveScroll: true,
             })
             .addFields(
-                // Vertical layout → kit's bordered radio cards. `sk-fb__cards-row`
-                // lays those cards side-by-side (responsive 2-col grid) per the
-                // design; see formbuilder.css.
-                FB.radio()
+                // Select instead of radio cards: the provider list outgrew the card grid.
+                FB.select()
                     .key('media_disk')
-                    .label(false)
+                    .label('sk-setting.storage.title')
                     .options(diskOptions)
-                    .radioLayout('vertical')
-                    .class('col-span-full sk-fb__cards-row'),
+                    .class('col-span-full'),
 
                 // Local-disk hint (shown when "Local" is selected).
                 FB.slot().key('media_local_hint').visible(isLocal).class('col-span-full'),
@@ -239,6 +250,35 @@
                     .groupPrefix(HTTPS)
                     .placeholder('bucket.fsn1.your-objectstorage.com')
                     .visible(isHetzner)
+                    .optional(),
+
+                // ── Cloudflare R2 ──
+                // No region (the disk pins `auto`) and no autofill: the endpoint
+                // carries the account id and the public URL is an r2.dev or
+                // custom domain, neither derivable from the bucket name.
+                FB.slot().key('r2_header').visible(isR2).class('col-span-full'),
+                FB.inputText().key('r2_key').label('sk-setting.storage.access_key').visible(isR2).optional(),
+                FB.password()
+                    .key('r2_secret')
+                    .label('sk-setting.storage.secret_key')
+                    .toggleMask()
+                    .visible(isR2)
+                    .optional()
+                    .placeholder(secretPlaceholder(props.settings.r2_secret_is_set)),
+                FB.inputText().key('r2_bucket').label('sk-setting.storage.bucket').visible(isR2).optional(),
+                FB.inputText()
+                    .key('r2_endpoint')
+                    .label('sk-setting.storage.endpoint')
+                    .groupPrefix(HTTPS)
+                    .placeholder('<account-id>.r2.cloudflarestorage.com')
+                    .visible(isR2)
+                    .optional(),
+                FB.inputText()
+                    .key('r2_url')
+                    .label('sk-setting.storage.url')
+                    .groupPrefix(HTTPS)
+                    .placeholder('pub-xxxx.r2.dev')
+                    .visible(isR2)
                     .optional(),
 
                 // ── Amazon S3 ──

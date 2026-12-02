@@ -20,7 +20,7 @@ class UpdateStorageSettingsRequest extends FormRequest
     {
         $normalized = [];
 
-        foreach (['spaces', 'aws', 'hetzner'] as $provider) {
+        foreach (['spaces', 'aws', 'hetzner', 'r2'] as $provider) {
             foreach (['endpoint', 'url'] as $field) {
                 $key = "{$provider}_{$field}";
                 $value = $this->input($key);
@@ -48,7 +48,7 @@ class UpdateStorageSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'media_disk' => ['required', 'string', 'in:local,do,s3,hetzner'],
+            'media_disk' => ['required', 'string', 'in:local,do,s3,hetzner,r2'],
             'spaces_key' => ['nullable', 'string', 'max:255'],
             'spaces_secret' => ['nullable', 'string', 'max:255'],
             'spaces_region' => ['nullable', 'string', 'max:50'],
@@ -67,6 +67,11 @@ class UpdateStorageSettingsRequest extends FormRequest
             'hetzner_bucket' => ['nullable', 'string', 'max:255'],
             'hetzner_endpoint' => ['nullable', 'url', 'max:255'],
             'hetzner_url' => ['nullable', 'url', 'max:255'],
+            'r2_key' => ['nullable', 'string', 'max:255'],
+            'r2_secret' => ['nullable', 'string', 'max:255'],
+            'r2_bucket' => ['nullable', 'string', 'max:255'],
+            'r2_endpoint' => ['nullable', 'url', 'max:255'],
+            'r2_url' => ['nullable', 'url', 'max:255'],
         ];
     }
 }

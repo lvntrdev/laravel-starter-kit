@@ -97,6 +97,12 @@
                 hetzner_bucket: string | null;
                 hetzner_endpoint: string | null;
                 hetzner_url: string | null;
+                r2_key: string | null;
+                r2_secret: null;
+                r2_secret_is_set: boolean;
+                r2_bucket: string | null;
+                r2_endpoint: string | null;
+                r2_url: string | null;
             };
             file_manager: {
                 max_size_mb: number;

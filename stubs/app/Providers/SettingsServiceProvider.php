@@ -334,6 +334,13 @@ class SettingsServiceProvider extends ServiceProvider
                     config(["filesystems.disks.hetzner.{$field}" => $storage["hetzner_{$field}"]]);
                 }
             }
+
+            // Cloudflare R2 (region is fixed to `auto` on the disk itself)
+            foreach (['key', 'secret', 'bucket', 'endpoint', 'url'] as $field) {
+                if ($storage["r2_{$field}"] ?? null) {
+                    config(["filesystems.disks.r2.{$field}" => $storage["r2_{$field}"]]);
+                }
+            }
         }
 
         // File Manager — push DB-stored upload constraints into the package config

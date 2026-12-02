@@ -262,11 +262,12 @@ class SettingsDefaultsQuery
         $spacesSecret = $stored['spaces_secret'] ?? config('filesystems.disks.do.secret');
         $awsSecret = $stored['aws_secret'] ?? config('filesystems.disks.s3.secret');
         $hetznerSecret = $stored['hetzner_secret'] ?? config('filesystems.disks.hetzner.secret');
+        $r2Secret = $stored['r2_secret'] ?? config('filesystems.disks.r2.secret');
 
         return [
             'media_disk' => $stored['media_disk'] ?? config('media-library.disk_name'),
             'spaces_key' => $stored['spaces_key'] ?? config('filesystems.disks.do.key'),
-            // Never expose S3/Spaces/Hetzner secrets; only tell the UI whether one exists.
+            // Never expose S3/Spaces/Hetzner/R2 secrets; only tell the UI whether one exists.
             'spaces_secret' => null,
             'spaces_secret_is_set' => $this->isFilled($spacesSecret),
             'spaces_region' => $stored['spaces_region'] ?? config('filesystems.disks.do.region'),
@@ -287,6 +288,12 @@ class SettingsDefaultsQuery
             'hetzner_bucket' => $stored['hetzner_bucket'] ?? config('filesystems.disks.hetzner.bucket'),
             'hetzner_endpoint' => $stored['hetzner_endpoint'] ?? config('filesystems.disks.hetzner.endpoint'),
             'hetzner_url' => $stored['hetzner_url'] ?? config('filesystems.disks.hetzner.url'),
+            'r2_key' => $stored['r2_key'] ?? config('filesystems.disks.r2.key'),
+            'r2_secret' => null,
+            'r2_secret_is_set' => $this->isFilled($r2Secret),
+            'r2_bucket' => $stored['r2_bucket'] ?? config('filesystems.disks.r2.bucket'),
+            'r2_endpoint' => $stored['r2_endpoint'] ?? config('filesystems.disks.r2.endpoint'),
+            'r2_url' => $stored['r2_url'] ?? config('filesystems.disks.r2.url'),
         ];
     }
 

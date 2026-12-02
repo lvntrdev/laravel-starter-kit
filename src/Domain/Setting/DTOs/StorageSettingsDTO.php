@@ -29,6 +29,11 @@ readonly class StorageSettingsDTO extends BaseDTO
         public ?string $hetznerBucket = null,
         public ?string $hetznerEndpoint = null,
         public ?string $hetznerUrl = null,
+        public ?string $r2Key = null,
+        public ?string $r2Secret = null,
+        public ?string $r2Bucket = null,
+        public ?string $r2Endpoint = null,
+        public ?string $r2Url = null,
     ) {}
 
     /**
@@ -56,6 +61,11 @@ readonly class StorageSettingsDTO extends BaseDTO
             hetznerBucket: $data['hetzner_bucket'] ?? null,
             hetznerEndpoint: $data['hetzner_endpoint'] ?? null,
             hetznerUrl: $data['hetzner_url'] ?? null,
+            r2Key: $data['r2_key'] ?? null,
+            r2Secret: $data['r2_secret'] ?? null,
+            r2Bucket: $data['r2_bucket'] ?? null,
+            r2Endpoint: $data['r2_endpoint'] ?? null,
+            r2Url: $data['r2_url'] ?? null,
         );
     }
 
@@ -81,6 +91,10 @@ readonly class StorageSettingsDTO extends BaseDTO
             'hetzner_bucket' => $this->hetznerBucket,
             'hetzner_endpoint' => $this->hetznerEndpoint,
             'hetzner_url' => $this->hetznerUrl,
+            'r2_key' => $this->r2Key,
+            'r2_bucket' => $this->r2Bucket,
+            'r2_endpoint' => $this->r2Endpoint,
+            'r2_url' => $this->r2Url,
         ];
 
         // Omit secrets when blank so the existing stored values are preserved.
@@ -94,6 +108,10 @@ readonly class StorageSettingsDTO extends BaseDTO
 
         if ($this->hetznerSecret !== null && $this->hetznerSecret !== '') {
             $data['hetzner_secret'] = $this->hetznerSecret;
+        }
+
+        if ($this->r2Secret !== null && $this->r2Secret !== '') {
+            $data['r2_secret'] = $this->r2Secret;
         }
 
         return $data;

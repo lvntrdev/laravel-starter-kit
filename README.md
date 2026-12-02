@@ -54,7 +54,7 @@ Searchable, filterable datatables with server-side pagination, column toggles an
 
 ### File manager
 
-Folders, favourites, trash with a retention period, image/video/PDF previews, storage quota — on local disk, Amazon S3, DigitalOcean Spaces or Hetzner Object Storage.
+Folders, favourites, trash with a retention period, image/video/PDF previews, storage quota — on local disk, Amazon S3, DigitalOcean Spaces, Hetzner Object Storage or Cloudflare R2.
 
 <table>
   <tr>

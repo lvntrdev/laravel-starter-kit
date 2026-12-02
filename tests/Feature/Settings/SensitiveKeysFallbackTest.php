@@ -84,6 +84,7 @@ it('encrypts sensitive setting writes via the fallback when config is absent', f
     'storage.spaces_secret',
     'storage.aws_secret',
     'storage.hetzner_secret',
+    'storage.r2_secret',
     'turnstile.secret_key',
     'postman.api_key',
     'apidog.access_token',

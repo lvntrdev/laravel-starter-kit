@@ -75,6 +75,11 @@ class _03_SettingSeeder extends Seeder
                 'hetzner_bucket' => config('filesystems.disks.hetzner.bucket'),
                 'hetzner_endpoint' => config('filesystems.disks.hetzner.endpoint'),
                 'hetzner_url' => config('filesystems.disks.hetzner.url'),
+                'r2_key' => config('filesystems.disks.r2.key'),
+                'r2_secret' => config('filesystems.disks.r2.secret'),
+                'r2_bucket' => config('filesystems.disks.r2.bucket'),
+                'r2_endpoint' => config('filesystems.disks.r2.endpoint'),
+                'r2_url' => config('filesystems.disks.r2.url'),
             ],
             'file_manager' => [
                 'max_size_mb' => '10',

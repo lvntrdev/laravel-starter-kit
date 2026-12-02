@@ -54,7 +54,7 @@ Server-side sayfalama, kolon gösterme/gizleme ve bulk action destekli, aranabil
 
 ### Dosya yöneticisi
 
-Klasörler, favoriler, saklama süreli çöp kutusu, görsel/video/PDF önizlemeleri, depolama kotası — yerel disk, Amazon S3, DigitalOcean Spaces ya da Hetzner Object Storage üzerinde.
+Klasörler, favoriler, saklama süreli çöp kutusu, görsel/video/PDF önizlemeleri, depolama kotası — yerel disk, Amazon S3, DigitalOcean Spaces, Hetzner Object Storage ya da Cloudflare R2 üzerinde.
 
 <table>
   <tr>

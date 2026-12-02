@@ -25,3 +25,19 @@ it('adds https to scheme-less storage endpoints and urls', function (): void {
         ->and($request->input('aws_url'))->toBe('http://cdn.example.test')
         ->and($request->input('aws_endpoint'))->toBeNull();
 });
+
+it('accepts r2 as a media disk and normalizes its endpoint', function (): void {
+    $request = UpdateStorageSettingsRequest::create('/', 'PUT', [
+        'media_disk' => 'r2',
+        'r2_endpoint' => 'abc123.r2.cloudflarestorage.com/',
+        'r2_url' => 'pub-abc.r2.dev',
+    ]);
+
+    (new ReflectionMethod($request, 'prepareForValidation'))->invoke($request);
+
+    $validator = validator($request->all(), $request->rules());
+
+    expect($validator->passes())->toBeTrue()
+        ->and($request->input('r2_endpoint'))->toBe('https://abc123.r2.cloudflarestorage.com')
+        ->and($request->input('r2_url'))->toBe('https://pub-abc.r2.dev');
+});
