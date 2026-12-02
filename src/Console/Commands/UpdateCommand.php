@@ -225,6 +225,14 @@ class UpdateCommand extends Command
         // consumer's own dependencies and scripts survive every update.
         'package.json',
         'node_modules/',
+        // The installer edits both after publishing them (provider registration,
+        // sk:eject's Event::listen bindings), so they never match the stub and a
+        // copy — even with --force — would drop those lines: the ejected User/Role
+        // audit events would lose their listeners. Install-owned from then on.
+        // ponytail: a future stub change to either file must ship as a targeted
+        // injection, not a stub edit.
+        'app/Providers/DomainServiceProvider.php',
+        'bootstrap/providers.php',
     ];
 
     /**
@@ -2170,6 +2178,23 @@ PHP;
     }
 
     /**
+     * Whether sk:eject made this directory consumer-owned: any file under it
+     * carries the '__ejected__' stamp (the first install ejects User + Role).
+     *
+     * @param  array<string, string>  $hashes
+     */
+    private function isEjectedDirectory(string $directory, array $hashes): bool
+    {
+        foreach ($hashes as $path => $record) {
+            if ($record === '__ejected__' && str_starts_with(str_replace('\\', '/', (string) $path), $directory)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Print an informational notice about vendor-resident paths that are still
      * present in the application. Shown only when at least one such path exists.
      * No automatic cleanup is performed — the user decides.
@@ -2177,16 +2202,22 @@ PHP;
     private function printVendorResidentNotice(): void
     {
         $present = [];
+        $hashes = $this->loadHashRegistry();
 
         foreach (self::VENDOR_RESIDENT_PATHS as $path) {
             $target = base_path($path);
 
             if (str_ends_with($path, '/')) {
-                if ($this->files->isDirectory($target)) {
+                if ($this->files->isDirectory($target) && ! $this->isEjectedDirectory($path, $hashes)) {
                     $present[] = $path;
                 }
             } else {
-                if ($this->files->exists($target)) {
+                $stub = StarterKitServiceProvider::stubsPath($path);
+
+                // A file the kit itself ships as a stub (the thin
+                // App\Exceptions\ApiException subclass) shadows nothing while untouched.
+                if ($this->files->exists($target)
+                    && ! ($this->files->exists($stub) && $this->filesAreIdentical($stub, $target))) {
                     $present[] = $path;
                 }
             }

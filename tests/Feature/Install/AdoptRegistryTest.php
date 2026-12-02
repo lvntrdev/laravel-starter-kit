@@ -93,6 +93,18 @@ it('records the SHIPPED stub hash for an adopted target, never the bytes on disk
         ->and($registry['adopted'])->toBe(1);
 });
 
+it('keeps sk:eject ownership stamps through a registry rebuild', function (): void {
+    // The first install ejects User + Role before it writes the registry;
+    // losing the stamp makes sk:update call the kit's own eject a stale copy.
+    iciBoot(['config/settings.php' => 'CONSUMER OWN FILE']);
+    adrRegistry(['app/Domain/User/Actions/CreateUserAction.php' => '__ejected__']);
+
+    [$command] = iciCommand();
+    $registry = iciInvoke($command, 'buildStubHashRegistry');
+
+    expect($registry['hashes']['app/Domain/User/Actions/CreateUserAction.php'])->toBe('__ejected__');
+});
+
 it('leaves an absent stub target out of the registry entirely', function (): void {
     // The documented `missing` count. No record means a later sk:install treats
     // the path as new and publishes it — --adopt cannot distinguish "deliberately

@@ -4795,7 +4795,14 @@ class InstallCommand extends Command
      */
     private function buildStubHashRegistry(): array
     {
-        $hashes = [];
+        // Ownership stamps outlive a registry rebuild: sk:eject (run by the
+        // first install itself for User + Role) marks the copied runtime
+        // '__ejected__', and dropping that here would make sk:update read the
+        // kit's own eject as a stale app copy shadowing vendor.
+        $hashes = array_filter(
+            $this->loadHashRegistry(),
+            fn (mixed $record): bool => $record === '__ejected__',
+        );
         $adopted = 0;
         $missing = 0;
         $skippedCount = 0;
