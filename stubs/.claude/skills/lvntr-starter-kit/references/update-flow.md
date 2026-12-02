@@ -58,7 +58,7 @@ The kit tracks every published file in `storage/starter-kit/hashes.json`
 ## Before `sk:update` — the Composer step
 
 ```bash
-composer sk-update        # = composer update lvntr/laravel-starter-kit -W, then php artisan sk:update
+composer sk-update        # = composer update lvntr/laravel-starter-kit -W -m, then php artisan sk:update
 # or, when the app's composer.json has no sk-update script yet:
 composer update lvntr/laravel-starter-kit -W
 ```
@@ -85,7 +85,8 @@ composer update lvntr/laravel-starter-kit -W
 
 `php artisan sk:doctor` flags both cases (missing or root-pinned kit
 dependency) under **Kit Dependencies**; `sk:update` also warns and, in an
-interactive terminal, offers to run the `-W` update.
+interactive terminal, offers to run the update (`-W -m`: other packages move
+only when the new kit release needs them).
 
 To customize something that runs from vendor: **publish it** (`sk:publish` —
 components, composables, plugins, lang, config, helpers…) or **eject the

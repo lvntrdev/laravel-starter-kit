@@ -20,8 +20,11 @@ use Throwable;
  */
 final class KitDependencies
 {
-    /** Root composer.json script that updates the kit with `-W`, then runs `sk:update`. */
+    /** Root composer.json script that updates the kit with `-W -m`, then runs `sk:update`. */
     public const UPDATE_SCRIPT = 'sk-update';
+
+    /** Set on the `sk:update` that a self-update re-launched, so it never self-updates again. */
+    public const SELF_UPDATED_ENV = 'SK_UPDATE_SELF_UPDATED';
 
     private const PACKAGIST_METADATA = 'https://repo.packagist.org/p2/lvntr/laravel-starter-kit.json';
 
@@ -148,10 +151,46 @@ final class KitDependencies
     }
 
     /**
+     * Whether `sk:update` should update the kit through Composer itself before
+     * it runs, so a `composer update` without `-W` (or none at all) cannot leave
+     * the app on an older release.
+     *
+     * Only for an interactive, non-dry run: a deploy (`--no-interaction`) must
+     * never rewrite composer.lock on its own. Skipped inside a Composer script
+     * (`composer sk-update` already ran Composer) and in the
+     * re-launched updater, so it can never loop.
+     */
+    public static function shouldSelfUpdate(?string $heldBackBy, bool $interactive, bool $dryRun): bool
+    {
+        return $heldBackBy !== null
+            && $interactive
+            && ! $dryRun
+            && getenv('COMPOSER_BINARY') === false
+            && getenv(self::SELF_UPDATED_ENV) === false;
+    }
+
+    /**
+     * Composer arguments that update the kit to its newest release while
+     * moving other packages only as far as that release requires: `-W` lets
+     * a raised dependency floor through (the app must never stay on an older
+     * kit), `-m` (Composer 2.7+) keeps every package that can stay locked
+     * where it is, so the app's own packages are not bumped along the way.
+     */
+    public const UPDATE_ARGS = ['update', 'lvntr/laravel-starter-kit', '-W', '-m'];
+
+    /** The `sk-update` body 13.8.5–13.8.8 wrote; replaced by the current one. */
+    private const LEGACY_UPDATE_SCRIPT = [
+        'Composer\\Config::disableProcessTimeout',
+        '@composer update lvntr/laravel-starter-kit -W',
+        '@php artisan sk:update --ansi',
+    ];
+
+    /**
      * Add the `sk-update` script to the app's composer.json, so updating the
-     * kit is one command that cannot forget `-W`: `composer sk-update`.
+     * kit is one command with no flags to remember: `composer sk-update`.
      * `sk:update` runs as a separate process after Composer, so it is the NEW
-     * release's updater. An existing script of that name is left alone.
+     * release's updater. A script of that name the user wrote is left alone;
+     * the kit's own older body is upgraded.
      */
     public static function ensureUpdateScript(?string $rootComposerJsonPath = null): bool
     {
@@ -171,13 +210,15 @@ final class KitDependencies
 
             $root->scripts ??= new stdClass;
 
-            if (! $root->scripts instanceof stdClass || property_exists($root->scripts, self::UPDATE_SCRIPT)) {
+            if (! $root->scripts instanceof stdClass
+                || (property_exists($root->scripts, self::UPDATE_SCRIPT)
+                    && $root->scripts->{self::UPDATE_SCRIPT} !== self::LEGACY_UPDATE_SCRIPT)) {
                 return false;
             }
 
             $root->scripts->{self::UPDATE_SCRIPT} = [
                 'Composer\\Config::disableProcessTimeout',
-                '@composer update lvntr/laravel-starter-kit -W',
+                '@composer '.implode(' ', self::UPDATE_ARGS),
                 '@php artisan sk:update --ansi',
             ];
 

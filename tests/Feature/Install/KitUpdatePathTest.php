@@ -51,14 +51,47 @@ test('ensureUpdateScript adds sk-update once, keeps empty sections and never ove
             ->and($decoded['scripts']['test'])->toBe('pest')
             ->and($decoded['scripts']['sk-update'])->toBe([
                 'Composer\\Config::disableProcessTimeout',
-                '@composer update lvntr/laravel-starter-kit -W',
+                '@composer update lvntr/laravel-starter-kit -W -m',
                 '@php artisan sk:update --ansi',
             ]);
+
+        // The 13.8.5–13.8.8 body is the kit's own: upgraded to `-W -m`.
+        file_put_contents($path, json_encode(['scripts' => ['sk-update' => [
+            'Composer\\Config::disableProcessTimeout',
+            '@composer update lvntr/laravel-starter-kit -W',
+            '@php artisan sk:update --ansi',
+        ]]]));
+        expect(KitDependencies::ensureUpdateScript($path))->toBeTrue()
+            ->and(json_decode((string) file_get_contents($path), true)['scripts']['sk-update'][1])
+            ->toBe('@composer update lvntr/laravel-starter-kit -W -m');
 
         file_put_contents($path, '{"scripts": {"sk-update": "my-own"}}');
         expect(KitDependencies::ensureUpdateScript($path))->toBeFalse()
             ->and(json_decode((string) file_get_contents($path), true)['scripts']['sk-update'])->toBe('my-own');
     } finally {
         unlink($path);
+    }
+});
+
+test('shouldSelfUpdate only fires for an interactive real run outside Composer and never twice', function () {
+    $composerBinary = getenv('COMPOSER_BINARY');
+    putenv('COMPOSER_BINARY');
+    putenv(KitDependencies::SELF_UPDATED_ENV);
+
+    try {
+        expect(KitDependencies::shouldSelfUpdate('v13.8.9', interactive: true, dryRun: false))->toBeTrue()
+            ->and(KitDependencies::shouldSelfUpdate(null, interactive: true, dryRun: false))->toBeFalse()
+            ->and(KitDependencies::shouldSelfUpdate('v13.8.9', interactive: false, dryRun: false))->toBeFalse()
+            ->and(KitDependencies::shouldSelfUpdate('v13.8.9', interactive: true, dryRun: true))->toBeFalse();
+
+        putenv(KitDependencies::SELF_UPDATED_ENV.'=1');
+        expect(KitDependencies::shouldSelfUpdate('v13.8.9', interactive: true, dryRun: false))->toBeFalse();
+        putenv(KitDependencies::SELF_UPDATED_ENV);
+
+        putenv('COMPOSER_BINARY=/usr/local/bin/composer');
+        expect(KitDependencies::shouldSelfUpdate('v13.8.9', interactive: true, dryRun: false))->toBeFalse();
+    } finally {
+        putenv(KitDependencies::SELF_UPDATED_ENV);
+        putenv($composerBinary === false ? 'COMPOSER_BINARY' : "COMPOSER_BINARY={$composerBinary}");
     }
 });

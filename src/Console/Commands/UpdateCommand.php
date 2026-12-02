@@ -14,6 +14,7 @@ use Lvntr\StarterKit\StarterKitServiceProvider;
 use Lvntr\StarterKit\Support\DocsLink;
 use Lvntr\StarterKit\Support\KitDependencies;
 use Lvntr\StarterKit\Support\KitVersion;
+use Symfony\Component\Process\Process;
 
 use function Laravel\Prompts\confirm;
 use function Laravel\Prompts\multiselect;
@@ -535,6 +536,62 @@ class UpdateCommand extends Command
     /** Set when mergePackageJson() moved a version constraint the app already had — see printSummary(). */
     private bool $dependencyVersionsChanged = false;
 
+    /**
+     * Update the kit through Composer, then hand over to the NEW release's
+     * `sk:update` in a fresh process. Nothing kit-side may run in this process
+     * after Composer: its classes on disk are the new release now.
+     */
+    private function selfUpdate(string $latest): int
+    {
+        $base = base_path();
+        $composer = $this->findComposerBinary();
+
+        $this->newLine();
+        $this->line('  <fg=cyan>composer '.implode(' ', KitDependencies::UPDATE_ARGS).'</>');
+
+        if ($this->runPassthrough([...$composer, ...KitDependencies::UPDATE_ARGS], $base, []) !== 0) {
+            $this->components->error('Composer could not update the kit.');
+            $this->line('  <fg=gray>`composer why-not lvntr/laravel-starter-kit '.ltrim($latest, 'v').'` names the blocker.</>');
+
+            return self::FAILURE;
+        }
+
+        $args = [PHP_BINARY, 'artisan', 'sk:update'];
+
+        if ($this->option('force')) {
+            $args[] = '--force';
+        }
+
+        if ($this->option('without-ai-skill')) {
+            $args[] = '--without-ai-skill';
+        }
+
+        if (is_string($this->option('report')) && $this->option('report') !== '') {
+            $args[] = '--report='.$this->option('report');
+        }
+
+        if ($this->output->isDecorated()) {
+            $args[] = '--ansi';
+        }
+
+        return $this->runPassthrough($args, $base, [KitDependencies::SELF_UPDATED_ENV => '1']);
+    }
+
+    /**
+     * Run a child process attached to the operator's terminal, so Composer and
+     * the re-launched updater can prompt. Only called when a TTY is available.
+     *
+     * @param  list<string>  $command
+     * @param  array<string, string>  $env
+     */
+    private function runPassthrough(array $command, string $cwd, array $env): int
+    {
+        $process = new Process($command, $cwd, $env, null, null);
+        $process->setTty(true);
+
+        return $process->run();
+    }
+
     public function handle(): int
     {
         if (! $this->option('dry-run') && $this->isPackageSourceTree()) {
@@ -552,10 +609,20 @@ class UpdateCommand extends Command
 
         $heldBackBy = KitDependencies::heldBackBy();
 
+        // A TTY for the child too: without one Composer and the re-launched
+        // updater cannot read answers, and their prompts fall to defaults.
+        $canPrompt = $this->input->isInteractive() && defined('STDIN') && stream_isatty(STDIN)
+            && Process::isTtySupported();
+
+        if (KitDependencies::shouldSelfUpdate($heldBackBy, $canPrompt, (bool) $this->option('dry-run'))
+            && confirm("Kit {$heldBackBy} is out (installed: ".KitVersion::tag().'). Update it now and continue with the new updater?', default: true)) {
+            return $this->selfUpdate((string) $heldBackBy);
+        }
+
         if ($heldBackBy !== null) {
-            $this->components->warn('Composer kept the kit at '.KitVersion::tag().' although '.$heldBackBy.' is out — this run applies the older release.');
-            $this->line('  <fg=gray>Update the kit first, then run sk:update again:</>');
-            $this->line('  <fg=cyan>composer update lvntr/laravel-starter-kit -W</>');
+            $this->components->warn('Installed kit is '.KitVersion::tag().', but '.$heldBackBy.' is out — this run applies the older release.');
+            $this->line('  <fg=gray>Update the kit first (this also runs sk:update):</>');
+            $this->line('  <fg=cyan>composer '.KitDependencies::UPDATE_SCRIPT.'</>');
             $this->line('  <fg=gray>Still stuck? `composer why-not lvntr/laravel-starter-kit '.ltrim($heldBackBy, 'v').'` names the blocker.</>');
             $this->newLine();
         }
@@ -1752,7 +1819,7 @@ class UpdateCommand extends Command
 
     /**
      * Inject the kit's S3-compatible disks (DigitalOcean Spaces, Hetzner Object
-     * Storage) into config/filesystems.php when not already present.
+     * Storage, Cloudflare R2) into config/filesystems.php when not already present.
      */
     private function injectFilesystemsConfig(): void
     {
@@ -1763,7 +1830,10 @@ class UpdateCommand extends Command
         }
 
         // disk name => env prefix
-        foreach (['do' => 'DO_SPACES', 'hetzner' => 'HETZNER_S3'] as $name => $env) {
+        foreach (['do' => 'DO_SPACES', 'hetzner' => 'HETZNER_S3', 'r2' => 'R2'] as $name => $env) {
+            // R2 has no regions; the S3 client still needs one and R2 expects `auto`.
+            $region = $name === 'r2' ? "env('{$env}_REGION', 'auto')" : "env('{$env}_REGION')";
+
             $content = $this->files->get($configPath);
 
             // Check if the disk is already inside the 'disks' section
@@ -1788,7 +1858,7 @@ class UpdateCommand extends Command
             'driver' => 's3',
             'key' => env('{$env}_KEY'),
             'secret' => env('{$env}_SECRET'),
-            'region' => env('{$env}_REGION'),
+            'region' => {$region},
             'bucket' => env('{$env}_BUCKET'),
             'endpoint' => env('{$env}_ENDPOINT'),
             'url' => env('{$env}_URL'),
@@ -2332,7 +2402,7 @@ PHP;
             return;
         }
 
-        $command = [...$this->findComposerBinary(), 'update', 'lvntr/laravel-starter-kit', '-W'];
+        $command = [...$this->findComposerBinary(), ...KitDependencies::UPDATE_ARGS];
         $printable = implode(' ', $command);
 
         $this->newLine();

@@ -24,7 +24,9 @@ composer update lvntr/laravel-starter-kit -W
 
 `-W`'yi atlamayın. O olmadan Composer kit'in kendi bağımlılıklarını lock'taki sürümlerinde bırakır; yeni bir kit sürümü daha yeni bir bağımlılık istediğinde (13.8.2, `lvntr/api-dock` `~0.0.8` istiyor) hata vermek yerine eski lock'a hâlâ uyan en yeni kit sürümünü sessizce kurar.
 
-**Tek komutla:** `sk:install` ve `sk:update` (13.8.5+) `composer.json` dosyanıza bir `sk-update` scripti ekler. `composer sk-update` yukarıdaki komutu, ardından `php artisan sk:update`'i ayrı bir süreç olarak çalıştırır; böylece güncelleyici yeni sürümünkidir ve `-W` unutulamaz. Aynı adla sizin yazdığınız bir script varsa ona dokunulmaz.
+**`sk:update` kit'i kendisi günceller (13.8.9+):** major hattınızda daha yeni bir kit sürümü varsa, terminalde etkileşimli çalışan `php artisan sk:update` sizin yerinize `composer update lvntr/laravel-starter-kit -W -m` çalıştırmayı önerir ve ardından yeni sürümün güncelleyicisiyle devam eder; böylece `-W`'siz (ya da hiç yapılmamış) bir `composer update` sizi eski kit'te bırakmaz. `-m` (`--minimal-changes`, Composer 2.7+) diğer paketleri, yeni kit sürümü daha yenisini istemedikçe lock'taki sürümlerinde tutar. `--dry-run`, `--no-interaction` (deploy, CI) ve `composer sk-update` `sk:update` içinden Composer çalıştırmaz; yalnızca uyarır.
+
+**Tek komutla:** `sk:install` ve `sk:update` (13.8.5+) `composer.json` dosyanıza bir `sk-update` scripti ekler. `composer sk-update` önce `composer update lvntr/laravel-starter-kit -W -m`, ardından `php artisan sk:update`'i ayrı bir süreç olarak çalıştırır; böylece güncelleyici yeni sürümünkidir ve hatırlanacak bir bayrak yoktur. Aynı adla sizin yazdığınız bir script varsa ona dokunulmaz; kit'in 13.8.5–13.8.8'de yazdığı gövde (`-m`'siz `-W`) güncellenir.
 
 `sk:update` ve `sk:doctor` (13.8.5+) ayrıca aynı major hatta daha yeni bir kit sürümü olup olmadığını Packagist'e sorar; Composer sizi eskisinde bıraktıysa bunu söyler ve engeli gösteren `composer why-not lvntr/laravel-starter-kit <sürüm>` komutunu yazdırır. Çevrimdışıyken bu kontrol atlanır.
 
