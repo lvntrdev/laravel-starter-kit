@@ -4,6 +4,7 @@ namespace Lvntr\StarterKit\Console\Commands;
 
 use App\Models\User;
 use Composer\Autoload\ClassLoader;
+use Dotenv\Dotenv;
 use Illuminate\Console\Command;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Filesystem\Filesystem;
@@ -1689,7 +1690,33 @@ class InstallCommand extends Command
             return;
         }
 
-        if (! confirm('Configure database connection?', default: true)) {
+        // Prefill from the existing .env so an app that already points at
+        // MySQL/MariaDB is not re-asked for values it already has.
+        $envPath = base_path('.env');
+        $current = $this->files->exists($envPath)
+            ? Dotenv::parse($this->files->get($envPath))
+            : [];
+        $currentDriver = $current['DB_CONNECTION'] ?? null;
+        $hasMysqlEnv = in_array($currentDriver, ['mysql', 'mariadb'], true);
+
+        $label = $hasMysqlEnv
+            ? sprintf(
+                'Change database connection? (.env: %s %s@%s:%s/%s)',
+                $currentDriver,
+                $current['DB_USERNAME'] ?? '',
+                $current['DB_HOST'] ?? '',
+                $current['DB_PORT'] ?? '',
+                $current['DB_DATABASE'] ?? '',
+            )
+            : 'Configure database connection?';
+
+        if (! confirm($label, default: ! $hasMysqlEnv)) {
+            // Keeping .env: the app may have booted before ensureEnvFile()
+            // seeded it, so push the kept values into the running config too.
+            if ($hasMysqlEnv) {
+                $this->applyDatabaseConfig($currentDriver, $current);
+            }
+
             return;
         }
 
@@ -1701,16 +1728,22 @@ class InstallCommand extends Command
                 'mysql' => 'MySQL',
                 'mariadb' => 'MariaDB',
             ],
-            default: 'mysql',
+            default: $hasMysqlEnv ? $currentDriver : 'mysql',
         );
 
         $envValues = ['DB_CONNECTION' => $driver];
 
-        $host = text(label: 'Database host', default: '127.0.0.1', required: true);
-        $port = text(label: 'Database port', default: '3306', required: true);
-        $database = text(label: 'Database name', default: 'starter_kit', required: true);
-        $username = text(label: 'Database username', default: 'root', required: true);
-        $password = text(label: 'Database password', default: '');
+        $host = text(label: 'Database host', default: $current['DB_HOST'] ?? '127.0.0.1', required: true);
+        $port = text(label: 'Database port', default: $current['DB_PORT'] ?? '3306', required: true);
+        $database = text(label: 'Database name', default: $current['DB_DATABASE'] ?? 'starter_kit', required: true);
+        $username = text(label: 'Database username', default: $current['DB_USERNAME'] ?? 'root', required: true);
+        // Masked, never prefilled: a blank answer keeps the password already in .env.
+        $currentPassword = $current['DB_PASSWORD'] ?? '';
+        $password = password(
+            label: 'Database password',
+            hint: $currentPassword !== '' ? 'Leave blank to keep the current password.' : '',
+        );
+        $password = $password === '' ? $currentPassword : $password;
 
         $envValues['DB_HOST'] = $host;
         $envValues['DB_PORT'] = $port;
@@ -1721,21 +1754,30 @@ class InstallCommand extends Command
         // Write to .env
         $this->updateEnvFile($envValues);
 
-        // Reload config so Laravel picks up the new values
-        $this->laravel['config']->set('database.default', $driver);
-        $this->laravel['config']->set("database.connections.{$driver}.host", $envValues['DB_HOST']);
-        $this->laravel['config']->set("database.connections.{$driver}.port", $envValues['DB_PORT']);
-        $this->laravel['config']->set("database.connections.{$driver}.database", $envValues['DB_DATABASE']);
-        $this->laravel['config']->set("database.connections.{$driver}.username", $envValues['DB_USERNAME']);
-        $this->laravel['config']->set("database.connections.{$driver}.password", $envValues['DB_PASSWORD']);
-
-        // Purge old connection so new config is used
-        DB::purge();
+        $this->applyDatabaseConfig($driver, $envValues);
 
         // The connection itself is tested by requireDatabaseConnection(), which
         // handle() calls right after this step.
         $this->newLine();
         $this->components->info('Database settings written to .env.');
+    }
+
+    /**
+     * Point the running app at the given DB_* values and drop the old
+     * connection, so requireDatabaseConnection() tests what .env says.
+     *
+     * @param  array<string, string>  $env
+     */
+    private function applyDatabaseConfig(string $driver, array $env): void
+    {
+        $config = $this->laravel['config'];
+        $config->set('database.default', $driver);
+
+        foreach (['host' => 'DB_HOST', 'port' => 'DB_PORT', 'database' => 'DB_DATABASE', 'username' => 'DB_USERNAME', 'password' => 'DB_PASSWORD'] as $field => $key) {
+            $config->set("database.connections.{$driver}.{$field}", $env[$key] ?? '');
+        }
+
+        DB::purge();
     }
 
     /**
@@ -4183,7 +4225,7 @@ class InstallCommand extends Command
 
     /**
      * Inject the kit's S3-compatible disks (DigitalOcean Spaces, Hetzner Object
-     * Storage) into config/filesystems.php when not already present.
+     * Storage, Cloudflare R2) into config/filesystems.php when not already present.
      */
     private function injectFilesystemsConfig(): void
     {
@@ -4194,9 +4236,11 @@ class InstallCommand extends Command
         }
 
         // disk name => env prefix
-        $disks = ['do' => 'DO_SPACES', 'hetzner' => 'HETZNER_S3'];
+        $disks = ['do' => 'DO_SPACES', 'hetzner' => 'HETZNER_S3', 'r2' => 'R2'];
+        // R2 has no regions; the S3 client still needs one and R2 expects `auto`.
+        $regionDefaults = ['r2' => 'auto'];
 
-        $this->modifyPhpFileAst($configPath, function (array $stmts) use ($disks): bool {
+        $this->modifyPhpFileAst($configPath, function (array $stmts) use ($disks, $regionDefaults): bool {
             $root = $this->findConfigRootArray($stmts);
 
             if ($root === null) {
@@ -4222,7 +4266,7 @@ class InstallCommand extends Command
                         new Node\ArrayItem(new Node\Scalar\String_('s3'), new Node\Scalar\String_('driver')),
                         new Node\ArrayItem($this->envCallNode("{$env}_KEY"), new Node\Scalar\String_('key')),
                         new Node\ArrayItem($this->envCallNode("{$env}_SECRET"), new Node\Scalar\String_('secret')),
-                        new Node\ArrayItem($this->envCallNode("{$env}_REGION"), new Node\Scalar\String_('region')),
+                        new Node\ArrayItem($this->envCallNode("{$env}_REGION", $regionDefaults[$name] ?? null), new Node\Scalar\String_('region')),
                         new Node\ArrayItem($this->envCallNode("{$env}_BUCKET"), new Node\Scalar\String_('bucket')),
                         new Node\ArrayItem($this->envCallNode("{$env}_ENDPOINT"), new Node\Scalar\String_('endpoint')),
                         new Node\ArrayItem($this->envCallNode("{$env}_URL"), new Node\Scalar\String_('url')),
@@ -4246,7 +4290,7 @@ class InstallCommand extends Command
                     'driver' => 's3',
                     'key' => env("{$env}_KEY"),
                     'secret' => env("{$env}_SECRET"),
-                    'region' => env("{$env}_REGION"),
+                    'region' => env("{$env}_REGION", $regionDefaults[$name] ?? null),
                     'bucket' => env("{$env}_BUCKET"),
                     'endpoint' => env("{$env}_ENDPOINT"),
                     'url' => env("{$env}_URL"),
