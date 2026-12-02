@@ -13,6 +13,7 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
 - **`sk:install` veritabanı ayarlarınızı korur.** `.env` zaten MySQL/MariaDB'yi gösteriyorsa kurulum bu değerleri gösterir ve varsayılan olarak korur. Parola istemi gizlidir; mevcut parolayı korumak için boş bırakın.
 - **Depolama sürücüsü kartlar yerine açılır listeden seçilir.**
+- **Yeni kurulumdan sonra yanlış uyarılar azaldı.** `sk:update`, `sk:install`'ın kendisinin oluşturduğu User/Role domain'lerini ve `ApiException.php`'yi artık eski kopya olarak listelemiyor; `DomainServiceProvider.php` ve `bootstrap/providers.php` dosyalarının üzerine (`--force` ile bile) yazmıyor, böylece audit log ve kurulu modül provider'ları bozulmuyor.
 
 ## 2026-10-31 — v13.8.8
 

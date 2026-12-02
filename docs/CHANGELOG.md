@@ -13,6 +13,7 @@ Newly added features and improvements to the starter kit are listed here.
 
 - **`sk:install` keeps your database settings.** If `.env` already points at MySQL/MariaDB, the installer shows those values and keeps them by default. The password prompt is hidden; leave it blank to keep the current password.
 - **The storage driver is picked from a dropdown** instead of cards.
+- **Fewer false warnings after a fresh install.** `sk:update` no longer lists the User/Role domains and `ApiException.php` that `sk:install` itself created as stale copies, and it never overwrites `DomainServiceProvider.php` or `bootstrap/providers.php` (not even with `--force`), so the audit log and installed module providers stay intact.
 
 ## 2026-10-31 — v13.8.8
 
