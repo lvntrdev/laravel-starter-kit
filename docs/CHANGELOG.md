@@ -2,6 +2,18 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-02 — v13.8.9
+
+### Added
+
+- **Cloudflare R2 storage.** Settings → Storage now offers Cloudflare R2 next to local disk, Amazon S3, DigitalOcean Spaces and Hetzner. Enter the access key, secret, bucket, endpoint and public URL; the secret is stored encrypted.
+- **`php artisan sk:update` updates the kit first.** When a newer kit release is out, it asks and updates the kit before continuing, so the app never stays on an older kit. Other packages move only when the new kit needs them. `composer sk-update` does the same.
+
+### Changed
+
+- **`sk:install` keeps your database settings.** If `.env` already points at MySQL/MariaDB, the installer shows those values and keeps them by default. The password prompt is hidden; leave it blank to keep the current password.
+- **The storage driver is picked from a dropdown** instead of cards.
+
 ## 2026-10-31 — v13.8.8
 
 ### Fixed

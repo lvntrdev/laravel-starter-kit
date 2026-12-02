@@ -5,6 +5,20 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.8.9] - 2026-12-02
+
+### Added
+
+- **Cloudflare R2 as a media disk.** Settings → Storage offers R2 next to local disk, Amazon S3, DigitalOcean Spaces and Hetzner Object Storage: access key, secret, bucket, endpoint (`<account-id>.r2.cloudflarestorage.com`) and public URL (the bucket's `r2.dev` or custom domain). `sk:install` and `sk:update` inject an `r2` disk (`R2_*` env) into `config/filesystems.php`; its region defaults to `auto`, since R2 has no regions but the S3 client needs one. `storage.r2_secret` is encrypted like the other storage secrets and never sent back to the browser. An existing app gets the disk from `sk:update`; `SettingsServiceProvider`, `config/settings.php`, the setting seeder and the validation attribute names are stub files, so `sk:update` refreshes them unless you edited them.
+- **`sk:update` updates the kit itself first.** When a newer kit release is out on your major line, an interactive `php artisan sk:update` run in a terminal asks, runs `composer update lvntr/laravel-starter-kit -W -m`, then continues with the new release's updater in a fresh process. A `--no-interaction` run (a deploy), `--dry-run`, and `composer sk-update` never do this. `-m` (`--minimal-changes`, Composer 2.7+) keeps the app's other packages at their locked versions unless the new kit release needs a newer one. `composer sk-update` now runs the same `-W -m` command; `sk:update` rewrites the kit's own 13.8.5–13.8.8 script body (a script you wrote yourself is left alone). This starts with 13.8.9: an app on 13.8.8 or older updates once with `composer sk-update`.
+
+### Changed
+
+- **`sk:install` reuses the database settings already in `.env`.** When `.env` already points at MySQL/MariaDB, the database step shows those values and defaults to keeping them; when you change them, the prompts are prefilled from `.env` instead of the generic defaults. The password prompt is masked and never prefilled; a blank answer keeps the password already in `.env`.
+- **The Storage tab picks the driver from a select.** The provider list outgrew the radio-card grid.
+- **The held-back warning in `sk:update` and `sk:doctor` points to `php artisan sk:update` / `composer sk-update`** instead of the raw `composer update ... -W` command.
+- **The stub `package-lock.json` is refreshed within the existing ranges** (Inertia 3.11, Tailwind 4.3.5, Rollup 4.68, among others). Development pins move to PHPStan 2.3.7 and Larastan 3.15.0.
+
 ## [13.8.8] - 2026-10-31
 
 ### Fixed
