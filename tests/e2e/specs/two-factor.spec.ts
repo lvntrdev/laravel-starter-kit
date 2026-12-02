@@ -1,4 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 /**
@@ -7,8 +10,8 @@ import { test, expect, type Page } from '@playwright/test';
  * recovery code, then turn 2FA off again.
  *
  * Runs on its own seeded account (scripts/e2e/fixtures/E2EAdminSeeder.php),
- * not the smoke spec's admin. A run that fails with 2FA still on is reset by
- * re-running that seeder.
+ * not the smoke spec's admin. Every attempt re-runs that seeder first, so a
+ * CI retry after a failure with 2FA still on starts from 2FA off again.
  *
  * The second login uses a recovery code rather than a fresh TOTP: Fortify
  * rejects a code it has already accepted, and activation just used the
@@ -16,6 +19,8 @@ import { test, expect, type Page } from '@playwright/test';
  */
 const EMAIL = 'e2e-2fa@example.test';
 const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'e2e-test-password-only';
+// Same default as scripts/bootstrap-fixture-app.sh; CI exports E2E_FIXTURE_DIR.
+const FIXTURE_DIR = process.env.E2E_FIXTURE_DIR ?? join(tmpdir(), 'sk-e2e-fixture');
 
 /** RFC 6238 TOTP with the defaults Fortify's Google2FA engine uses: SHA-1, 6 digits, 30 s step. */
 function totp(base32Secret: string): string {
@@ -54,7 +59,16 @@ async function confirmPassword(page: Page) {
     await expect(dialog).toBeHidden();
 }
 
+test.beforeEach(() => {
+    execFileSync('php', ['artisan', 'db:seed', '--class=Database\\Seeders\\E2EAdminSeeder', '--force', '--no-interaction'], {
+        cwd: FIXTURE_DIR,
+        stdio: 'inherit',
+    });
+});
+
 test('enable 2FA, pass the login challenge with a recovery code, disable 2FA', async ({ page }) => {
+    // Two full logins, two password confirms and a TOTP round trip: the 30 s default is too tight on CI runners.
+    test.setTimeout(90_000);
     let recoveryCode = '';
 
     await test.step('enable 2FA with a TOTP code and keep one recovery code', async () => {
@@ -68,18 +82,25 @@ test('enable 2FA, pass the login challenge with a recovery code, disable 2FA', a
         await expect(setupKey).toBeVisible();
         const secret = (await setupKey.textContent())!.replace(/\s/g, '');
 
-        // InputOtp renders one textbox per digit and moves focus as you type.
+        // InputOtp renders one textbox per digit. Typing relies on its focus
+        // hopping box to box, which drops or misplaces digits; fill each box.
         const verify = page.getByRole('button', { name: 'Verify & Activate' });
-        await page.locator('form').filter({ has: verify }).getByRole('textbox').first().click();
-        await page.keyboard.type(totp(secret));
+        const digits = page.locator('form').filter({ has: verify }).getByRole('textbox');
+        const code = totp(secret);
+        for (const [index, digit] of [...code].entries()) {
+            await digits.nth(index).fill(digit);
+        }
+        for (const [index, digit] of [...code].entries()) {
+            await expect(digits.nth(index)).toHaveValue(digit);
+        }
         await verify.click();
 
         await expect(page.getByText('Two-factor authentication is on')).toBeVisible();
 
         // Fortify recovery codes are two 10-character halves joined by a dash.
-        const code = page.locator('code').filter({ hasText: /[A-Za-z0-9]{10}-[A-Za-z0-9]{10}/ }).first();
-        await expect(code).toBeVisible();
-        recoveryCode = (await code.textContent())!.trim();
+        const recovery = page.locator('code').filter({ hasText: /[A-Za-z0-9]{10}-[A-Za-z0-9]{10}/ }).first();
+        await expect(recovery).toBeVisible();
+        recoveryCode = (await recovery.textContent())!.trim();
     });
 
     await test.step('a fresh login is challenged and accepts the recovery code', async () => {
