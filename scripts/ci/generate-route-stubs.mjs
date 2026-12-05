@@ -87,14 +87,23 @@ const ROUTES = {
         'update',
         'uploadAvatar',
         'deleteAvatar',
+        'export',
     ],
     'user-password': ['update'],
     'user-profile-information': ['update'],
 };
 
+// Reserved words cannot be a `const` name — emit them under an alias and expose
+// them only as a default-object property (`users.export`).
+const RESERVED = new Set(['export', 'delete']);
+
 function buildFlatModule(routeName, actions) {
-    const lines = actions.map((a) => `export const ${a} = r('/${routeName}/${a}');`);
-    lines.push(`export default { ${actions.join(', ')} };`);
+    const lines = actions.map((a) =>
+        RESERVED.has(a)
+            ? `const _${a} = r('/${routeName}/${a}');`
+            : `export const ${a} = r('/${routeName}/${a}');`,
+    );
+    lines.push(`export default { ${actions.map((a) => (RESERVED.has(a) ? `${a}: _${a}` : a)).join(', ')} };`);
     return lines.join('\n') + '\n';
 }
 

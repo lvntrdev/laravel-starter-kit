@@ -13,7 +13,7 @@ php artisan sk:install --resume       # resume an interrupted install (checkpoin
 php artisan sk:install --without-eject     # keep User/Role runtime in vendor (skip default eject)
 php artisan sk:install --without-ai-skill  # skip publishing the AI skills (.claude/skills + .codex/skills)
 php artisan sk:install --modules=telescope --modules=pulse  # optional packages: telescope, pulse,
-                                      # horizon, sentry (prompted in a TTY when omitted; best-effort)
+                                      # horizon, sentry, reverb, backup (prompted in a TTY when omitted; best-effort)
 
 composer update lvntr/laravel-starter-kit -W   # ALWAYS before sk:update — keep the -W
 php artisan sk:update                 # upgrade kit files; preserves your customizations
@@ -81,6 +81,9 @@ php artisan make:sk-domain Product --relations="belongsTo:User,hasMany:Comment"
 
 # Parse fields from an existing migration instead of typing them
 php artisan make:sk-domain Product --from-migration=2026_03_21_create_products_table.php
+
+# Or read them from an existing table (no migration; needs id + created_at/updated_at)
+php artisan make:sk-domain Product --from-table=products
 
 # Reverse it (also strips route entries and provider registrations)
 php artisan remove:sk-domain Product

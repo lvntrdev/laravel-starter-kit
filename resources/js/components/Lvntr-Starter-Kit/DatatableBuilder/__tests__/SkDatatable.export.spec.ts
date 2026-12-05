@@ -13,6 +13,11 @@ vi.mock('@/composables/useApi', () => ({
 vi.mock('@/composables/useDefinition', () => ({
     useDefinition: () => ({ load: vi.fn(), options: () => [], find: () => undefined }),
 }));
+// Deploy sub-path ('' = root deploy); the real helper derives it from Inertia's page URL.
+const basePath = vi.hoisted(() => ({ value: '' }));
+vi.mock('@/composables/useBasePath', () => ({
+    withBasePath: (path: string) => (path.startsWith('/') ? `${basePath.value}${path}` : path),
+}));
 vi.mock('@/composables/useRefreshBus', () => ({
     useRefreshBus: () => ({ on: vi.fn(), off: vi.fn(), emit: vi.fn() }),
 }));
@@ -63,6 +68,7 @@ describe('SkDatatable — CSV export button', () => {
         localStorage.clear();
         tooltips.length = 0;
         assigned = '';
+        basePath.value = '';
         apiGet.mockClear();
         Object.defineProperty(window, 'location', {
             configurable: true,
@@ -133,5 +139,15 @@ describe('SkDatatable — CSV export button', () => {
         expect(params.get('columns')).toBe('name,email');
         expect(params.has('page')).toBe(false);
         expect(params.has('per_page')).toBe(false);
+    });
+
+    it('prefixes the deploy sub-path, like useApi does for the table data', async () => {
+        response = payload(5, { export_max_rows: 100 });
+        basePath.value = '/panel';
+        const wrapper = await mountTable('/admin/users/export');
+
+        await wrapper.find('button[aria-label="sk-datatable.export"]').trigger('click');
+
+        expect(assigned.startsWith('/panel/admin/users/export?')).toBe(true);
     });
 });

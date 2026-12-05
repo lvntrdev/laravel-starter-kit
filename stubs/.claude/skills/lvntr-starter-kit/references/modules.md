@@ -61,6 +61,27 @@ the vendor package; take project ownership of one with `sk:eject {Domain}`.
   to API routes you want restricted
 - Client secrets are single-reveal; ApiClient/ApiToken lifecycle is audit-logged
 
+### Notification Center
+
+- Topbar bell + panel over Laravel's database notifications (`notifications`
+  table migration ships with the kit). Send with `$user->notify(...)`; the
+  bell reads `data` keys `title`, `body?`, `url?`, `icon?`, `severity?`
+- Vendor routes `notifications.list` / `unread-count` / `mark-read` /
+  `mark-all-read`; client state via `useNotifications()`. See `docs/notifications.md`
+
+### Command Palette
+
+- Cmd/Ctrl+K (or the header search button) searches the admin menu, the
+  Settings tabs the user may see and quick commands; lazy-loaded
+- Extend it with `useCommandPalette()`. See `docs/composables.md`
+
+### User Impersonation (opt-in)
+
+- Off by default: `STARTER_KIT_IMPERSONATION_ENABLED=true`, allowed roles in
+  `starter-kit.impersonation.roles` (default `system_admin`)
+- Rank-checked targets, credential routes blocked while impersonating, start/stop
+  audited, banner with "return to my account". See `docs/impersonation.md`
+
 ### Theme system (v13.6.0+)
 
 - Active theme selected by `VITE_SK_THEME` (`main` by default; `custom` for

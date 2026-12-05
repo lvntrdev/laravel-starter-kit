@@ -51,7 +51,9 @@
     "laravel/telescope": "Enables the optional sk:install --modules=telescope recipe (debug assistant).",
     "laravel/pulse": "Enables the optional sk:install --modules=pulse recipe (application performance monitoring).",
     "laravel/horizon": "Enables the optional sk:install --modules=horizon recipe (Redis queue dashboard/supervisor).",
-    "sentry/sentry-laravel": "Enables the optional sk:install --modules=sentry recipe (error tracking)."
+    "sentry/sentry-laravel": "Enables the optional sk:install --modules=sentry recipe (error tracking).",
+    "laravel/reverb": "Enables the optional sk:install --modules=reverb recipe (WebSocket broadcasting).",
+    "spatie/laravel-backup": "Enables the optional sk:install --modules=backup recipe (database and file backups)."
   },
   "autoload": {
     "psr-4": {

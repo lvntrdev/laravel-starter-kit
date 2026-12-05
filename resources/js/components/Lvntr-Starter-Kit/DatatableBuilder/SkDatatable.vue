@@ -1,5 +1,6 @@
 <script setup lang="ts">
     import { useApi } from '@/composables/useApi';
+    import { withBasePath } from '@/composables/useBasePath';
     import { useDefinition } from '@/composables/useDefinition';
     import { useRefreshBus } from '@/composables/useRefreshBus';
     import { TAILWIND_PALETTES } from '@/composables/useAccentColor';
@@ -682,7 +683,8 @@
     /** Browser-native download of the current search/sort/filters/columns (no pagination). */
     function exportCsv(): void {
         if (!props.config.exportUrl || exportDisabled.value) return;
-        window.location.href = withQuery(props.config.exportUrl, buildQueryParams({ paginate: false }));
+        // A raw navigation skips useApi's base-path handling: prefix the deploy sub-path here.
+        window.location.href = withBasePath(withQuery(props.config.exportUrl, buildQueryParams({ paginate: false })));
     }
 
     // ── Saved views (opt-in: DB.savedViews()) ────────────────────────────────────
