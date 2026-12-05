@@ -6,6 +6,7 @@ namespace Lvntr\StarterKit\Console\Commands;
 
 use Illuminate\Console\Command;
 use Lvntr\StarterKit\Console\Doctor\Checks\ActivityLogSecretsCheck;
+use Lvntr\StarterKit\Console\Doctor\Checks\BackupStatusCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\ConfigCacheCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DatabaseConnectionCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DataEncryptionKeyCheck;
@@ -111,6 +112,7 @@ class DoctorCommand extends Command
             new NpmBuildArtifactsCheck,
             new ConfigCacheCheck,
             new FileManagerDiskCheck,
+            new BackupStatusCheck,
             new ThemeManifestCheck,
             new MissingKitDependenciesCheck,
         ];

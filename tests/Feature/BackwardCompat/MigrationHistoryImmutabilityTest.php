@@ -112,6 +112,9 @@ it('does not contain unexpected migration files in the vendor directory', functi
         // Unreleased: share link registry — one row per issued signed share URL
         // (token hash only, never the URL). Additive create only.
         '2026_10_04_100000_create_file_manager_share_links_table.php',
+        // Unreleased: Laravel's standard database `notifications` table for the
+        // topbar bell. Additive create, skipped when the app already has one.
+        '2026_12_05_100000_create_notifications_table.php',
     ];
 
     $actual = collect(scandir($migrationDir))

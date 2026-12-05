@@ -157,6 +157,8 @@
         last_page: 1,
         from: null as number | null,
         to: null as number | null,
+        /** Server row cap for exports; null when the backend doesn't send it (→ no client-side cap). */
+        export_max_rows: null as number | null,
     });
 
     const perPageOptions = computed(() => {
@@ -664,6 +666,25 @@
         window.history.replaceState(window.history.state, '', url);
     }
 
+    // ── CSV export (opt-in: DB.table().exportable(url)) ──────────────────────────
+
+    const showExport = computed(() => !!props.config.exportUrl);
+    const exportOverLimit = computed(
+        () => meta.value.export_max_rows !== null && meta.value.total > meta.value.export_max_rows,
+    );
+    const exportDisabled = computed(() => meta.value.total === 0 || exportOverLimit.value);
+    const exportTooltip = computed(() =>
+        exportOverLimit.value
+            ? trans('sk-datatable.export_too_many', { max: String(meta.value.export_max_rows) })
+            : trans('sk-datatable.export'),
+    );
+
+    /** Browser-native download of the current search/sort/filters/columns (no pagination). */
+    function exportCsv(): void {
+        if (!props.config.exportUrl || exportDisabled.value) return;
+        window.location.href = withQuery(props.config.exportUrl, buildQueryParams({ paginate: false }));
+    }
+
     // ── Saved views (opt-in: DB.savedViews()) ────────────────────────────────────
 
     const showSavedViews = computed(() => props.config.savedViews === true);
@@ -745,51 +766,67 @@
     // and lets the inner, newest fetch own the final state.
     let fetchSeq = 0;
 
+    /**
+     * Single source of the table's query string — used by fetchData() and by the
+     * CSV export, so the exported set can never drift from the visible one.
+     * `paginate: false` omits `page` / `per_page` (export = the whole filtered set).
+     */
+    function buildQueryParams({ paginate }: { paginate: boolean }): URLSearchParams {
+        const params = new URLSearchParams();
+
+        if (search.value) {
+            params.set('filter[search]', search.value);
+        }
+
+        if (props.config.sortable && sortKey.value) {
+            const sortParam = sortOrder.value === 'desc' ? `-${sortKey.value}` : sortKey.value;
+            params.set('sort', sortParam);
+        }
+
+        if (paginate && props.config.pagination) {
+            params.set('page', String(currentPage.value));
+            params.set('per_page', String(meta.value.per_page));
+        }
+
+        const daterangeKeys = new Set(props.config.filters.filter((f) => f.type === 'daterange').map((f) => f.key));
+
+        Object.entries(activeFilters.value).forEach(([key, value]) => {
+            if (value === null || value === undefined || value === '') return;
+
+            if (daterangeKeys.has(key) && Array.isArray(value)) {
+                const [from, to] = value as [Date | null, Date | null];
+                if (from) params.set(`filter[${key}_from]`, formatDateParam(from));
+                if (to) params.set(`filter[${key}_to]`, formatDateParam(to));
+            } else {
+                params.set(`filter[${key}]`, String(value));
+            }
+        });
+
+        // Ask only for the visible columns' data — the backend shapes its payload
+        // when DatatableQueryBuilder::columns() is configured, otherwise ignores it.
+        if (showColumnToggle.value && displayColumns.value.length) {
+            params.set('columns', displayColumns.value.map((c) => c.key).join(','));
+        }
+
+        return params;
+    }
+
+    /** Append a query string to an endpoint that may already carry one. */
+    function withQuery(endpoint: string, params: URLSearchParams): string {
+        const separator = endpoint.includes('?') ? '&' : '?';
+        return `${endpoint}${separator}${params.toString()}`;
+    }
+
     async function fetchData() {
         const seq = ++fetchSeq;
         loading.value = true;
 
         try {
-            const params = new URLSearchParams();
+            const params = buildQueryParams({ paginate: true });
+            const columnsParam = params.get('columns');
+            const requestedColumns: string[] | null = columnsParam !== null ? columnsParam.split(',') : null;
 
-            if (search.value) {
-                params.set('filter[search]', search.value);
-            }
-
-            if (props.config.sortable && sortKey.value) {
-                const sortParam = sortOrder.value === 'desc' ? `-${sortKey.value}` : sortKey.value;
-                params.set('sort', sortParam);
-            }
-
-            if (props.config.pagination) {
-                params.set('page', String(currentPage.value));
-                params.set('per_page', String(meta.value.per_page));
-            }
-
-            const daterangeKeys = new Set(props.config.filters.filter((f) => f.type === 'daterange').map((f) => f.key));
-
-            Object.entries(activeFilters.value).forEach(([key, value]) => {
-                if (value === null || value === undefined || value === '') return;
-
-                if (daterangeKeys.has(key) && Array.isArray(value)) {
-                    const [from, to] = value as [Date | null, Date | null];
-                    if (from) params.set(`filter[${key}_from]`, formatDateParam(from));
-                    if (to) params.set(`filter[${key}_to]`, formatDateParam(to));
-                } else {
-                    params.set(`filter[${key}]`, String(value));
-                }
-            });
-
-            // Ask only for the visible columns' data — the backend shapes its payload
-            // when DatatableQueryBuilder::columns() is configured, otherwise ignores it.
-            let requestedColumns: string[] | null = null;
-            if (showColumnToggle.value && displayColumns.value.length) {
-                requestedColumns = displayColumns.value.map((c) => c.key);
-                params.set('columns', requestedColumns.join(','));
-            }
-
-            const separator = props.config.route.includes('?') ? '&' : '?';
-            const url = `${props.config.route}${separator}${params.toString()}`;
+            const url = withQuery(props.config.route, params);
 
             const response = await api.get<DataTableResponse<unknown>>(url);
 
@@ -805,6 +842,7 @@
                 last_page: response.last_page,
                 from: response.from,
                 to: response.to,
+                export_max_rows: typeof response.export_max_rows === 'number' ? response.export_max_rows : null,
             };
 
             if (response.columns?.length) {
@@ -1343,6 +1381,7 @@
                     hasToolbarHead ||
                     showColumnToggle ||
                     showSavedViews ||
+                    showExport ||
                     $slots.toolbar ||
                     $slots['toolbar-start'] ||
                     $slots['toolbar-end']
@@ -1615,6 +1654,20 @@
                     >
                         <i class="pi pi-bookmark" />
                     </button>
+
+                    <!-- CSV export (opt-in). Tooltip sits on the wrapper: a disabled button fires no hover events. -->
+                    <span v-if="showExport" v-tooltip.top="exportTooltip" class="inline-flex">
+                        <button
+                            type="button"
+                            class="sk-dt-colbtn disabled:pointer-events-none disabled:opacity-50"
+                            :disabled="exportDisabled"
+                            :aria-label="$t('sk-datatable.export')"
+                            @click="exportCsv"
+                        >
+                            <i class="pi pi-download" aria-hidden="true" />
+                            <span class="hidden sm:inline">{{ $t('sk-datatable.export') }}</span>
+                        </button>
+                    </span>
 
                     <!-- Custom slot — right-hand side, after the filter/columns buttons -->
                     <slot name="toolbar-end" />

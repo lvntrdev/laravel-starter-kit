@@ -78,3 +78,29 @@ describe('DB.table() — .message()', () => {
         expect(config.message).toEqual({ text: 'users.quota', severity: 'danger', closable: true });
     });
 });
+
+describe('DB.table().exportable()', () => {
+    const build = (arg: Parameters<ReturnType<typeof DB.table>['exportable']>[0]) =>
+        DB.table().route('/dt').addColumns(DB.column().key('id')).exportable(arg).build();
+
+    it('is off by default', () => {
+        expect(DB.table().route('/dt').addColumns(DB.column().key('id')).build().exportUrl).toBeUndefined();
+    });
+
+    it('takes a plain string', () => {
+        expect(build('/admin/users/export').exportUrl).toBe('/admin/users/export');
+    });
+
+    it('takes a { url } object', () => {
+        expect(build({ url: '/admin/users/export' }).exportUrl).toBe('/admin/users/export');
+    });
+
+    it('takes a route function and reads its url', () => {
+        expect(build(() => ({ url: '/admin/users/export' })).exportUrl).toBe('/admin/users/export');
+    });
+
+    it('null and false leave export off', () => {
+        expect(build(null).exportUrl).toBeNull();
+        expect(build(false).exportUrl).toBeNull();
+    });
+});

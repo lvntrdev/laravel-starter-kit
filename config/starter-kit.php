@@ -61,11 +61,22 @@ return [
     | parameter to protect against expensive queries / large payloads. The
     | builder falls back to 100 when this key is absent.
     |
+    | `export_max_rows` caps DatatableQueryBuilder::export() (CSV download):
+    | a filtered result larger than this is refused with a 422 instead of
+    | being streamed. The builder falls back to 10000 when this key is absent.
+    |
+    | `export_delimiter` is the CSV field separator (single character). Excel
+    | on tr-TR and most EU locales splits on `;` — set it there. No `sep=`
+    | line is emitted: it disables Excel's UTF-8 BOM detection. The builder
+    | falls back to `,` when this key is absent.
+    |
     */
 
     'datatable' => [
         'default_per_page' => (int) env('STARTER_KIT_DATATABLE_PER_PAGE', 10),
         'max_per_page' => (int) env('STARTER_KIT_DATATABLE_MAX_PER_PAGE', 100),
+        'export_max_rows' => (int) env('STARTER_KIT_DATATABLE_EXPORT_MAX_ROWS', 10000),
+        'export_delimiter' => env('STARTER_KIT_DATATABLE_EXPORT_DELIMITER', ','),
     ],
 
     /*
@@ -326,6 +337,46 @@ return [
         'active_status_denied' => ['inactive', 'banned'],
 
         'active_status_guards' => ['web', 'api'],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | User impersonation ("log in as user")
+    |--------------------------------------------------------------------------
+    |
+    | Lets an authorised operator see the panel through another user's eyes
+    | and return to their own account in one click. OPT-IN, default false: with
+    | `enabled` off the start endpoint answers 404, exactly as if the feature
+    | did not exist (env: STARTER_KIT_IMPERSONATION_ENABLED).
+    |
+    |   enabled  Master switch. Only a boolean-true value (true, 1, "true",
+    |            "on", "yes") turns it on; anything else keeps it off.
+    |
+    |   roles    Role NAMES whose holders may start an impersonation. A user
+    |            who is already impersonating can never start a second one.
+    |            Every role outside system_admin is additionally bound by the
+    |            role hierarchy: each of the target's roles must sit strictly
+    |            BELOW the actor's highest role (larger `sort_order`), so an
+    |            equal-rank peer is refused. A system_admin target is always
+    |            refused, and so is one whose status is in
+    |            `security.active_status_denied`. An EMPTY array lets nobody
+    |            impersonate.
+    |
+    | Start and stop are written to the `audit` activity log
+    | (`impersonation.start` / `impersonation.stop`).
+    |
+    | STALE PUBLISHED CONFIG: same shallow-merge caveat as the `security` block
+    | above. The reader falls back to CanImpersonateQuery::ENABLED_DEFAULT /
+    | ::ROLES_DEFAULT, which reproduce these literals exactly — keep the two in
+    | sync.
+    |
+    */
+
+    'impersonation' => [
+        // filter_var, not (bool): `off`, `no` or a typo must stay disabled (fail closed).
+        'enabled' => filter_var(env('STARTER_KIT_IMPERSONATION_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+
+        'roles' => ['system_admin'],
     ],
 
     /*

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Broadcast;
 use Lvntr\StarterKit\Console\Commands\InstallCommand;
 use Lvntr\StarterKit\Console\Support\RecipeRegistry;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -135,6 +136,66 @@ it('publishes each module migration once when the recipe step runs twice', funct
         ->and(iciProperty($second, 'installedRecipes'))->toBe(['telescope', 'pulse']);
 
     iciRemove($dir);
+});
+
+it('adds a recipe\'s npm dev packages to package.json, keeping versions the app already lists', function () {
+    $dir = iciBoot([
+        'package.json' => json_encode([
+            'dependencies' => ['pusher-js' => '^8.0'],
+            'devDependencies' => ['vite' => '^7.0'],
+        ]),
+    ]);
+    [$command] = icrCommand();
+
+    iciInvoke($command, 'addRecipeNpmDevDependencies', [['laravel-echo' => '^2.6', 'pusher-js' => '^8.4']]);
+
+    $json = json_decode((string) file_get_contents($dir.'/package.json'), true);
+
+    expect($json['devDependencies'])->toBe(['vite' => '^7.0', 'laravel-echo' => '^2.6'])
+        ->and($json['dependencies'])->toBe(['pusher-js' => '^8.0']);
+
+    iciRemove($dir);
+});
+
+it('writes the reverb UUID-safe channels file only when the app has none, and skips a wired recipe', function () {
+    $dir = iciBoot(['config/reverb.php' => '<?php return [];']);
+    [$command] = icrCommand();
+    $files = RecipeRegistry::get('reverb')['files'];
+
+    iciInvoke($command, 'copyRecipeFiles', [$files]);
+    $written = (string) file_get_contents($dir.'/routes/channels.php');
+
+    file_put_contents($dir.'/routes/channels.php', '<?php // app-owned');
+    iciInvoke($command, 'copyRecipeFiles', [$files]);
+
+    expect($written)->toContain('(string) $user->getKey() === (string) $id')
+        ->and($written)->not->toContain('(int) $user')
+        ->and(file_get_contents($dir.'/routes/channels.php'))->toBe('<?php // app-owned')
+        ->and(iciInvoke($command, 'recipeAlreadyWired', [RecipeRegistry::get('reverb')['installed_when']]))->toBeTrue()
+        ->and(iciInvoke($command, 'recipeAlreadyWired', [['config/missing.php']]))->toBeFalse();
+
+    iciRemove($dir);
+});
+
+it('authorizes the reverb user channel by exact UUID, not by integer cast', function () {
+    $callback = null;
+    Broadcast::shouldReceive('channel')->once()->andReturnUsing(function ($name, $cb) use (&$callback) {
+        $callback = $cb;
+    });
+
+    require __DIR__.'/../../../resources/recipes/reverb/channels.php';
+
+    $user = new class
+    {
+        public function getKey(): string
+        {
+            return '9f1c2d3e-0000-4000-8000-000000000001';
+        }
+    };
+
+    // Both ids cast to int 9 — the default Laravel callback would let this through.
+    expect($callback($user, '9f1c2d3e-0000-4000-8000-000000000001'))->toBeTrue()
+        ->and($callback($user, '9a8b7c6d-0000-4000-8000-000000000002'))->toBeFalse();
 });
 
 it('shows the dry-run plan for --modules= without ever running a recipe command', function () {

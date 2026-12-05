@@ -43,6 +43,9 @@ export { default as MimePickerField } from './ui/MimePickerField.vue';
 export { default as SkCard } from './ui/SkCard.vue';
 export { default as SkPageLoader } from './ui/SkPageLoader.vue';
 export { default as TurnstileWidget } from './ui/TurnstileWidget.vue';
+export { default as SkNotificationBell } from './ui/SkNotificationBell.vue';
+export { default as SkCommandPalette } from './ui/SkCommandPalette.vue';
+export { default as SkImpersonationBanner } from './ui/SkImpersonationBanner.vue';
 
 // FileManager
 export { default as FileManager } from './FileManager/FileManager.vue';

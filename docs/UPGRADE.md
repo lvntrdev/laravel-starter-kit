@@ -4,6 +4,132 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
+## Unreleased — User impersonation (opt-in)
+
+New: "Sign in as user" for the Users table, off by default. To use it set `STARTER_KIT_IMPERSONATION_ENABLED=true` (details: `docs/impersonation.md`). Nothing changes while it is off.
+
+Untouched stub files get the UI from `sk:update`. An app that customised one of the files below keeps its copy; add the lines by hand. Without them the feature still works on the server, but there is no banner or row action, and an expired password strands the operator.
+
+`resources/js/layouts/AdminLayout.vue`, script:
+
+```ts
+import SkImpersonationBanner from '@lvntr/components/ui/SkImpersonationBanner.vue';
+import { usePage } from '@inertiajs/vue3';
+
+const page = usePage();
+const impersonating = computed(
+    () => (page.props.impersonation as { active?: boolean } | undefined)?.active === true,
+);
+```
+
+template: put the banner before `AppShell` and give the shell the class:
+
+```vue
+<SkImpersonationBanner />
+<AppShell :class="{ 'admin-layout--impersonating': impersonating }">
+```
+
+and the style block, so the shell sits below the fixed banner:
+
+```css
+.admin-layout--impersonating {
+    margin-top: var(--sk-impersonation-h, 2.5rem);
+    max-height: calc(100vh - var(--sk-impersonation-h, 2.5rem));
+    contain: layout;
+}
+```
+
+`resources/js/pages/Admin/Users/Index.vue`: add the row action to the `DB.table<User>()` actions. It reads the shared `impersonation` prop and posts to `impersonation.start` (`POST /impersonation/{user}`); copy `impersonate()`, `canImpersonate` and the `DB.action<User>()` block with label `sk-impersonation.start` from the stub (`php artisan sk:update --dry-run` shows it).
+
+`app/Http/Middleware/EnsurePasswordNotExpired.php`: add at the top of `handle()`, with `use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;`:
+
+```php
+if ($request->hasSession() && ImpersonationSession::isActive()) {
+    return $next($request);
+}
+```
+
+Run `npm run build` afterwards.
+
+---
+
+## Unreleased — Notification center
+
+New: a notification bell in the admin header. Run `php artisan migrate` to create the `notifications` table (the migration comes from the package and skips an app that already has one).
+
+Untouched `AdminHeader.vue` gets the bell from `sk:update`. An app that customised it keeps its copy, so there is no bell until you add the lines by hand. `resources/js/layouts/components/AdminHeader.vue`, script:
+
+```ts
+import SkNotificationBell from '@lvntr/components/ui/SkNotificationBell.vue';
+```
+
+and in the template, after the help link and before the appearance button:
+
+```vue
+<SkNotificationBell class="admin-header__btn" />
+```
+
+Run `npm run build` afterwards. Sending notifications and the endpoints: `docs/notifications.md`.
+
+---
+
+## Unreleased — Command palette (Cmd/Ctrl+K)
+
+New: a search button in the admin header and a Cmd/Ctrl+K palette. Untouched `AdminHeader.vue` and `AdminLayout.vue` get both from `sk:update`. An app that customised either file keeps its copy, so the button does nothing and there is no shortcut until you add the lines by hand. Both snippets are required; the button alone opens nothing.
+
+`resources/js/layouts/components/AdminHeader.vue`, script:
+
+```ts
+import { useCommandPalette } from '@/composables/useCommandPalette';
+const { openPalette } = useCommandPalette();
+```
+
+and in the template, next to the other header buttons:
+
+```vue
+<button type="button" class="admin-header__btn" :title="trans('sk-command-palette.title')" aria-haspopup="dialog" @click="openPalette">
+  <i class="pi pi-search" />
+</button>
+```
+
+`resources/js/layouts/AdminLayout.vue`, script (minimal; the stub also builds menu and settings entries, copy it for the full list):
+
+```ts
+import { defineAsyncComponent, ref, watch } from 'vue';
+import { useCommandPalette } from '@/composables/useCommandPalette';
+import type { CommandItem } from '@/composables/useCommandPalette';
+
+const LazyCommandPalette = defineAsyncComponent(() => import('@lvntr/components/ui/SkCommandPalette.vue'));
+const { isOpen: paletteOpen } = useCommandPalette({ shortcut: true });
+const paletteMounted = ref(false);
+watch(paletteOpen, (open) => { if (open) paletteMounted.value = true; }, { immediate: true });
+const paletteItems = ref<CommandItem[]>([]); // fill from your menu / settings tabs
+```
+
+and in the template, once, inside the layout root:
+
+```vue
+<LazyCommandPalette v-if="paletteMounted" :items="paletteItems" />
+```
+
+Run `npm run build` afterwards. `php artisan sk:update --dry-run` shows the full diff of both stub files.
+
+---
+
+## Unreleased — Users CSV export
+
+New: a Users table export button (`users.export`). Fresh installs and untouched files get it from `sk:update`; run `php artisan sk:seed-permissions` afterwards so the `users.export` permission exists (an app whose `users` entry in `config/permission-resources.php` lists explicit abilities must add `export` first).
+
+An app that customised `app/Http/Controllers/Admin/UserController.php`, `routes/web/user-route.php` or `resources/js/pages/Admin/Users/Index.vue` keeps its copy on `sk:update`. To get the button, add by hand:
+
+- route, in `routes/web/user-route.php` next to `dtApi`: `Route::get('export', 'export')->name('export');`
+- controller, in `UserController`: a `export(UserDatatableQuery $query): StreamedResponse` method returning `$query->export(Auth::user())`
+- page, in `Index.vue` on the `DB.table<User>()` chain: `.exportable(can('users.export') ? users.export.url() : null)` (regenerate Wayfinder so `users.export` exists)
+
+An app carrying its own `app/Domain/User/Queries/UserDatatableQuery.php` copy (it wins over the vendor class) **must** also add the `builder(User $currentUser)` and `export(User $currentUser)` methods (`builder()` is the former `response()` chain without the final `->response()`; `export()` returns `$this->builder($currentUser)->export('users')`). This is required: without them the export route returns a 500. Compare with the vendor `Lvntr\StarterKit\Domain\User\Queries\UserDatatableQuery`.
+
+---
+
 ## v13.8.3 → v13.8.4
 
 ### Share link management needs a new migration

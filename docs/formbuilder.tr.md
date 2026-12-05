@@ -137,6 +137,8 @@ FB.inputText().key('user_id').default(currentUserId).hidden();
 - `FB.toggleSwitch()`
 - `FB.fileUpload()`
 - `FB.colorSelector()`
+- `FB.repeater()` — dinamik satır listesi ([Repeater Alan API'si](#repeater-alan-apisi))
+- `FB.keyValue()` — `key` / `value` metin alanlı repeater ön ayarı
 - `FB.title()`
 - `FB.section()`
 - `FB.slot()`
@@ -423,6 +425,50 @@ FB.colorSelector().key('accent').colors(['red', 'blue', 'green']).tones([400, 50
 ```
 
 Modele başlangıçta bir hex string geldiğinde, component ters arama yaparak eşleşen renk + tone seçimini geri yükler.
+
+## Repeater Alan API'si
+
+`FB.repeater()` dinamik bir satır listesi çizer; her satır aynı alt alanları taşır. `key` altındaki form değeri nesne dizisidir, örn. `[{ name: 'Kalem', price: 3 }, ...]`. `FB.keyValue()` hazır bir ön ayardır: `key` ve `value` metin alanlı iki sütunlu bir repeater.
+
+- `addFields(...)` — her satırda çizilen alt alanlar.
+- `min(n)` — en az satır sayısı; bu sayıda silme düğmesi devre dışı kalır, `default()` yoksa `build()` `n` boş satır ekler.
+- `max(n)` — en çok satır sayısı; sınıra ulaşınca ekle düğmesi devre dışı kalır.
+- `sortable()` — sürükleme tutacağı ve yukarı/aşağı taşıma düğmeleri.
+- `addLabel(key)` — ekle düğmesi etiketi (çeviri anahtarı, varsayılan `sk-common.add_row`).
+- `cols(n)` — satır içi grid sütun sayısı. Varsayılan alt alan sayısıdır (en fazla 12).
+
+```ts
+FB.repeater()
+    .key('items')
+    .label('Kalemler')
+    .min(1)
+    .max(10)
+    .sortable()
+    .addFields(
+        FB.inputText().key('name').label('Ad'),
+        FB.inputNumber().key('price').label('Fiyat'),
+    );
+
+FB.keyValue().key('meta').label('Üst veri');
+```
+
+### Doğrulama hataları
+
+Laravel satır hatalarını satır dizinli noktalı anahtarlarla döndürür: `items.0.price`. Hata, 0. satırın `price` girdisinin altında görünür. Diziyi sunucuda joker kurallarla doğrulayın (`'items.*.price' => ['required', 'numeric']`).
+
+Okunabilir mesajlar için joker özniteliği `lang/<locale>/validation.php` içinde adlandırın:
+
+```php
+'attributes' => [
+    'items.*.price' => 'fiyat',
+],
+```
+
+### Desteklenen ve desteklenmeyen alt tipler
+
+Desteklenen: `inputText`, `inputNumber`, `inputOtp`, `inputMask`, `textarea`, `password`, `select`, `multiselect`, `radio`, `selectButton`, `checkboxGroup`, `checkbox`, `toggleButton`, `toggleSwitch`, `datePicker`, `colorSelector`.
+
+Desteklenmeyen: `fileUpload`, `editor`, çevrilebilir alanlar, `title`, `section`, `slot`, iç içe repeater. `addFields()` bunlar için hata fırlatır. Alt select alanları statik `options()` veya `definitionKey` kullanabilir; `optionsUrl` hata fırlatır.
 
 ## Title İkonları
 

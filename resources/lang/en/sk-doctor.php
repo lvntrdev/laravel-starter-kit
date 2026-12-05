@@ -25,6 +25,19 @@ return [
         'clean_bounded' => 'No credential-bearing rows in the first :scanned row(s) of [:table] — a bounded probe, not a full audit. Run `php artisan sk:redact-activity-secrets --dry-run --all` for the exhaustive count.',
     ],
 
+    // BackupStatusCheck
+    'backup_status' => [
+        'name' => 'Backup Status',
+        'not_installed' => 'spatie/laravel-backup is not installed; backup monitoring is skipped.',
+        'disk_error' => 'Could not list backups on the ":disk" disk: :error',
+        'disk_error_hint' => 'Check the disk credentials/connectivity in config/filesystems.php and the disks listed under backup.backup.destination.disks in config/backup.php.',
+        'none' => 'No backup archive (.zip) found on: :disks.',
+        'none_hint' => 'Run `php artisan backup:run` and schedule it (e.g. daily) in routes/console.php.',
+        'stale' => 'The newest backup is from :date, older than the :days-day maximum age.',
+        'stale_hint' => 'Check that `backup:run` is scheduled and the scheduler is running; inspect the backup logs for failures.',
+        'fresh' => 'The newest backup is from :date.',
+    ],
+
     // ConfigCacheCheck
     'config_cache' => [
         'name' => 'Config Cache',

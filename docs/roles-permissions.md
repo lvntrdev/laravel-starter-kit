@@ -74,6 +74,8 @@ User management is hierarchy-aware on both the admin panel and the API:
 - `UserDatatableQuery` (used by both the admin user listing and `GET /api/v1/users`) hides users whose minimum role `sort_order` is lower than the actor's — so a non-`system_admin` API consumer with `users.read` cannot enumerate higher-rank users
 - `Admin/RoleController::data` (the JSON sibling of `edit`) and `Admin/RoleController::edit` and `destroy` all run the same `CanManageRoleQuery` check, so a lower-rank admin cannot read higher-rank role JSON via the prefetch endpoint either
 
+The hierarchy also bounds user impersonation (opt-in, off by default): an operator can only sign in as users ranked strictly below their highest role, and never as a `system_admin`. See `docs/impersonation.md`.
+
 ## Regenerating Permissions
 
 `database/seeders/_01_RolePermissionSeeder.php` is responsible for:

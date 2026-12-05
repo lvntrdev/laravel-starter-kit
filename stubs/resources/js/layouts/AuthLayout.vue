@@ -10,6 +10,7 @@
     import { useAccentColor } from '@/composables/useAccentColor';
     import { useAppearanceDefaults } from '@/composables/useAppearanceDefaults';
     import { Head, usePage } from '@inertiajs/vue3';
+    import SkImpersonationBanner from '@lvntr/components/ui/SkImpersonationBanner.vue';
 
     withDefaults(defineProps<Props>(), {
         title: '',
@@ -39,6 +40,8 @@
 
 <template>
   <Head :title="title" />
+  <!-- Impersonating an unverified user lands on VerifyEmail (this layout): keep the way back. -->
+  <SkImpersonationBanner />
   <div class="auth-layout">
     <button
       type="button"

@@ -55,5 +55,8 @@ return [
     'bulk_delete_header' => 'Toplu silme onayı',
     'bulk_error_summary' => 'Toplu işlem hatası',
     'bulk_error' => 'Toplu işlem sırasında bir hata oluştu.',
+    'export' => 'CSV Dışa Aktar',
+    'export_too_many' => 'Dışa aktarmak için çok fazla satır var (en fazla :max). Filtreleri daraltın.',
+    'export_limit_exceeded' => 'Dışa aktarmak için çok fazla satır var (en fazla :max). Filtreleri daraltın.',
 
 ];

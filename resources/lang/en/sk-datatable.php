@@ -55,5 +55,8 @@ return [
     'bulk_delete_header' => 'Confirm bulk delete',
     'bulk_error_summary' => 'Bulk action error',
     'bulk_error' => 'An error occurred during the bulk action.',
+    'export' => 'Export CSV',
+    'export_too_many' => 'Too many rows to export (max :max). Narrow the filters.',
+    'export_limit_exceeded' => 'Too many rows to export (max :max). Narrow the filters.',
 
 ];

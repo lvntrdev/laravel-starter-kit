@@ -3,15 +3,21 @@
 namespace Lvntr\StarterKit\Http\Responses;
 
 use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
+use LogicException;
+use Lvntr\StarterKit\Exceptions\ApiException;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\AllowedSort;
 use Spatie\QueryBuilder\QueryBuilder;
 use Spatie\QueryBuilder\QueryBuilderRequest;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Fluent wrapper around Spatie QueryBuilder for DataTable endpoints.
@@ -48,7 +54,7 @@ class DatatableQueryBuilder
 
     private string $defaultSortField = '-created_at';
 
-    /** @var array<int, array{key: string, label?: string, sortable?: bool, visible?: bool, locked?: bool}> */
+    /** @var array<int, array{key: string, label?: string, sortable?: bool, visible?: bool, locked?: bool, definition?: string}> */
     private array $columns = [];
 
     /** @var string[] Row keys always kept when the payload is shaped per column. */
@@ -58,6 +64,9 @@ class DatatableQueryBuilder
     private array $withRelations = [];
 
     private int $defaultPerPage;
+
+    /** @var array<string, string> Definition labels resolved during the current export. */
+    private array $definitionLabels = [];
 
     /** @var class-string<JsonResource>|null */
     private ?string $resourceClass = null;
@@ -219,7 +228,7 @@ class DatatableQueryBuilder
      * shaping: when the request carries ?columns=key1,key2 only those columns' data (plus
      * alwaysInclude() keys) is returned per row.
      *
-     * @param  array<int, string|array{key: string, label?: string, sortable?: bool, visible?: bool, locked?: bool}>  $columns
+     * @param  array<int, string|array{key: string, label?: string, sortable?: bool, visible?: bool, locked?: bool, definition?: string}>  $columns
      */
     public function columns(array $columns): static
     {
@@ -307,6 +316,7 @@ class DatatableQueryBuilder
         $payload = [
             'data' => $this->columns !== [] ? $this->shapeItems($items) : $items,
             'total' => $paginator->total(),
+            'export_max_rows' => $this->exportMaxRows(),
             'per_page' => $paginator->perPage(),
             'current_page' => $paginator->currentPage(),
             'last_page' => $paginator->lastPage(),
@@ -319,6 +329,235 @@ class DatatableQueryBuilder
         }
 
         return ApiResponse::success($payload);
+    }
+
+    /**
+     * Stream the table's current result set as a CSV download.
+     *
+     * Same filter/search/sort/with() semantics as response() — the query is built by
+     * buildQuery(). Columns follow the table's selection, fail-closed like shapeItems():
+     * no ?columns → declared columns not marked `visible => false`; ?columns present →
+     * requested ∩ declared keys in requested order. `id` is always the first column
+     * (the table shows it via idColumn, which the server cannot see) unless a declared
+     * column already is `id`.
+     *
+     * Everything that can fail (missing columns(), invalid sort/filter, the row cap,
+     * the audit write) runs BEFORE the response is returned, so it surfaces as a normal
+     * error response instead of a truncated 200 download.
+     *
+     * @throws LogicException when columns() was never configured
+     * @throws ApiException 422 when the result exceeds `starter-kit.datatable.export_max_rows`
+     */
+    public function export(string $basename): StreamedResponse
+    {
+        if ($this->columns === []) {
+            throw new LogicException('DatatableQueryBuilder::export() requires columns() to be configured.');
+        }
+
+        $query = $this->buildQuery()->getEloquentBuilder();
+        $keyColumn = $query->getModel()->getQualifiedKeyName();
+
+        // Tie-breaker AFTER the Spatie sort, so the key list below has one fixed
+        // order even over a non-unique sort (default -created_at).
+        $query->orderBy($keyColumn);
+
+        // Freeze the exported set up front: the ordered key list is read ONCE and
+        // the rows are then loaded by key, chunk by chunk. Offset paging (lazy())
+        // would shift under concurrent inserts/deletes and duplicate or skip rows.
+        $max = $this->exportMaxRows();
+        $ids = (clone $query)->toBase()->limit($max + 1)->pluck($keyColumn)->all();
+        $count = count($ids);
+
+        if ($count > $max) {
+            throw ApiException::unprocessable(__('sk-datatable.export_limit_exceeded', ['max' => $max]));
+        }
+
+        $this->definitionLabels = [];
+
+        $columns = $this->exportColumns();
+        $keys = array_column($columns, 'key');
+        $headers = array_map(fn (array $column) => $this->exportHeader($column), $columns);
+        $delimiter = $this->exportDelimiter();
+        $timezone = resolve_display_timezone();
+
+        activity('audit')
+            ->causedBy(auth()->user())
+            ->event('export')
+            ->withProperties([
+                'resource' => $basename,
+                'rows' => $count,
+                'filters' => request()->input('filter', []),
+                'columns' => $keys,
+            ])
+            ->log('datatable.export');
+
+        $filename = "{$basename}-".now($timezone)->format('Y-m-d_His').'.csv';
+
+        return response()->streamDownload(function () use ($query, $keyColumn, $ids, $columns, $headers, $delimiter, $timezone): void {
+            $out = fopen('php://output', 'w');
+
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $headers, $delimiter, '"', '');
+
+            foreach (array_chunk($ids, 500) as $chunk) {
+                // Rows deleted since the key list was read simply drop out; the rest
+                // keep the key list's order regardless of what changed meanwhile.
+                $position = array_flip(array_map('strval', $chunk));
+                $models = (clone $query)->whereIn($keyColumn, $chunk)->get()
+                    ->sortBy(fn (Model $model) => $position[(string) $model->getKey()] ?? PHP_INT_MAX)
+                    ->values();
+                $items = $this->resourceClass
+                    ? $this->resourceClass::collection($models)->resolve()
+                    : $models->map(fn (Model $item) => $item->toArray())->all();
+
+                // JSON round-trip = exactly what the table receives: nested resources,
+                // enums and Arrayable values become plain arrays/scalars. Dates become
+                // ISO strings, which exportScalar() renders in the display timezone.
+                $items = (array) json_decode((string) json_encode($items, JSON_INVALID_UTF8_SUBSTITUTE), true);
+
+                foreach ($items as $row) {
+                    $cells = array_map(
+                        fn (array $column) => $this->exportCell(data_get($row, $column['key']), $column, $timezone),
+                        $columns,
+                    );
+
+                    fputcsv($out, $cells, $delimiter, '"', '');
+                }
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    private function exportMaxRows(): int
+    {
+        return (int) (config('starter-kit.datatable.export_max_rows') ?? 10000);
+    }
+
+    /**
+     * fputcsv() needs a single-byte separator; anything else falls back to `,`.
+     */
+    private function exportDelimiter(): string
+    {
+        $delimiter = (string) (config('starter-kit.datatable.export_delimiter') ?? ',');
+
+        return strlen($delimiter) === 1 ? $delimiter : ',';
+    }
+
+    /**
+     * Columns written to the CSV, in output order. Never an undeclared key.
+     *
+     * @return list<array{key: string, label?: string, sortable?: bool, visible?: bool, locked?: bool, definition?: string}>
+     */
+    private function exportColumns(): array
+    {
+        $declared = [];
+
+        foreach ($this->columns as $column) {
+            $declared[$column['key']] = $column;
+        }
+
+        if (request()->has('columns')) {
+            $requested = array_unique(array_filter(explode(',', (string) request()->input('columns', ''))));
+            $selected = array_values(array_map(
+                fn (string $key) => $declared[$key],
+                array_filter($requested, fn (string $key) => isset($declared[$key])),
+            ));
+        } else {
+            $selected = array_values(array_filter(
+                $this->columns,
+                fn (array $column) => ($column['visible'] ?? true) !== false,
+            ));
+        }
+
+        if (! isset($declared['id'])) {
+            array_unshift($selected, ['key' => 'id', 'label' => 'ID']);
+        }
+
+        return $selected;
+    }
+
+    /**
+     * @param  array{key: string, label?: string}  $column
+     */
+    private function exportHeader(array $column): string
+    {
+        if (isset($column['label']) && $column['label'] !== '') {
+            return (string) __($column['label']);
+        }
+
+        // is_string(): a key such as `placeholder` resolves to a translation group (array).
+        $translated = __('sk-common.'.$column['key']);
+
+        return Lang::has('sk-common.'.$column['key']) && is_string($translated)
+            ? $translated
+            : Str::headline(str_replace(['.*.', '.'], '_', $column['key']));
+    }
+
+    /**
+     * Normalise one cell to a CSV-safe string.
+     *
+     * @param  array{key: string, definition?: string}  $column
+     */
+    private function exportCell(mixed $value, array $column, string $timezone): string
+    {
+        if (isset($column['definition']) && (is_string($value) || is_int($value))) {
+            // Memoized per export: definitionLabel() hits the cache store on every call.
+            $value = $this->definitionLabels[$column['definition']."\0".$value]
+                ??= definitionLabel($column['definition'], $value) ?? (string) $value;
+        }
+
+        // A list is joined from its top-level scalars only; a list of objects
+        // (e.g. roles) is exported via a wildcard key such as `roles.*.name`.
+        $cell = is_array($value)
+            ? implode(', ', array_map(
+                fn (mixed $item) => $this->exportScalar($item, $timezone),
+                array_filter($value, fn (mixed $item) => is_scalar($item)),
+            ))
+            : $this->exportScalar($value, $timezone);
+
+        // Formula-injection guard (CSV opened in a spreadsheet). Numeric values
+        // such as "-5" are data, not formulas, and stay untouched.
+        if ($cell !== '' && ! is_numeric($cell) && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            $cell = "'".$cell;
+        }
+
+        return $cell;
+    }
+
+    private function exportScalar(mixed $value, string $timezone): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return Carbon::instance($value)->setTimezone($timezone)->format('Y-m-d H:i:s');
+        }
+
+        if (is_string($value)
+            && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/', $value, $match) === 1) {
+            $date = Carbon::parse($value);
+
+            // An offset string (to_api_date()) is already in the display timezone.
+            // A `Z` string is Eloquent's UTC serialisation (toArray() without a
+            // resource) — convert that one, or the file would show UTC wall-clock.
+            if ($match[1] === 'Z') {
+                $date = $date->setTimezone($timezone);
+            }
+
+            return $date->format('Y-m-d H:i:s');
+        }
+
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**

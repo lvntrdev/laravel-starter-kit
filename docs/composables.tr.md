@@ -37,6 +37,8 @@ Bu değişiklikten önce oluşturulan projelerde tüm composable'lar `resources/
 - tablo veya widget yenilemek için `useRefreshBus`
 - responsive sidebar durumu için `useSidebar`
 - URL ile senkron sekme durumu için `useUrlTab`
+- Cmd/Ctrl+K komut paleti durumu için `useCommandPalette`
+- Üst çubuk bildirim zili için `useNotifications`
 - admin navigasyonu üretmek için `useAdminMenu` ve `useMenuBuilder`
 
 ## Temel İstek ve Dialog Yardımcıları
@@ -154,6 +156,34 @@ const bus = useRefreshBus();
 
 bus.on('users-table', () => fetchData());
 bus.refresh('users-table');
+```
+
+### useCommandPalette()
+
+Admin komut paletinin (`SkCommandPalette`) ortak açık/kapalı durumu. `{ isOpen, openPalette, closePalette, togglePalette }` döndürür.
+
+- `useCommandPalette({ shortcut: true })`, çağıran bileşen mount olduğu sürece **Cmd+K** (macOS) / **Ctrl+K** kısayolunu kurar. `AdminLayout.vue` bunu yapar; admin layout'u dışında Ctrl+K tarayıcıdaki anlamını korur. Kaç layout mount olursa olsun tek bir `keydown` dinleyicisi vardır.
+- Herhangi bir tetikleyici düğme `openPalette()` çağırır (`AdminHeader.vue`'deki üst çubuk arama düğmesi bunu yapar).
+- Layout, palet girdilerini (`CommandItem`: `id`, `label`, `group`, `icon`, `href` veya `action`, `keywords`) kenar menüsünden ve ayar sekmelerinden aynı permission/rol kurallarıyla filtreleyerek üretir; buna karanlık mod anahtarı ve Profil bağlantısı eklenir ve `:items` olarak verilir. Palet bileşeni ilk açılışta tembel yüklenir.
+
+```ts
+const { isOpen } = useCommandPalette({ shortcut: true }); // AdminLayout
+const { openPalette } = useCommandPalette();              // tetikleyici düğme
+```
+
+### useNotifications()
+
+Oturum açmış kullanıcının veritabanı bildirimleri; üst çubuktaki zilin (`SkNotificationBell` / `SkNotificationPanel`) arkasındadır. `{ unreadCount, items, loading, loadError, hasMore, refreshCount, load, loadMore, markRead, markAllRead }` döndürür (durum salt okunur ref'lerdir).
+
+- Durum modül seviyesindedir; zil ve tembel yüklenen paneli tek bir okunmamış sayısını ve tek bir listeyi paylaşır. Oturum açan kullanıcı değişince sıfırlanır.
+- `useNotifications({ autoRefresh: true })` (zil), sayıyı mount'ta ve pencere yeniden odak aldığında ya da görünür olduğunda yeniler; 30 saniyede en fazla bir kez. Polling yoktur.
+- Sayı yenilemesi **sessizce** başarısız olur: herhangi bir hata son bilinen sayıyı korur; toast ve yeniden deneme yoktur. `load()` toast yerine `loadError` ayarlar.
+- `load(page = 1)` 1. sayfada listeyi değiştirir, sonraki sayfaları ekler; `loadMore()` sonraki sayfayı yükler. `markRead(id)` ve `markAllRead()` istek başarısız olursa `false` döndürür (hata toast'ı gösterilir).
+- Endpoint'ler, `data` sözleşmesi ve bildirim gönderme: `docs/notifications.tr.md`.
+
+```ts
+const { unreadCount } = useNotifications({ autoRefresh: true });    // zil
+const { items, load, markRead, markAllRead } = useNotifications();   // panel
 ```
 
 ## UI State Yardımcıları

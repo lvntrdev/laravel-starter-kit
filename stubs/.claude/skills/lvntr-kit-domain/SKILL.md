@@ -123,6 +123,8 @@ return DatatableQueryBuilder::for(Product::query())
     ->response();
 ```
 
+CSV export: declare `columns([...])`, end a second chain (own route `products.export`, gated by the `products.export` permission) with `->export('products')` instead of `->response()` — it returns a `StreamedResponse`. Optional column `'definition' => '<key>'` exports the definition label. Caps: `starter-kit.datatable.export_max_rows`, `export_delimiter`. Add `export` to the resource's abilities in `config/permission-resources.php` and run `php artisan sk:seed-permissions`.
+
 ### Step 6 — Events + Listeners (optional)
 
 - `app/Domain/Product/Events/{Created,Updated,Deleted}.php` — `Dispatchable + SerializesModels`

@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
 
 /**
  * User profile controller.
@@ -51,7 +52,13 @@ class ProfileController extends Controller
      */
     public function logout(Request $request): RedirectResponse
     {
-        Auth::guard('web')->logout();
+        // While impersonating, logout() would rotate the TARGET's remember token and
+        // sign them out of their own devices; end only this browser session.
+        if (ImpersonationSession::isActive()) {
+            Auth::guard('web')->logoutCurrentDevice();
+        } else {
+            Auth::guard('web')->logout();
+        }
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

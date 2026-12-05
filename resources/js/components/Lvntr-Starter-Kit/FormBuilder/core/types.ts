@@ -26,7 +26,8 @@ export type FieldType =
     | 'translatable-text'
     | 'translatable-textarea'
     | 'translatable-editor'
-    | 'section';
+    | 'section'
+    | 'repeater';
 
 export interface SelectOption {
     label: string;
@@ -451,6 +452,27 @@ export interface SectionFieldConfig extends BaseFieldConfig {
     asideWidth?: string;
 }
 
+/**
+ * Dynamic list of sub-rows. The form value under `key` is
+ * `Array<Record<childKey, value>>`; Laravel errors such as `items.0.price`
+ * render under row 0's `price` input.
+ */
+export interface RepeaterFieldConfig extends BaseFieldConfig {
+    type: 'repeater';
+    /** Child fields rendered for every row (plain value inputs only). */
+    fields: FieldConfig[];
+    /** Minimum row count — the remove button is disabled at this count. */
+    min?: number;
+    /** Maximum row count — the add button is disabled at this count. */
+    max?: number;
+    /** Allow reordering rows (drag handle + move up/down buttons). */
+    sortable?: boolean;
+    /** Add-row button label (translation key). Default: 'sk-common.add_row'. */
+    addLabel?: string;
+    /** Grid columns inside each row. Default: number of child fields (max 12). */
+    cols?: number;
+}
+
 export type FieldConfig =
     | InputTextFieldConfig
     | InputNumberFieldConfig
@@ -471,7 +493,8 @@ export type FieldConfig =
     | TranslatableTextFieldConfig
     | TranslatableTextareaFieldConfig
     | TranslatableEditorFieldConfig
-    | SectionFieldConfig;
+    | SectionFieldConfig
+    | RepeaterFieldConfig;
 
 export interface FormSubmitConfig {
     url: string;

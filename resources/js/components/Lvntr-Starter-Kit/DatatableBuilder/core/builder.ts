@@ -417,6 +417,25 @@ export class TableBuilder<T = unknown> {
         return this;
     }
 
+    /**
+     * Toolbar CSV download of the table's current search/sort/filters/visible columns.
+     * Accepts the same shapes as route(); `null`/`false` leaves export off (e.g. no permission).
+     *
+     * @example .exportable(can('users.export') ? users.export.url() : null)
+     */
+    exportable(url: string | { url: string } | ((...args: unknown[]) => { url: string }) | null | false): this {
+        if (url === null || url === false) {
+            this.config.exportUrl = null;
+        } else if (typeof url === 'function') {
+            this.config.exportUrl = url().url;
+        } else if (typeof url === 'string') {
+            this.config.exportUrl = url;
+        } else {
+            this.config.exportUrl = url.url;
+        }
+        return this;
+    }
+
     perPage(count: number): this {
         this.config.perPage = count;
         return this;

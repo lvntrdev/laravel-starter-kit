@@ -211,7 +211,7 @@ php artisan sk:install --modules=telescope,pulse
 - `--without-ai-skill` Lvntr Starter Kit AI skill'lerinin yayınlanmasını tamamen atlar — hem Claude Code kopyaları (`.claude/skills/`) hem de Codex aynası (`.codex/skills/`). Kit'in skill bundle'ını ne Claude Code ne Codex ile kullanan consumer'lar için
 - `--without-eject` varsayılan `User` ve `Role` domain eject'ini atlar; runtime vendor'da kalır ve `class_alias` ile çözülür
 - `--resume` yarıda kalmış bir kurulumu kaldığı yerden devam ettirir: `storage/starter-kit/install-progress.json`'a checkpoint'lenmiş adımlar atlanır, çalışma başarısız olan adımdan devam eder. Önceden bir checkpoint yoksa uyarıyla birlikte tam bir kurulum çalıştırır.
-- `--modules=` kit ile birlikte kurulacak opsiyonel gözlemlenebilirlik paketlerini seçer (`telescope`, `pulse`, `horizon`, `sentry`; virgülle ayrılmış ya da tekrarlanan flag ile, örn. `--modules=telescope --modules=pulse`). Boş bırakılırsa, TTY'de interaktif olarak sorulur; interaktif olmayan bir çalışmada (`--no-interaction` ya da TTY yok) bu adım atlanır ve hiçbir opsiyonel modül kurulmaz. Aşağıdaki [Opsiyonel Gözlemlenebilirlik Recipe'leri](#opsiyonel-gözlemlenebilirlik-recipeleri) bölümüne bakın.
+- `--modules=` kit ile birlikte kurulacak opsiyonel gözlemlenebilirlik paketlerini seçer (`telescope`, `pulse`, `horizon`, `sentry`, `reverb`, `backup`; virgülle ayrılmış ya da tekrarlanan flag ile, örn. `--modules=telescope --modules=pulse`). Boş bırakılırsa, TTY'de interaktif olarak sorulur; interaktif olmayan bir çalışmada (`--no-interaction` ya da TTY yok) bu adım atlanır ve hiçbir opsiyonel modül kurulmaz. Aşağıdaki [Opsiyonel Gözlemlenebilirlik Recipe'leri](#opsiyonel-gözlemlenebilirlik-recipeleri) bölümüne bakın.
 
 ### Opsiyonel Gözlemlenebilirlik Recipe'leri
 
@@ -223,17 +223,25 @@ Kurulum sırasında `sk:install`, sizin için bir veya daha fazla opsiyonel izle
 | `pulse` | `laravel/pulse` | `vendor:publish --tag=pulse-migrations` çalıştırır |
 | `horizon` | `laravel/horizon` | `horizon:install` çalıştırır |
 | `sentry` | `sentry/sentry-laravel` | `vendor:publish --tag=sentry-config` çalıştırır |
+| `reverb` | `laravel/reverb` | `install:broadcasting --reverb --without-node`, ardından `reverb:install` çalıştırır |
+| `backup` | `spatie/laravel-backup` | `vendor:publish --tag=backup-config` çalıştırır |
 
 Telescope bilinçli olarak **dev değil, normal** bağımlılık olarak kurulur: `telescope:install`, Telescope'un kendi provider'ından türeyen `App\Providers\TelescopeServiceProvider` sınıfını `bootstrap/providers.php` dosyasına kaydeder — `composer install --no-dev` ile çıkılan bir üretim deploy'unda üst sınıf bulunamaz ve uygulama açılmaz. Telescope'un ürettiği provider zaten `local` dışında kaydı yalnız exception ve başarısız job'larla sınırlar. Gerçekten yalnız-yerel bir kurulum istiyorsanız, kurulumdan sonra [Telescope'un local-only yönergesini](https://laravel.com/docs/13.x/telescope#local-only-installation) elle uygulayın.
 
 Seçim iki şekilde yapılır:
 
 - **İnteraktif** — `--modules=` verilmediğinde ve terminal interaktifse, installer "Install optional monitoring/debugging modules?" sorusunu tüm recipe'leri çoklu-seçim olarak sunarak sorar; hiçbirini seçmemek de geçerli bir cevaptır.
-- **Flag** — recipe'leri interaktif olmadan seçmek için (örn. `--no-interaction` altında da dahil) `--modules=telescope,pulse,horizon,sentry` verin (ya da flag'i tekrarlayın). Tanınmayan bir anahtar, hiçbir şey yazılmadan önce hızlıca hata ile durur.
+- **Flag** — recipe'leri interaktif olmadan seçmek için (örn. `--no-interaction` altında da dahil) `--modules=telescope,pulse,horizon,sentry,reverb,backup` verin (ya da flag'i tekrarlayın). Tanınmayan bir anahtar, hiçbir şey yazılmadan önce hızlıca hata ile durur.
 
 Her recipe birbirinden bağımsız ve best-effort olarak denenir: bir recipe için `composer require` başarısızlığı ya da post-install komutunun başarısız olması kurulumu durdurmaz ya da diğerlerini engellemez. Kurulan ve post-install adımını sorunsuz tamamlayan bir recipe, kurulum özetinde "Optional modules" altında listelenir; kısmen başarısız olan bir recipe ise kalan adımı elle çalıştırmanız gerektiği notuyla başarısızlık listesinde raporlanır.
 
 Bu adım yalnızca paketi ekler ve kendi kurulum komutunu çalıştırır — paketi yapılandırmaz (örn. bir Sentry DSN'i, Telescope'un kendi gate/auth'u, Horizon'un Redis queue bağlantısı ve supervisor süreci). `sk:install` bittikten sonraki yapılandırma adımı için o paketin kendi dokümantasyonunu izleyin.
+
+**`reverb`:** `install:broadcasting` `--without-node` ile çalışır (npm adımı TTY ister), ama frontend'i yine de yamalar: `package.json` içinde `vue` varsa `resources/js/app.ts` dosyasına `configureEcho` import'u ve çağrısı eklenir. Bu yüzden recipe `laravel-echo`, `pusher-js` ve `@laravel/echo-vue` paketlerini `package.json` `devDependencies` alanına ekler (zaten listelediğiniz sürümler korunur); installer'ın `npm install` adımı — ya da sizin `npm install && npm run build` komutunuz — bunları kurar.
+
+Recipe ayrıca `App.Models.User.{id}` kanalında id'leri string olarak karşılaştıran bir `routes/channels.php` yazar; böylece UUID/ULID kullanıcı anahtarları doğru yetkilendirilir (Laravel'in varsayılan callback'i iki tarafı da integer'a çevirir). Var olan bir `routes/channels.php` dosyasına dokunulmaz. `config/reverb.php` oluştuktan sonra recipe kurulu sayılır ve yeniden çalıştırmada atlanır. İlk çalıştırma yarıda kesilirse, yeniden çalıştırmadan önce `resources/js/app.ts` içinde yinelenen bir `configureEcho` bloğu olup olmadığına bakın.
+
+**`backup`:** `config/backup.php` dosyasını yayımlar. `php artisan backup:run` komutunu zamanlayın (örn. `routes/console.php` içinde günlük); `sk:doctor`, en yeni arşivin yaşını **Backup Status** satırında raporlar (`--only=backup-status`; paket kurulu değilse OK, arşiv yoksa ya da en yeni arşiv izin verilen azami yaştan eskiyse uyarı).
 
 ## 4. Frontend Asset'lerini Derleyin
 

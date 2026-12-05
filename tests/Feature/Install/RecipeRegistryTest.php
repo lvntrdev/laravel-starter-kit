@@ -16,7 +16,7 @@ use Lvntr\StarterKit\Console\Support\RecipeRegistry;
 it('returns every recipe keyed by its identifier', function () {
     $recipes = RecipeRegistry::all();
 
-    expect($recipes)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry']);
+    expect($recipes)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry', 'reverb', 'backup']);
 });
 
 it('defines the telescope recipe as a production dependency with its install step', function () {
@@ -59,6 +59,36 @@ it('defines the sentry recipe with its config publish step', function () {
         ->and($recipe['post_install'])->toBe(['vendor:publish --tag=sentry-config']);
 });
 
+it('defines the reverb recipe with a non-interactive broadcasting install followed by reverb:install', function () {
+    $recipe = RecipeRegistry::get('reverb');
+
+    // --reverb answers the driver select and --without-node skips the TTY-only
+    // npm step; reverb:install must run explicitly because install:broadcasting
+    // skips it once laravel/reverb is already required. No --force: it would
+    // overwrite an existing routes/channels.php.
+    expect($recipe['composer'])->toBe('laravel/reverb')
+        ->and($recipe['dev'])->toBeFalse()
+        ->and($recipe['post_install'])->toBe(['install:broadcasting --reverb --without-node', 'reverb:install'])
+        ->and($recipe['migrations'])->toBe([]);
+});
+
+it('defines the backup recipe with an unquoted config publish step', function () {
+    $recipe = RecipeRegistry::get('backup');
+
+    // post_install is split on whitespace without a shell, so a quoted
+    // --provider="..." value would reach artisan with literal quotes.
+    expect($recipe['composer'])->toBe('spatie/laravel-backup')
+        ->and($recipe['dev'])->toBeFalse()
+        ->and($recipe['post_install'])->toBe(['vendor:publish --tag=backup-config'])
+        ->and($recipe['migrations'])->toBe([]);
+});
+
+it('keeps every recipe on the exact five-key shape', function () {
+    foreach (RecipeRegistry::all() as $key => $recipe) {
+        expect(array_keys($recipe))->toEqualCanonicalizing(['composer', 'dev', 'label', 'post_install', 'migrations', 'npm_dev', 'files', 'installed_when'], $key);
+    }
+});
+
 it('throws for an unknown recipe key', function () {
     RecipeRegistry::get('does-not-exist');
 })->throws(InvalidArgumentException::class);
@@ -66,6 +96,8 @@ it('throws for an unknown recipe key', function () {
 it('exposes a label per recipe for the multiselect prompt', function () {
     $labels = RecipeRegistry::labels();
 
-    expect($labels)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry'])
-        ->and($labels['telescope'])->toBeString()->not->toBeEmpty();
+    expect($labels)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry', 'reverb', 'backup'])
+        ->and($labels['telescope'])->toBeString()->not->toBeEmpty()
+        ->and($labels['reverb'])->toBeString()->not->toBeEmpty()
+        ->and($labels['backup'])->toBeString()->not->toBeEmpty();
 });

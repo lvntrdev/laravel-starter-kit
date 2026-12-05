@@ -8,12 +8,14 @@
         FileUploadFieldConfig,
         FormBuilderConfig,
         OptionFilter,
+        RepeaterFieldConfig,
         SelectFieldConfig,
         SelectOption,
         SectionFieldConfig,
         TranslatableTextFieldConfig,
     } from './core';
     import { applyLocaleFilters, resolveContentLocales } from './core/locales';
+    import { SK_FORM_RENDER_CTX, colSpanClassMap, colsClassMap } from './core/renderContext';
     import type { SharedPageProps } from '@/types';
     import { useApi } from '@/composables/useApi';
     import { useCan } from '@/composables/useCan';
@@ -211,6 +213,8 @@
      */
     const definitionKeys = computed(() =>
         Array.from(iterateAllFields(props.config.fields))
+            // Repeater children are not top-level fields, but their selects still need options.
+            .flatMap((f) => (f.type === 'repeater' ? (f as RepeaterFieldConfig).fields : [f]))
             .filter((f): f is SelectFieldConfig => {
                 if (!SELECT_TYPES.has(f.type)) return false;
                 const sf = f as SelectFieldConfig;
@@ -328,7 +332,54 @@
         return Object.keys(result).length > 0 ? result : undefined;
     }
 
+    // ── Repeater field helpers ──────────────────────────────────────────────────
+
+    /**
+     * Groups `<key>.<i>.<child>[.<n>]` error keys per row, prefix stripped, so a
+     * Laravel 422 on `items.0.price` lands under row 0's `price` input. A nested
+     * path (`items.0.tags.1`, a multiselect entry) is shown under its child.
+     */
+    function repeaterErrorsFor(field: FieldConfig): Record<string, string>[] | undefined {
+        if (field.type !== 'repeater') return undefined;
+        const prefix = `${field.key}.`;
+        const rows: Record<string, string>[] = [];
+        let found = false;
+        for (const [k, v] of Object.entries(activeErrors.value)) {
+            if (!k.startsWith(prefix)) continue;
+            const [index, child] = k.slice(prefix.length).split('.');
+            const row = Number(index);
+            if (!child || index === '' || !Number.isInteger(row) || row < 0) continue;
+            rows[row] ??= {};
+            rows[row][child] ??= String(v);
+            found = true;
+        }
+        return found ? Array.from(rows, (r) => r ?? {}) : undefined;
+    }
+
+    /** Read side: date-picker children inside repeater rows get the same string → Date parse. */
+    function toRepeaterValue(field: FieldConfig, value: unknown): unknown {
+        if (!Array.isArray(value)) return value;
+        const dateChildren = (field as RepeaterFieldConfig).fields.filter((c) => c.type === 'date-picker');
+        if (dateChildren.length === 0) return value;
+        return value.map((row) => {
+            if (!isPlainObject(row)) return row;
+            const next: Record<string, unknown> = { ...row };
+            for (const child of dateChildren) {
+                if (next[child.key] !== undefined && next[child.key] !== null) {
+                    next[child.key] = toDatePickerValue(child, next[child.key]);
+                }
+            }
+            return next;
+        });
+    }
+
     // ── Date parsing (read side) ────────────────────────────────────────────────
+
+    function isPlainObject(value: unknown): value is Record<string, unknown> {
+        if (value === null || typeof value !== 'object') return false;
+        const proto = Object.getPrototypeOf(value);
+        return proto === Object.prototype || proto === null;
+    }
 
     /** `YYYY-MM-DD` with no time component. */
     const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -382,6 +433,8 @@
                     if (fromData !== undefined && fromData !== null) {
                         if (f.type === 'date-picker') {
                             fromData = toDatePickerValue(f, fromData);
+                        } else if (f.type === 'repeater') {
+                            fromData = toRepeaterValue(f, fromData);
                         }
                         return [f.key, fromData];
                     }
@@ -415,6 +468,16 @@
         }
         if (Array.isArray(a) && Array.isArray(b)) {
             return a.length === b.length && a.every((entry, i) => valuesEqual(entry, b[i]));
+        }
+        // Plain records (repeater rows, translatable locale maps) are rebuilt on every
+        // recompute too — compare them by content. Limited to prototype-plain objects
+        // so a File / class instance keeps reference equality.
+        if (isPlainObject(a) && isPlainObject(b)) {
+            const aKeys = Object.keys(a);
+            return (
+                aKeys.length === Object.keys(b).length &&
+                aKeys.every((k) => Object.prototype.hasOwnProperty.call(b, k) && valuesEqual(a[k], b[k]))
+            );
         }
         return a === b;
     }
@@ -599,8 +662,23 @@
             (f): f is DatePickerFieldConfig => f.type === 'date-picker' && !f.showTime,
         );
 
+        // Date-only pickers inside repeater rows, per repeater key.
+        const repeaterDateFields = flatFields.value
+            .filter((f): f is RepeaterFieldConfig => f.type === 'repeater')
+            .map((f) => ({
+                key: f.key,
+                dates: f.fields.filter((c): c is DatePickerFieldConfig => c.type === 'date-picker' && !c.showTime),
+            }))
+            .filter((r) => r.dates.length > 0);
+
         function toLocalDateStr(d: Date): string {
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function serializeDate(val: unknown): unknown {
+            if (val instanceof Date) return toLocalDateStr(val);
+            if (Array.isArray(val)) return val.map((v) => (v instanceof Date ? toLocalDateStr(v) : v));
+            return val;
         }
 
         selfSubmitting.value = true;
@@ -608,15 +686,20 @@
         // fresh object on every read, so this stays a true point-in-time copy.
         const submittedValues = currentValues.value;
         const request = internalForm.transform((data: Record<string, unknown>) => {
-            if (dateOnlyFields.length === 0) return data;
+            if (dateOnlyFields.length === 0 && repeaterDateFields.length === 0) return data;
             const result = { ...data };
             for (const field of dateOnlyFields) {
-                const val = result[field.key];
-                if (val instanceof Date) {
-                    result[field.key] = toLocalDateStr(val);
-                } else if (Array.isArray(val)) {
-                    result[field.key] = val.map((v) => (v instanceof Date ? toLocalDateStr(v) : v));
-                }
+                result[field.key] = serializeDate(result[field.key]);
+            }
+            for (const { key, dates } of repeaterDateFields) {
+                const rows = result[key];
+                if (!Array.isArray(rows)) continue;
+                result[key] = rows.map((row) => {
+                    if (!isPlainObject(row)) return row;
+                    const next: Record<string, unknown> = { ...row };
+                    for (const d of dates) next[d.key] = serializeDate(next[d.key]);
+                    return next;
+                });
             }
             return result;
         });
@@ -901,28 +984,7 @@
 
     // ── Grid helpers ──────────────────────────────────────────────────────────────
 
-    const colsClassMap: Record<number, string> = {
-        1: 'grid-cols-1',
-        2: 'grid-cols-1 md:grid-cols-2',
-        3: 'grid-cols-1 md:grid-cols-3',
-        4: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
-        5: 'grid-cols-1 md:grid-cols-5',
-        6: 'grid-cols-1 md:grid-cols-6',
-        7: 'grid-cols-1 md:grid-cols-7',
-        8: 'grid-cols-1 md:grid-cols-8',
-        9: 'grid-cols-1 md:grid-cols-9',
-        10: 'grid-cols-1 md:grid-cols-10',
-        11: 'grid-cols-1 md:grid-cols-11',
-        12: 'grid-cols-1 md:grid-cols-12',
-    };
-
-    // Statik — Tailwind 4 JIT dinamik `col-span-${n}` purge eder. Bu map purge-safe.
-    const colSpanClassMap: Record<number, string> = {
-        1: 'md:col-span-1',   2: 'md:col-span-2',   3: 'md:col-span-3',
-        4: 'md:col-span-4',   5: 'md:col-span-5',   6: 'md:col-span-6',
-        7: 'md:col-span-7',   8: 'md:col-span-8',   9: 'md:col-span-9',
-        10: 'md:col-span-10', 11: 'md:col-span-11', 12: 'md:col-span-12',
-    };
+    // colsClassMap / colSpanClassMap live in core/renderContext (shared with RepeaterInput).
 
     const gridClass = computed(() => colsClassMap[props.config.cols] ?? 'grid-cols-2');
 
@@ -947,11 +1009,16 @@
         isTranslatableField,
         displayLabel,
         translatableErrorsFor,
+        repeaterErrorsFor,
         activeErrors: activeErrors.value,
         colsClassMap,
         colSpanClassMap,
         currentValues: currentValues.value,
+        processing: internalForm.processing,
     }));
+
+    // RepeaterInput sits under SkFormInput (no ctx prop) and derives its per-row ctx from this.
+    provide(SK_FORM_RENDER_CTX, renderCtx);
 </script>
 
 <template>

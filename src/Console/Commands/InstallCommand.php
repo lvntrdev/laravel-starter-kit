@@ -52,7 +52,7 @@ class InstallCommand extends Command
         {--dry-run : Print what would be written and exit without writing anything}
         {--without-ai-skill : Skip .claude/skills/ and .codex/skills/ AI skill files}
         {--without-eject : Keep User/Role runtime in vendor (skip default domain eject)}
-        {--modules=* : Optional packages (telescope, pulse, horizon, sentry) — left empty, prompted interactively in a TTY, skipped when non-interactive}
+        {--modules=* : Optional packages (telescope, pulse, horizon, sentry, reverb, backup) — left empty, prompted interactively in a TTY, skipped when non-interactive}
         {--resume : Resume a previously interrupted install, skipping already-completed steps}';
 
     protected $description = 'Install the Lvntr Starter Kit application skeleton (v13.5.0+: package runtime runs from vendor; User + Role are ejected into app/Domain on first install)';
@@ -2924,11 +2924,13 @@ class InstallCommand extends Command
             // Already published by an earlier run: publishing again would put a
             // second, re-dated copy of the migration next to the first, and the
             // migrate step would die on "table already exists".
-            if ($this->recipeMigrationsPublished($recipe['migrations'])) {
+            if ($this->recipeMigrationsPublished($recipe['migrations']) || $this->recipeAlreadyWired($recipe['installed_when'])) {
                 $this->installedRecipes[] = $key;
 
                 continue;
             }
+
+            $this->copyRecipeFiles($recipe['files']);
 
             foreach ($recipe['post_install'] as $artisanCommand) {
                 if ($this->runProcessStep($this->recipeArtisanCommand($artisanCommand), timeout: 120)) {
@@ -2947,6 +2949,8 @@ class InstallCommand extends Command
                 // would only fail on the same cause.
                 continue 2;
             }
+
+            $this->addRecipeNpmDevDependencies($recipe['npm_dev']);
 
             $this->installedRecipes[] = $key;
         }
@@ -2980,11 +2984,85 @@ class InstallCommand extends Command
     }
 
     /**
+     * Whether any of the recipe's marker paths exists — its post-install
+     * already ran on this app.
+     *
+     * @param  list<string>  $paths
+     */
+    private function recipeAlreadyWired(array $paths): bool
+    {
+        foreach ($paths as $path) {
+            if (file_exists(base_path($path))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Copy a recipe's kit-provided files into the app, never over an
+     * existing file.
+     *
+     * @param  array<string, string>  $files  app path => package-relative source
+     */
+    private function copyRecipeFiles(array $files): void
+    {
+        foreach ($files as $target => $source) {
+            $targetPath = base_path($target);
+
+            if (file_exists($targetPath)) {
+                continue;
+            }
+
+            if (! is_dir(dirname($targetPath))) {
+                mkdir(dirname($targetPath), 0755, true);
+            }
+
+            copy(dirname(__DIR__, 3).'/'.$source, $targetPath);
+        }
+    }
+
+    /**
+     * Add a recipe's front-end packages to package.json devDependencies,
+     * keeping any version the app already lists (in either dependency map).
+     *
+     * @param  array<string, string>  $packages
+     */
+    private function addRecipeNpmDevDependencies(array $packages): void
+    {
+        $path = base_path('package.json');
+
+        if ($packages === [] || ! is_file($path)) {
+            return;
+        }
+
+        $json = json_decode((string) file_get_contents($path), true);
+
+        if (! is_array($json)) {
+            return;
+        }
+
+        $missing = array_diff_key($packages, $json['dependencies'] ?? [], $json['devDependencies'] ?? []);
+
+        if ($missing === []) {
+            return;
+        }
+
+        $json['devDependencies'] = array_merge($json['devDependencies'] ?? [], $missing);
+
+        file_put_contents(
+            $path,
+            json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n",
+        );
+    }
+
+    /**
      * The composer invocation for one recipe. Pure — built here rather than
      * inline so it can be asserted without a network call.
      *
      * @param  list<string>  $composer
-     * @param  array{composer: string, dev: bool, label: string, post_install: list<string>, migrations: list<string>}  $recipe
+     * @param  array{composer: string, dev: bool, label: string, post_install: list<string>, migrations: list<string>, npm_dev: array<string, string>, files: array<string, string>, installed_when: list<string>}  $recipe
      * @return list<string>
      */
     private function recipeRequireCommand(array $composer, array $recipe): array

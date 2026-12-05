@@ -3,6 +3,7 @@
 namespace Lvntr\StarterKit\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Lvntr\StarterKit\Console\Commands\Concerns\RefusesPackageSourceTree;
 
@@ -40,6 +41,7 @@ class MakeDomainCommand extends Command
         {--vue-fields : Include model fields in DataTable columns and FormBuilder}
         {--no-vue-fields : Skip model fields in Vue components (only id)}
         {--from-migration= : Parse fields from existing migration file (e.g. 2026_03_21_create_products_table.php)}
+        {--from-table= : Read fields from an existing database table}
         {--with-policy : Generate a Policy class (opt-in)}
         {--with-factory : Generate a ModelFactory class (opt-in)}
         {--with-seeder : Generate a Seeder class (opt-in)}
@@ -90,8 +92,11 @@ class MakeDomainCommand extends Command
     /** Whether to include model fields in Vue components */
     private bool $withVueFields = false;
 
-    /** Whether domain is being created from an existing migration */
+    /** Whether domain is being created from an existing migration (or existing table) */
     private bool $fromMigration = false;
+
+    /** Existing table the model binds to (--from-table); null = derived from the domain name */
+    private ?string $tableName = null;
 
     // ── Opt-in flags (v2) ────────────────────────────────────────────────
 
@@ -133,10 +138,62 @@ class MakeDomainCommand extends Command
         'timestamp',
     ];
 
+    /**
+     * Database column type → field type (--from-table). Keys are lowercase driver type names
+     * (MySQL/MariaDB `data_type`, SQLite declared type, PostgreSQL `typname`); the full column
+     * `type` is looked up before `type_name`, so `tinyint(1)` wins over `tinyint`. Unknown → string.
+     */
+    private const DB_TYPE_TO_FIELD_TYPE = [
+        'tinyint(1)' => 'boolean',
+        'boolean' => 'boolean',
+        'bool' => 'boolean',
+        'varchar' => 'string',
+        'char' => 'string',
+        'bpchar' => 'string',
+        'tinytext' => 'string',
+        'enum' => 'string',
+        'uuid' => 'string',
+        'text' => 'text',
+        'mediumtext' => 'text',
+        'longtext' => 'longText',
+        'int' => 'integer',
+        'integer' => 'integer',
+        'int2' => 'integer',
+        'int4' => 'integer',
+        'smallint' => 'integer',
+        'tinyint' => 'integer',
+        'mediumint' => 'integer',
+        'year' => 'integer',
+        'bigint' => 'bigInteger',
+        'int8' => 'bigInteger',
+        'decimal' => 'decimal',
+        'numeric' => 'decimal',
+        'float' => 'float',
+        'float4' => 'float',
+        'float8' => 'float',
+        'double' => 'float',
+        'double precision' => 'float',
+        'real' => 'float',
+        'json' => 'json',
+        'jsonb' => 'json',
+        'date' => 'date',
+        'datetime' => 'dateTime',
+        'timestamp' => 'timestamp',
+        'timestamptz' => 'timestamp',
+    ];
+
     public function handle(): int
     {
         if ($this->isPackageSourceTree()) {
             return $this->renderPackageSourceTreeStop();
+        }
+
+        $tableOption = $this->option('from-table');
+
+        if ($tableOption && ($this->option('from-migration') || $this->option('fields'))) {
+            $this->error('--from-table cannot be combined with --from-migration or --fields.');
+
+            return self::FAILURE;
         }
 
         if (! $this->askDomainName()) {
@@ -146,7 +203,14 @@ class MakeDomainCommand extends Command
         // --from-migration: parse fields, id-type, soft-deletes from existing migration
         $migrationOption = $this->option('from-migration');
 
-        if ($migrationOption) {
+        if ($tableOption) {
+            // The table already exists — reuse the --from-migration path (no migration, no id/soft-delete prompts)
+            if (! $this->parseFieldsFromTable($tableOption)) {
+                return self::FAILURE;
+            }
+
+            $this->fromMigration = true;
+        } elseif ($migrationOption) {
             if (! $this->parseFieldsFromMigration($migrationOption)) {
                 return self::FAILURE;
             }
@@ -472,6 +536,88 @@ class MakeDomainCommand extends Command
         );
 
         return true;
+    }
+
+    /**
+     * Parse fields, ID type, and soft deletes from an existing database table.
+     */
+    private function parseFieldsFromTable(string $table): bool
+    {
+        if (! Schema::hasTable($table)) {
+            $this->error("Table not found: {$table}");
+
+            return false;
+        }
+
+        $columns = Schema::getColumns($table);
+
+        // The generated model, datatable and resource assume an `id` key plus Eloquent timestamps.
+        $missing = array_values(array_diff(['id', 'created_at', 'updated_at'], array_column($columns, 'name')));
+
+        if ($missing !== []) {
+            $this->error("Table {$table} is missing required column(s): ".implode(', ', $missing).'. --from-table needs an `id` key and created_at/updated_at timestamps.');
+
+            return false;
+        }
+
+        $this->info("🗄  Reading table: {$table}");
+        $this->tableName = $table;
+
+        foreach ($columns as $column) {
+            $name = $column['name'];
+            $type = $this->dbTypeToFieldType($column['type'], $column['type_name']);
+
+            if ($name === 'id') {
+                // Integer key → auto-increment; 26-char string → ULID; any other string key → UUID
+                $this->idType = match (true) {
+                    in_array($type, ['integer', 'bigInteger', 'unsignedBigInteger'], true) => 'id',
+                    str_contains(strtolower($column['type']), '(26)') => 'ulid',
+                    default => 'uuid',
+                };
+
+                continue;
+            }
+
+            if ($name === 'deleted_at') {
+                $this->withSoftDeletes = true;
+
+                continue;
+            }
+
+            if (in_array($name, ['created_at', 'updated_at'], true) || ($column['generation'] ?? null) !== null) {
+                continue;
+            }
+
+            $this->fields[] = ['name' => $name, 'type' => $type];
+        }
+
+        if (empty($this->fields)) {
+            $this->error("No fillable columns found in table: {$table}");
+
+            return false;
+        }
+
+        $this->newLine();
+        $this->components->twoColumnDetail('ID Type', $this->idType);
+        $this->components->twoColumnDetail('Soft Deletes', $this->withSoftDeletes ? 'Yes' : 'No');
+        $this->newLine();
+        $this->table(
+            ['#', 'Field Name', 'Type'],
+            collect($this->fields)->map(fn ($f, $i) => [$i + 1, $f['name'], $f['type']])->all()
+        );
+
+        return true;
+    }
+
+    /**
+     * Map a database column type (full `type` first, then `type_name`) to a field type string.
+     */
+    private function dbTypeToFieldType(string $type, string $typeName): string
+    {
+        $type = strtolower($type);
+        $fieldType = self::DB_TYPE_TO_FIELD_TYPE[$type] ?? self::DB_TYPE_TO_FIELD_TYPE[strtolower($typeName)] ?? 'string';
+
+        return $fieldType === 'bigInteger' && str_contains($type, 'unsigned') ? 'unsignedBigInteger' : $fieldType;
     }
 
     /**
@@ -928,9 +1074,9 @@ class MakeDomainCommand extends Command
         }
 
         $fillable = collect($this->fields)->map(fn ($f) => "        '{$f['name']}',")->implode("\n");
-        $tableProperty = $this->dnPSnake === Str::snake($this->dnPlural)
+        $tableProperty = $this->modelTable() === Str::snake($this->dnPlural)
             ? ''
-            : "\n    protected \$table = '{$this->dnPSnake}';\n";
+            : "\n    protected \$table = '{$this->modelTable()}';\n";
         $softDeleteImport = $this->withSoftDeletes ? "\nuse Illuminate\\Database\\Eloquent\\SoftDeletes;" : '';
         $softDeleteTrait = $this->withSoftDeletes ? "\n    use SoftDeletes;" : '';
 
@@ -2131,6 +2277,12 @@ PHP);
     // HELPERS
     // ══════════════════════════════════════════════════════════════════════
 
+    /** Database table the model binds to — the --from-table value, else derived from the domain name. */
+    private function modelTable(): string
+    {
+        return $this->tableName ?? $this->dnPSnake;
+    }
+
     private function modelPath(): string
     {
         return app_path("Models/{$this->domainPath}.php");
@@ -2445,8 +2597,8 @@ PHP);
 
                 if ($this->shouldUseUniqueRule($field['name'])) {
                     $rules[] = $updating
-                        ? "Rule::unique('{$this->dnPSnake}')->ignore(\$this->route('{$this->dnSnake}'))"
-                        : "unique:{$this->dnPSnake}";
+                        ? "Rule::unique('{$this->modelTable()}')->ignore(\$this->route('{$this->dnSnake}'))"
+                        : "unique:{$this->modelTable()}";
                 }
 
                 return $this->formatRuleLine($field['name'], $rules);

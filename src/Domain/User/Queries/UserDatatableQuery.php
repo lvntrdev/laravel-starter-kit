@@ -8,8 +8,10 @@ use App\Http\Responses\DatatableQueryBuilder;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
+use Lvntr\StarterKit\Http\Responses\DatatableQueryBuilder as PackageDatatableQueryBuilder;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\AllowedSort;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Query: Build the user datatable response with role hierarchy filtering.
@@ -20,6 +22,28 @@ use Spatie\QueryBuilder\AllowedSort;
 class UserDatatableQuery
 {
     public function response(User $currentUser): ApiResponse
+    {
+        return $this->builder($currentUser)->response();
+    }
+
+    /**
+     * Stream the users the actor may see as a CSV download. Same scoped
+     * builder as response(), so the file can never contain a user the table
+     * hides (the role hierarchy is not re-implemented here).
+     */
+    public function export(User $currentUser): StreamedResponse
+    {
+        return $this->builder($currentUser)->export('users');
+    }
+
+    /**
+     * The users table definition, already narrowed by applyVisibilityScope().
+     *
+     * Typed to the package class on purpose: DatatableQueryBuilder::for()
+     * returns `new self`, so even when called through the App\ shim the
+     * instance is the package class — an App\-typed return would TypeError.
+     */
+    public function builder(User $currentUser): PackageDatatableQueryBuilder
     {
         $query = self::applyVisibilityScope(User::query(), $currentUser);
 
@@ -39,7 +63,7 @@ class UserDatatableQuery
                 ['key' => 'full_name', 'locked' => true],
                 'email',
                 ['key' => 'role', 'sortable' => false],
-                'status',
+                ['key' => 'status', 'definition' => 'userStatus'],
                 'created_at',
                 ['key' => 'updated_at', 'label' => 'sk-common.updated_at', 'visible' => false],
             ])
@@ -53,16 +77,15 @@ class UserDatatableQuery
             ])
             ->with(['roles', 'media'])
             ->defaultSort('-created_at')
-            ->resource(UserResource::class)
-            ->response();
+            ->resource(UserResource::class);
     }
 
     /**
      * Apply the role-hierarchy visibility scope to a User query.
      *
      * This is the SINGLE SOURCE OF TRUTH for "which users may the actor see".
-     * It is consumed by the datatable listing (response()) AND by the
-     * cross-page "select all filtered" bulk re-query
+     * It is consumed by the datatable listing and the CSV export (both via
+     * builder()) AND by the cross-page "select all filtered" bulk re-query
      * (UserBulkSelectionQuery) so the two can never diverge — a divergence
      * would let "select all filtered" reach users the actor cannot see in the
      * table, bypassing the hierarchy filter (a privilege-escalation hole).

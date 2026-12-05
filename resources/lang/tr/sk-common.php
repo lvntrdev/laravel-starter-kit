@@ -54,6 +54,11 @@ return [
     'upload_file_limit' => 'En fazla :limit dosya yükleyebilirsiniz; fazla dosyalar atlandı.',
     'upload_delete_failed' => 'Dosya silinemedi. Lütfen tekrar deneyin.',
 
+    'add_row' => 'Satır ekle',
+    'remove_row' => 'Satırı kaldır',
+    'move_up' => 'Yukarı taşı',
+    'move_down' => 'Aşağı taşı',
+
     'placeholder' => [
         'select_role' => 'Rol Seçin',
         'select_status' => 'Durum Seçin',

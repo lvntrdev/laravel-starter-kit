@@ -71,6 +71,9 @@ Checks (name → `--only` selector):
 | Unresolved Routes      | `unresolved-routes`      |
 | Data Encryption Key    | `data-encryption-key`    |
 | Missing Kit Dependencies | `missing-kit-dependencies` |
+| Backup Status          | `backup-status`          |
+
+`BackupStatusCheck` (`backup-status`) reports the age of the newest `spatie/laravel-backup` archive across `backup.backup.destination.disks`. It is OK when the package is not installed or the newest archive is fresh, and WARN when no `.zip` exists, the newest one is older than the maximum age, or a disk cannot be listed; it never fails.
 
 `ActivityLogSecretsCheck` returns FAIL when an `activity_log` row still contains a password hash, token, or secret. That happens when the package was updated (which closes the leak for new rows immediately) without running `php artisan migrate`, so the historical rows were never cleaned. Back up the database and run `php artisan migrate` or `php artisan sk:redact-activity-secrets`; removal is irreversible. A missing activity-log table or a table without JSON payload columns is OK, an undecodable JSON payload is WARN, and a database error is WARN rather than a pass.
 
@@ -272,6 +275,7 @@ php artisan make:sk-domain Store/Product
 # Core options
 php artisan make:sk-domain Product --admin --api --events --fields="name:string,price:decimal"
 php artisan make:sk-domain Product --from-migration=2026_03_21_create_products_table.php
+php artisan make:sk-domain Product --from-table=products
 
 # Opt-in extras — individual flags
 php artisan make:sk-domain Article --with-policy --with-factory
@@ -299,6 +303,7 @@ Core flags:
 | `--vue=none\|empty\|full` | Vue page generation mode; only applies when the Admin layer is generated (forced to `none` otherwise). `full` scaffolds Index (DataTable) + Create/Edit (FormBuilder); `empty` scaffolds an empty Index page only; `none` skips Vue generation. Prompts interactively (default: `full`) when omitted. |
 | `--vue-fields` / `--no-vue-fields` | Only relevant with `--vue=full`. Include the model's fields in the generated DataTable columns and FormBuilder, or generate an id-only skeleton. Prompts (default: yes) when neither is passed and fields exist. |
 | `--from-migration=<filename>` | Parse fields, ID type, and soft-deletes from an existing migration file instead of `--fields`/`--id-type`/prompts, e.g. `--from-migration=2026_03_21_create_products_table.php`. Accepts a full or partial filename (glob-matched under `database/migrations/`). |
+| `--from-table=<table>` | Read fields and soft-deletes from an existing database table (via the schema builder) instead of `--fields`/`--id-type`/prompts. The model binds to that table and no migration is created. Cannot be combined with `--from-migration` or `--fields`; `--id-type` is ignored. The table must have an `id` key and `created_at`/`updated_at` columns; otherwise the command stops before writing anything. A SQLite `ulid` id has no length information and is detected as `uuid`. |
 
 Opt-in flags (v2):
 

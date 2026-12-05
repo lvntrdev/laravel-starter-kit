@@ -4,6 +4,118 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ---
 
+## Yayımlanmadı — Kullanıcı taklidi (opt-in)
+
+Yeni: Kullanıcılar tablosu için "Kullanıcı olarak giriş yap", varsayılan olarak kapalı. Kullanmak için `STARTER_KIT_IMPERSONATION_ENABLED=true` ayarlayın (ayrıntılar: `docs/impersonation.tr.md`). Kapalıyken hiçbir şey değişmez.
+
+Dokunulmamış stub dosyaları arayüzü `sk:update` ile alır. Aşağıdaki dosyalardan birini özelleştirmiş bir uygulama kendi kopyasını korur; satırları elle ekleyin. Bunlar olmadan özellik sunucuda çalışır ama banner ve satır aksiyonu olmaz, parolası dolmuş bir hedefte operatör takılı kalır.
+
+`resources/js/layouts/AdminLayout.vue`, script:
+
+```ts
+import SkImpersonationBanner from '@lvntr/components/ui/SkImpersonationBanner.vue';
+import { usePage } from '@inertiajs/vue3';
+
+const page = usePage();
+const impersonating = computed(
+    () => (page.props.impersonation as { active?: boolean } | undefined)?.active === true,
+);
+```
+
+template: banner'ı `AppShell`'den önce koyun ve shell'e sınıfı verin:
+
+```vue
+<SkImpersonationBanner />
+<AppShell :class="{ 'admin-layout--impersonating': impersonating }">
+```
+
+ve shell'in sabit banner'ın altında durması için style bloğu:
+
+```css
+.admin-layout--impersonating {
+    margin-top: var(--sk-impersonation-h, 2.5rem);
+    max-height: calc(100vh - var(--sk-impersonation-h, 2.5rem));
+    contain: layout;
+}
+```
+
+`resources/js/pages/Admin/Users/Index.vue`: `DB.table<User>()` aksiyonlarına satır aksiyonunu ekleyin. Paylaşılan `impersonation` prop'unu okur ve `impersonation.start` route'una (`POST /impersonation/{user}`) post eder; `impersonate()`, `canImpersonate` ve `sk-impersonation.start` etiketli `DB.action<User>()` bloğunu stub'tan kopyalayın (`php artisan sk:update --dry-run` gösterir).
+
+`app/Http/Middleware/EnsurePasswordNotExpired.php`: `handle()` başına, `use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;` ile birlikte ekleyin:
+
+```php
+if ($request->hasSession() && ImpersonationSession::isActive()) {
+    return $next($request);
+}
+```
+
+Ardından `npm run build` çalıştırın.
+
+---
+
+## Yayımlanmadı — Bildirim merkezi
+
+Yeni: admin header'da bildirim zili. `notifications` tablosunu oluşturmak için `php artisan migrate` çalıştırın (migration paketten gelir ve zaten tablosu olan uygulamada atlanır).
+
+Değiştirilmemiş `AdminHeader.vue` zili `sk:update` ile alır. Dosyayı özelleştirmiş bir uygulama kendi kopyasını korur; satırları elle eklemeden zil görünmez. `resources/js/layouts/components/AdminHeader.vue`, script:
+
+```ts
+import SkNotificationBell from '@lvntr/components/ui/SkNotificationBell.vue';
+```
+
+ve template'te, yardım bağlantısından sonra, görünüm düğmesinden önce:
+
+```vue
+<SkNotificationBell class="admin-header__btn" />
+```
+
+Sonrasında `npm run build` çalıştırın. Bildirim gönderme ve endpoint'ler: `docs/notifications.tr.md`.
+
+---
+
+## Yayımlanmadı — Komut paleti (Cmd/Ctrl+K)
+
+Yeni: admin header'da bir arama düğmesi ve Cmd/Ctrl+K paleti. Değiştirilmemiş `AdminHeader.vue` ve `AdminLayout.vue` ikisini de `sk:update` ile alır. Bu dosyalardan birini özelleştirmiş bir uygulama kendi kopyasını korur; düğme hiçbir şey yapmaz ve kısayol çalışmaz, satırları elle eklemeniz gerekir. İki parça da zorunludur; tek başına düğme hiçbir şey açmaz.
+
+`resources/js/layouts/components/AdminHeader.vue`, script:
+
+```ts
+import { useCommandPalette } from '@/composables/useCommandPalette';
+const { openPalette } = useCommandPalette();
+```
+
+ve template'te, diğer header düğmelerinin yanına:
+
+```vue
+<button type="button" class="admin-header__btn" :title="trans('sk-command-palette.title')" aria-haspopup="dialog" @click="openPalette">
+  <i class="pi pi-search" />
+</button>
+```
+
+`resources/js/layouts/AdminLayout.vue`, script (asgari; stub ayrıca menü ve ayar girdilerini üretir, tam liste için onu kopyalayın):
+
+```ts
+import { defineAsyncComponent, ref, watch } from 'vue';
+import { useCommandPalette } from '@/composables/useCommandPalette';
+import type { CommandItem } from '@/composables/useCommandPalette';
+
+const LazyCommandPalette = defineAsyncComponent(() => import('@lvntr/components/ui/SkCommandPalette.vue'));
+const { isOpen: paletteOpen } = useCommandPalette({ shortcut: true });
+const paletteMounted = ref(false);
+watch(paletteOpen, (open) => { if (open) paletteMounted.value = true; }, { immediate: true });
+const paletteItems = ref<CommandItem[]>([]); // menü / ayar sekmelerinizden doldurun
+```
+
+ve template'te, layout kökünün içinde bir kez:
+
+```vue
+<LazyCommandPalette v-if="paletteMounted" :items="paletteItems" />
+```
+
+Sonrasında `npm run build` çalıştırın. `php artisan sk:update --dry-run` iki stub dosyasının tam farkını gösterir.
+
+---
+
 ## v13.8.3 → v13.8.4
 
 ### Paylaşım linki yönetimi yeni bir migration gerektirir

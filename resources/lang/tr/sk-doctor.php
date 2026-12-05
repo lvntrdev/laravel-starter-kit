@@ -23,6 +23,19 @@ return [
         'clean_bounded' => '[:table] tablosunun ilk :scanned satırında kimlik bilgisi içeren satır bulunamadı — bu sınırlı bir kontrol, tam denetim değildir. Tam sayı için `php artisan sk:redact-activity-secrets --dry-run --all` komutunu çalıştırın.',
     ],
 
+    // BackupStatusCheck
+    'backup_status' => [
+        'name' => 'Yedek Durumu',
+        'not_installed' => 'spatie/laravel-backup kurulu değil; yedek izleme atlandı.',
+        'disk_error' => '":disk" diskindeki yedekler listelenemedi: :error',
+        'disk_error_hint' => 'config/filesystems.php içindeki disk kimlik bilgilerini/bağlantısını ve config/backup.php içinde backup.backup.destination.disks altında listelenen diskleri kontrol edin.',
+        'none' => 'Şu disklerde yedek arşivi (.zip) bulunamadı: :disks.',
+        'none_hint' => '`php artisan backup:run` komutunu çalıştırın ve routes/console.php içinde zamanlayın (örn. günlük).',
+        'stale' => 'En yeni yedek :date tarihli; :days günlük azami yaşı aşmış.',
+        'stale_hint' => '`backup:run` komutunun zamanlandığını ve zamanlayıcının çalıştığını kontrol edin; hatalar için yedek günlüklerini inceleyin.',
+        'fresh' => 'En yeni yedek :date tarihli.',
+    ],
+
     // ConfigCacheCheck
     'config_cache' => [
         'name' => 'Config Önbelleği',

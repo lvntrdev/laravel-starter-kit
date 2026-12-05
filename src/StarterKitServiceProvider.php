@@ -45,6 +45,8 @@ use Lvntr\StarterKit\Domain\ApiRoute\Queries\ApiRouteListQuery;
 use Lvntr\StarterKit\Domain\ApiRoute\Support\OpenApiExporter;
 use Lvntr\StarterKit\Domain\FileManager\Policies\MediaPolicy;
 use Lvntr\StarterKit\Domain\FileManager\Support\ContextRegistry;
+use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
+use Lvntr\StarterKit\Domain\Impersonation\Queries\CanImpersonateQuery;
 use Lvntr\StarterKit\Domain\Logs\Actions\DeleteLogFilesAction;
 use Lvntr\StarterKit\Domain\Logs\DTOs\DeleteLogFilesDTO;
 use Lvntr\StarterKit\Domain\Logs\DTOs\LogEntryFilterDTO;
@@ -111,6 +113,7 @@ use Lvntr\StarterKit\Facades\FileManager as FileManagerFacade;
 use Lvntr\StarterKit\Http\Middleware\AssignTraceId;
 use Lvntr\StarterKit\Http\Middleware\CheckResourcePermission;
 use Lvntr\StarterKit\Http\Middleware\EnsureUserIsActive;
+use Lvntr\StarterKit\Http\Middleware\PreventDuringImpersonation;
 use Lvntr\StarterKit\Http\Middleware\SecurityHeaders;
 use Lvntr\StarterKit\Http\Middleware\SetLocale;
 use Lvntr\StarterKit\Http\Middleware\ValidateTurnstile;
@@ -887,9 +890,11 @@ class StarterKitServiceProvider extends ServiceProvider
         $router->aliasMiddleware('check.permission', CheckResourcePermission::class);
         $router->aliasMiddleware('check.resource.permission', CheckResourcePermission::class);
         $router->aliasMiddleware('sk.active', EnsureUserIsActive::class);
+        $router->aliasMiddleware('sk.impersonation', PreventDuringImpersonation::class);
         $this->app->booted(function () use ($router): void {
             $this->attachActiveUserMiddleware($router);
             $this->attachSessionAuthenticationMiddleware($router);
+            $this->attachImpersonationGuardMiddleware($router);
         });
 
         $this->registerRoutes();
@@ -993,6 +998,37 @@ class StarterKitServiceProvider extends ServiceProvider
     }
 
     /**
+     * Append PreventDuringImpersonation to the `web` middleware group.
+     *
+     * Vendor-side for the same reason as the two attaches above: an existing
+     * install gets the impersonation route block on `composer update`, with no
+     * bootstrap/app.php edit. `web` only — impersonation is a web-session
+     * feature; token guards never carry the session keys.
+     *
+     * Same timing and the same two defensive rules as
+     * attachActiveUserMiddleware(): deferred to `booted()`; a missing `web`
+     * group is SKIPPED, never created; a group that already lists the class
+     * or the `sk.impersonation` alias is left alone.
+     */
+    private function attachImpersonationGuardMiddleware(Router $router): void
+    {
+        $groups = $router->getMiddlewareGroups();
+
+        if (! array_key_exists('web', $groups)) {
+            return;
+        }
+
+        $existing = (array) $groups['web'];
+
+        if (in_array(PreventDuringImpersonation::class, $existing, true)
+            || in_array('sk.impersonation', $existing, true)) {
+            return;
+        }
+
+        $router->pushMiddlewareToGroup('web', PreventDuringImpersonation::class);
+    }
+
+    /**
      * Register cache-safe route-model binders for the FileManager `{media}`
      * and `{folder}` route parameters.
      *
@@ -1045,6 +1081,60 @@ class StarterKitServiceProvider extends ServiceProvider
         Inertia::share('fileManagerSettings', fn () => [
             'enable_trash' => (bool) config('file-manager.settings.enable_trash', true),
         ]);
+
+        // Vendor-side, so a consumer's customised HandleInertiaRequests copy
+        // still carries it. Lazy: resolved per response.
+        Inertia::share('impersonation', fn () => $this->impersonationProp());
+    }
+
+    /**
+     * The `impersonation` shared prop (banner + "sign in as" row action).
+     *
+     *   enabled       the feature flag (rule 1) — config only.
+     *   can_start     rules 1-2 for the signed-in user (CanImpersonateQuery::
+     *                 canStart()); target rules are re-checked on start.
+     *   active        the session is impersonating. Independent of `enabled`:
+     *                 switching the feature off mid-session must not hide the
+     *                 way back.
+     *   impersonator  ['id', 'name'] of the operator, or null.
+     *   started_at    ISO-8601, or null.
+     *
+     * No query for a guest. Signed in and not impersonating: at most the
+     * actor's roles (already loaded for the `auth` share) and only when the
+     * feature is enabled. Impersonating: one lookup of the impersonator.
+     *
+     * @return array{enabled: bool, can_start: bool, active: bool, impersonator: array{id: mixed, name: string}|null, started_at: string|null}
+     */
+    private function impersonationProp(): array
+    {
+        $request = request();
+        $user = $request->user();
+
+        $active = $user instanceof User && $request->hasSession() && ImpersonationSession::isActive();
+
+        $impersonator = null;
+
+        if ($active) {
+            $impersonatorId = ImpersonationSession::impersonatorId();
+            $model = $impersonatorId === null ? null : User::query()->find($impersonatorId);
+
+            if ($model instanceof User) {
+                $impersonator = [
+                    'id' => $model->getKey(),
+                    // App\Models\User is consumer-owned; `??` keeps a model
+                    // without the accessor from throwing under strict mode.
+                    'name' => (string) ($model->full_name ?? ''),
+                ];
+            }
+        }
+
+        return [
+            'enabled' => CanImpersonateQuery::enabled(),
+            'can_start' => $user instanceof User && $this->app->make(CanImpersonateQuery::class)->canStart($user),
+            'active' => $active,
+            'impersonator' => $impersonator,
+            'started_at' => $active ? ImpersonationSession::startedAt()?->toIso8601String() : null,
+        ];
     }
 
     /**
@@ -1266,12 +1356,14 @@ class StarterKitServiceProvider extends ServiceProvider
 
         $systemAdminRole = RoleEnum::SystemAdmin;
 
-        Gate::before(function (User $user) use ($systemAdminRole): ?bool {
-            return $user->hasRole($systemAdminRole) ? true : null;
+        // Untyped on purpose: a typed `User $user` throws a TypeError for any other
+        // Authenticatable (a second guard's model) instead of simply abstaining.
+        Gate::before(function ($user) use ($systemAdminRole): ?bool {
+            return $user instanceof User && $user->hasRole($systemAdminRole) ? true : null;
         });
 
-        Gate::define('viewPulse', function (User $user) use ($systemAdminRole) {
-            return $user->hasRole($systemAdminRole);
+        Gate::define('viewPulse', function ($user) use ($systemAdminRole): bool {
+            return $user instanceof User && $user->hasRole($systemAdminRole);
         });
     }
 
@@ -1899,6 +1991,37 @@ class StarterKitServiceProvider extends ServiceProvider
                 'middleware' => ['web', 'auth', 'verified'],
                 'loader' => static function (): void {
                     require __DIR__.'/routes/sk-components.php';
+                },
+            ],
+            [
+                'name' => 'notifications',
+                // Topbar notification center. Per-user resource: the
+                // controller scopes every query to the signed-in user, so this
+                // tier only needs an authenticated, verified session — no
+                // check.permission (see PACKAGE_UNRESTRICTED_ROUTES for the
+                // override-stub case).
+                'overrideStubs' => [
+                    base_path('routes/web/notification-route.php'),
+                ],
+                'middleware' => ['web', 'auth', 'verified'],
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/notifications.php';
+                },
+            ],
+            [
+                'name' => 'impersonation',
+                // "Sign in as user". Authorization lives in
+                // StartImpersonationAction (CanImpersonateQuery), and `leave`
+                // must be reachable by the impersonated user, so this tier
+                // carries no check.permission (see PACKAGE_UNRESTRICTED_ROUTES
+                // for the override-stub case). The route file drops
+                // `verified` from `leave` only.
+                'overrideStubs' => [
+                    base_path('routes/web/impersonation-route.php'),
+                ],
+                'middleware' => ['web', 'auth', 'verified'],
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/impersonation.php';
                 },
             ],
         ];

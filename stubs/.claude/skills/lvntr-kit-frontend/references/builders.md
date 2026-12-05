@@ -99,6 +99,10 @@ Only type-specific methods are listed; all shared methods above also apply.
 
 **`colorSelector()`** — `.colors(string[])` (default: 22 Tailwind families + `white`,`black`), `.tones(number[])` (default 50..950), `.format('hex'|'name'|'name-tone')` (default `'name'`), `.defaultTone(n)` (default 500).
 
+**`repeater()`** — dynamic rows; value = `Array<Record<childKey, value>>`. `.addFields(...children)`, `.min(n)` (remove disabled at n; seeds n empty rows without `.default()`), `.max(n)`, `.sortable()`, `.addLabel(key)` (default `sk-common.add_row`), `.cols(n)` (default = child count, max 12). Children: plain value inputs only (`inputText/inputNumber/inputOtp/inputMask/textarea/password/select/multiselect/radio/selectButton/checkboxGroup/checkbox/toggleButton/toggleSwitch/datePicker/colorSelector`); `fileUpload`, `editor`, translatable, `title`, `section`, `slot`, nested repeater and `optionsUrl` throw. 422 errors `items.0.price` render under that row's input; name them with `attributes => ['items.*.price' => ...]` in `validation.php`.
+
+**`keyValue()`** — repeater preset: `.cols(2)` with `key` + `value` `inputText` children; same methods as `repeater()`.
+
 **`title(text?)`** — heading row (auto key). `.tag('h3')` (default `h3`), `.icon(i)`, `.iconPosition('left'|'right')`.
 
 **`section(title?)`** — grouped fields (single level, no nested sections; not required). `.title(t)`, `.subtitle(s)`, `.cols(n)` (default = form cols), `.isCard(b=true)`, `.aside(b=true)` (title left, grid right, no card), `.asideWidth(css)` (default `'14rem'`), `.addFields(...fields)`.
@@ -145,6 +149,7 @@ Initial config: `sortable true`, `pagination true`, `searchable true`, `isCard t
 | `.isCard(b=true)` / `.cardTitle(t)` / `.cardSubtitle(t)` | Card wrapper |
 | `.title(t)` / `.subtitle(t)` | Toolbar heading. Leave unset on pages whose `AdminLayout` already prints the title |
 | `.message(text, severity='info')` or `.message({ text, severity?, icon?, closable? })` | Notice band under the toolbar. Severity: `info`, `success`, `warn`, `danger`, `secondary`, `contrast`. `closable` default false |
+| `.exportable(url \| {url} \| () => {url} \| null)` | Toolbar CSV export button; `null`/`false` = off. Use `.exportable(can('products.export') ? products.export.url() : null)`; backend route ends in `DatatableQueryBuilder::export('products')` |
 | `.columnToggle(b)` | Column visibility/order menu button (default true) |
 | `.idColumn({ visible?, key? } \| false)` | Built-in ID column; `false` hides it |
 | `.addColumns(...DB.column())` / `.addFilters(...DB.filter())` | Add columns / filters |
@@ -289,6 +294,7 @@ Barrel: `@/composables` (`stubs/resources/js/composables/index.ts`). Direct: `@/
 
 | Composable | Returns | Note |
 |---|---|---|
+| `useCommandPalette(opts?)` | `{ isOpen, openPalette, closePalette, togglePalette }` | `{ shortcut: true }` (AdminLayout only) installs Cmd/Ctrl+K. Palette entries are `CommandItem` (`id,label,group,icon?,href?\|action?,keywords?`) passed to `SkCommandPalette :items`. |
 | `useApi({ toast?: boolean })` | `{ get<T>(url), post<T>(url, body?), put, patch, delete }` | Unwraps the `ApiEnvelope.data`; throws `ApiError` (`status`, `body`); `toast:false` silences error toasts. Types `ApiEnvelope`, `ApiError` in barrel |
 | `useCan()` | `{ can(perm), canAny(perms[]), hasRole(role) }` | From Inertia `auth.permissions` / `auth.role_names` |
 | `useConfirm()` | `{ confirmDelete(onAccept, message?, icon?), confirmAction({ message, onAccept, header?, icon?, onReject?, acceptLabel?, rejectLabel?, acceptClass? }) }` | `ConfirmDialog group="app"` is mounted in `AdminLayout` |

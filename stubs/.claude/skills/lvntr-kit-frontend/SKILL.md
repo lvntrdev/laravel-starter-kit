@@ -33,7 +33,7 @@ The skill is active when any of these paths or symbols appears:
 - `resources/js/pages/Admin/**`
 - `@lvntr/components/*` — `SkForm`, `SkDatatable`, `SkTabs`, `AppDialog`, `AvatarUpload`, `PageLoading`
 - `FB`, `DB`, `TB` builder objects
-- `useDialog`, `useConfirm`, `useApi`, `useDefinition`, `useRefreshBus`, `useCan`, `useFlash`, `useSidebar`, `useDarkMode`, `usePageLoading`, `useTheme`, `useAccentColor`, `useDatatableSelection`, `useMenuBuilder`
+- `useDialog`, `useConfirm`, `useApi`, `useDefinition`, `useRefreshBus`, `useCan`, `useFlash`, `useSidebar`, `useDarkMode`, `usePageLoading`, `useTheme`, `useAccentColor`, `useDatatableSelection`, `useMenuBuilder`, `useCommandPalette`, `useNotifications`
 - `refreshKey`, `dtApi`, `definitionOptions`, `inDialog`, `VITE_SK_THEME`
 
 ---
@@ -159,6 +159,8 @@ const tableConfig = DB.table<Product>()
 
 The backend endpoint `ProductDatatableQuery::response()` must return through the `DatatableQueryBuilder` chain.
 `SkDatatable` expects exactly the `DataTableResponse<T>` shape — no other shape works.
+
+CSV export button: `.exportable(can('products.export') ? products.export.url() : null)` on the `DB.table()` chain; `null` leaves it off. The backend route must end in `->export('products')` (`DatatableQueryBuilder`).
 
 `tag('definition')` colors automatically using the matching definition's `severity`.
 **Always** use the `escape` callback inside `.render()` — this prevents XSS.

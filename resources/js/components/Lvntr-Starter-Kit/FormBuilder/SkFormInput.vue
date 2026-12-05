@@ -12,6 +12,7 @@
         InputTextFieldConfig,
         PasswordFieldConfig,
         PasswordGeneratorConfig,
+        RepeaterFieldConfig,
         SelectFieldConfig,
         SelectOption,
         TextareaFieldConfig,
@@ -24,6 +25,7 @@
     import ColorSelector from './SkColorSelector.vue';
     import EditorInput from './inputs/EditorInput.vue';
     import TranslatableInput from './inputs/TranslatableInput.vue';
+    import RepeaterInput from './inputs/RepeaterInput.vue';
     import SkIcon from '../ui/SkIcon.vue';
     import { generatePassword } from './utils/passwordGenerator';
     import FilePreviewModal, {
@@ -46,6 +48,8 @@
         options?: SelectOption[];
         loading?: boolean;
         translatableErrors?: Record<string, string>;
+        /** Per-row child errors for a repeater field (index = row, keys = child keys). */
+        repeaterErrors?: Record<string, string>[];
         /** Translatable alanlarda label'ı TranslatableInput bassın (dil seçici label yanında). */
         translatableLabel?: boolean;
         /**
@@ -62,6 +66,7 @@
         options: () => [],
         loading: false,
         translatableErrors: undefined,
+        repeaterErrors: undefined,
         translatableLabel: false,
         described: false,
     });
@@ -92,6 +97,7 @@
     const asToggleButton = computed(() => props.field as ToggleButtonFieldConfig);
     const asFileUpload = computed(() => props.field as FileUploadFieldConfig);
     const asColorSelector = computed(() => props.field as ColorSelectorFieldConfig);
+    const asRepeater = computed(() => props.field as RepeaterFieldConfig);
 
     /**
      * Extra props passed to the underlying PrimeVue component via .props({...}).
@@ -1273,6 +1279,17 @@
             :disabled="disabled"
             :show-label="translatableLabel"
             @update="handleTranslatableUpdate"
+        />
+
+        <!-- RepeaterInput (dynamic sub-row list) -->
+        <RepeaterInput
+            v-else-if="field.type === 'repeater'"
+            :field="asRepeater"
+            :model-value="value"
+            :errors="repeaterErrors"
+            :disabled="forcedDisabled"
+            :aria-describedby="describedBy"
+            @update="(rows) => emit('update', rows)"
         />
 
         <InputGroupAddon v-if="field.groupSuffix">

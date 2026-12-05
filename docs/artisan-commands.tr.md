@@ -71,6 +71,9 @@ Kontroller (ad → `--only` seçicisi):
 | Unresolved Routes      | `unresolved-routes`      |
 | Data Encryption Key    | `data-encryption-key`    |
 | Missing Kit Dependencies | `missing-kit-dependencies` |
+| Backup Status          | `backup-status`          |
+
+`BackupStatusCheck` (`backup-status`), `backup.backup.destination.disks` üzerindeki en yeni `spatie/laravel-backup` arşivinin yaşını raporlar. Paket kurulu değilse ya da en yeni arşiv tazeyse OK; hiç `.zip` yoksa, en yeni arşiv azami yaştan eskiyse ya da bir disk listelenemezse WARN verir; asla FAIL olmaz.
 
 `ActivityLogSecretsCheck`, bir `activity_log` satırı hâlâ parola hash'i, token veya secret içeriyorsa FAIL döndürür. Bu durum, paket güncellenip (yeni satırlardaki sızıntı anında kapanır) `php artisan migrate` çalıştırılmadığında, yani geçmiş satırlar hiç temizlenmediğinde ortaya çıkar. Veritabanını yedekleyip `php artisan migrate` ya da `php artisan sk:redact-activity-secrets` çalıştırın; kaldırma geri döndürülemez. Aktivite kaydı tablosunun bulunmaması veya JSON payload kolonu olmaması OK, decode edilemeyen JSON payload WARN, veritabanı hatası ise başarı değil WARN sonucu verir.
 
@@ -272,6 +275,7 @@ php artisan make:sk-domain Store/Product
 # Temel seçenekler
 php artisan make:sk-domain Product --admin --api --events --fields="name:string,price:decimal"
 php artisan make:sk-domain Product --from-migration=2026_03_21_create_products_table.php
+php artisan make:sk-domain Product --from-table=products
 
 # Opt-in ekstralar — tekil flag'ler
 php artisan make:sk-domain Article --with-policy --with-factory
@@ -299,6 +303,7 @@ Temel flag'ler:
 | `--vue=none\|empty\|full` | Vue sayfa üretim modu; yalnızca Admin katmanı üretiliyorsa geçerlidir (aksi halde `none`'a zorlanır). `full` Index (DataTable) + Create/Edit (FormBuilder) üretir; `empty` yalnızca boş bir Index sayfası üretir; `none` Vue üretimini atlar. Atlanırsa interaktif sorulur (varsayılan: `full`). |
 | `--vue-fields` / `--no-vue-fields` | Yalnızca `--vue=full` ile anlamlıdır. Üretilen DataTable kolonlarına ve FormBuilder'a model alanlarını dahil eder ya da yalnızca id içeren bir iskelet üretir. İkisi de verilmezse ve alan varsa (varsayılan: evet) sorulur. |
 | `--from-migration=<dosya adı>` | Alanları, ID tipini ve soft-delete'i `--fields`/`--id-type`/promptlar yerine var olan bir migration dosyasından ayrıştırır, örn. `--from-migration=2026_03_21_create_products_table.php`. Tam ya da kısmi dosya adı kabul edilir (`database/migrations/` altında glob ile eşleştirilir). |
+| `--from-table=<tablo>` | Alanları ve soft-delete'i `--fields`/`--id-type`/promptlar yerine var olan bir veritabanı tablosundan (schema builder ile) okur. Model o tabloya bağlanır ve migration oluşturulmaz. `--from-migration` veya `--fields` ile birlikte kullanılamaz; `--id-type` yok sayılır. Tabloda `id` anahtarı ile `created_at`/`updated_at` sütunları bulunmalıdır; yoksa komut hiçbir dosya yazmadan durur. SQLite'ta `ulid` id uzunluk bilgisi taşımadığından `uuid` olarak algılanır. |
 
 Opt-in flag'ler (v2):
 

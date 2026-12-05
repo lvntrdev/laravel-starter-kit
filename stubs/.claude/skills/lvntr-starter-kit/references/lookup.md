@@ -12,6 +12,14 @@ If something is unclear, read in this order:
 | Resource pattern | `app/Http/Resources/Admin/User/UserResource.php` |
 | Event/Listener wiring (your domains) | `app/Providers/DomainServiceProvider.php` |
 | Datatable query helper | `app/Http/Responses/DatatableQueryBuilder.php` (thin shim → vendor implementation) |
+| Datatable CSV export | backend `->export('basename')` on route `<resource>.export` (permission `<resource>.export`); frontend `DB.table().exportable(can('x.export') ? x.export.url() : null)` |
+| Repeater / key-value form field | `FB.repeater().addFields(...)` / `FB.keyValue()` (`FormBuilder/core/builder.ts`, `RepeaterBuilder`) |
+| Command palette (Cmd/Ctrl+K) | `useCommandPalette`, `@lvntr/components/ui/SkCommandPalette.vue`, mounted in `resources/js/layouts/AdminLayout.vue` |
+| Notification center (bell) | `useNotifications`, `@lvntr/components/ui/SkNotificationBell.vue` in `resources/js/layouts/components/AdminHeader.vue`; send with a `database` notification returning `{ title, body?, url?, icon?, severity? }`; `php artisan migrate`; `docs/notifications.md` |
+| Notification endpoints | `GET /notifications` (`notifications.list`), `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all`; web+auth+verified, own notifications only; override file `routes/web/notification-route.php` |
+| User impersonation (opt-in, off by default) | config `starter-kit.impersonation.enabled` (env `STARTER_KIT_IMPERSONATION_ENABLED`) and `starter-kit.impersonation.roles` (role names, default `system_admin`); routes `impersonation.start` (`POST /impersonation/{user}`) and `impersonation.leave` (`POST /impersonation/leave`), override file `routes/web/impersonation-route.php`; shared Inertia prop `impersonation`; banner `@lvntr/components/ui/SkImpersonationBanner.vue` in `AdminLayout.vue`; audit events `impersonation.start` / `impersonation.stop`; `docs/impersonation.md` |
+| Domain from an existing table | `php artisan make:sk-domain Product --from-table=products` (no migration; not with `--from-migration`/`--fields`) |
+| Optional install modules | `sk:install --modules=telescope,pulse,horizon,sentry,reverb,backup`; `reverb` needs `npm install --save-dev laravel-echo pusher-js @laravel/echo-vue`; `sk:doctor --only=backup-status` |
 | ApiResponse / ApiException / `to_api()` | vendor: `Lvntr\StarterKit\Http\Responses\ApiResponse`, `src/sk-helpers.php` (the `App\` names are vendor aliases — read-only) |
 | Route file template | `routes/web/user-route.php` |
 | Permission resource shape | `config/permission-resources.php` |
@@ -24,4 +32,4 @@ If you need to peek inside the package itself, it's at
 `vendor/lvntr/laravel-starter-kit/{src,stubs,config}` — read-only.
 
 For external references (online docs, screenshots, full API tables):
-**[starter-kit.lvntr.dev](https://starter-kit.lvntr.dev/)**.
+**[laravel-starter-kit.net](https://laravel-starter-kit.net/)**.

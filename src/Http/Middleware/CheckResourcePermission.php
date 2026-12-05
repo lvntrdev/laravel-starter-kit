@@ -311,6 +311,35 @@ class CheckResourcePermission
         // axis, so the flip cannot silently break bulk actions later.
         'roles.bulk',
         'users.bulk',
+
+        // Notification center (src/routes/notifications.php). Declared, not
+        // gated: the resource is the caller's OWN notifications and the
+        // controller scopes every query to $request->user(), so another
+        // user's id is a 404. The vendor mount never passes through this
+        // middleware; the entries matter when a consumer override stub
+        // (routes/web/notification-route.php) is loaded under
+        // check.permission. This list only covers the UNRESOLVED axis, which
+        // is why the list route is named `list`, not `index`: `index` would
+        // derive `notifications.read`, a permission that is never seeded, and
+        // be denied in production regardless of this entry. An override stub
+        // that drops the ownership scoping drops the guard with it.
+        'notifications.list',
+        'notifications.unread-count',
+        'notifications.mark-read',
+        'notifications.mark-all-read',
+
+        // Impersonation (src/routes/impersonation.php). Declared, not gated:
+        // StartImpersonationAction authorizes through CanImpersonateQuery
+        // (feature flag, configured roles, hierarchy) — a check no static
+        // permission expresses — and `leave` must stay reachable by the
+        // IMPERSONATED user, whose permissions are unrelated to the feature.
+        // The vendor mount never passes through this middleware; the entries
+        // matter when a consumer override stub
+        // (routes/web/impersonation-route.php) is loaded under
+        // check.permission, where both names would otherwise be denied as
+        // unresolved in production.
+        'impersonation.start',
+        'impersonation.leave',
     ];
 
     /**

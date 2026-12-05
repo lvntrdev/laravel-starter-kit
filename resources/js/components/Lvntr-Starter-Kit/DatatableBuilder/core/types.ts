@@ -182,6 +182,8 @@ export interface DataTableConfig<T = unknown> {
     columnToggle: boolean;
     /** Show the saved-views menu (named search/sort/filter/column snapshots, kept in localStorage). Default: false. */
     savedViews?: boolean;
+    /** Export endpoint (DB.table().exportable()). Set → toolbar CSV download button; null/absent → no export. */
+    exportUrl?: string | null;
     perPage: number;
     idColumn: IdColumnConfig;
     columns: ColumnConfig[];
@@ -195,6 +197,8 @@ export interface DataTableConfig<T = unknown> {
 export interface DataTableResponse<T> {
     data: T[];
     total: number;
+    /** Row cap for exports (DatatableQueryBuilder); the export button is disabled above it. */
+    export_max_rows?: number;
     per_page: number;
     current_page: number;
     last_page: number;

@@ -74,6 +74,8 @@ Kullanıcı yönetimi hem admin paneli hem de API tarafında rol hiyerarşisini 
 - `UserDatatableQuery` (hem admin kullanıcı listesi hem de `GET /api/v1/users` tarafından kullanılır), minimum rol `sort_order`'ı aktörünkinden düşük olan kullanıcıları gizler — yani `users.read` izni olan ama `system_admin` olmayan bir API tüketicisi üst-rank kullanıcıları enumerate edemez
 - `Admin/RoleController::data` (`edit`'in JSON kardeşi), `Admin/RoleController::edit` ve `destroy` aynı `CanManageRoleQuery` kontrolünü çalıştırır — alt-rank bir admin, prefetch endpoint'i üzerinden de üst-rank rol JSON'unu okuyamaz
 
+Hiyerarşi, kullanıcı taklidini de sınırlar (opt-in, varsayılan kapalı): operatör yalnızca en yüksek rolünün kesinlikle altındaki kullanıcılar olarak giriş yapabilir, `system_admin` olarak asla. Bkz. `docs/impersonation.md`.
+
 ## Permission'ları Yeniden Üretme
 
 `database/seeders/_01_RolePermissionSeeder.php` şu işlemleri yapar:

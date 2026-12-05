@@ -9,8 +9,21 @@
     import locale from '@/routes/locale';
     import apiRoutes from '@/routes/api-routes';
     import { useCan } from '@/composables/useCan';
+    import SkNotificationBell from '@lvntr/components/ui/SkNotificationBell.vue';
+    import { useCommandPalette } from '@/composables/useCommandPalette';
 
     const { can, hasRole } = useCan();
+    const { openPalette } = useCommandPalette();
+
+    // Platform-specific shortcut hint. Resolved after mount: `navigator` does not
+    // exist during SSR, and the server render must match the first client render.
+    const isMac = ref(false);
+    onMounted(() => {
+        isMac.value = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+    });
+    const searchTitle = computed(
+        () => `${trans('sk-command-palette.title')} (${isMac.value ? '⌘K' : 'Ctrl K'})`,
+    );
 
     interface Props {
         collapsed: boolean;
@@ -216,6 +229,19 @@
     </div>
 
     <div class="admin-header__right">
+      <!-- Command palette (Cmd/Ctrl+K) -->
+      <button
+        type="button"
+        class="admin-header__btn"
+        :title="searchTitle"
+        :aria-label="searchTitle"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+K Control+K"
+        @click="openPalette"
+      >
+        <i class="pi pi-search" />
+      </button>
+
       <!-- Appearance popover (trigger lives in the action cluster below) -->
       <Popover
         ref="appearanceRef"
@@ -400,7 +426,7 @@
               <i class="pi pi-external-link text-xs text-surface-400" />
             </a>
             <a
-              href="https://starter-kit.lvntr.dev"
+              href="https://laravel-starter-kit.net"
               target="_blank"
               rel="noopener"
               class="flex w-full items-center gap-3 px-4 py-3 text-left no-underline transition-colors hover:bg-surface-50 dark:hover:bg-surface-800"
@@ -410,7 +436,7 @@
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block text-sm font-semibold text-surface-800 dark:text-surface-100">{{ $t('sk-menu.kits_docs') }}</span>
-                <span class="block truncate text-xs text-surface-500">starter-kit.lvntr.dev</span>
+                <span class="block truncate text-xs text-surface-500">laravel-starter-kit.net</span>
               </span>
               <i class="pi pi-external-link text-xs text-surface-400" />
             </a>
@@ -420,7 +446,7 @@
 
       <!-- Help -->
       <a
-        href="https://starter-kit.lvntr.dev"
+        href="https://laravel-starter-kit.net"
         target="_blank"
         rel="noopener"
         class="admin-header__btn"
@@ -428,6 +454,9 @@
       >
         <i class="pi pi-question-circle" />
       </a>
+
+      <!-- Notifications (unread count + lazily loaded list) -->
+      <SkNotificationBell class="admin-header__btn" />
 
       <!-- Appearance (palette) — immediately left of the user badge -->
       <button

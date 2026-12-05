@@ -77,6 +77,7 @@ Temel yetenekler:
 - `message(text | config, severity?)` — toolbar ile tablo başlığı arasındaki bilgi şeridi
 - `columnToggle(enabled)` — sütun görünürlük/sıralama menü butonunu aç/kapat (varsayılan: `true`)
 - `savedViews(enabled = true)` — kayıtlı görünümler menüsünü göster (varsayılan: kapalı) — bkz. [Kayıtlı Görünümler](#kayıtlı-görünümler)
+- `exportable(url | null)` — toolbar CSV dışa aktarma butonu (varsayılan: kapalı) — bkz. [Dışa Aktarma (CSV)](#dışa-aktarma-csv)
 - `perPage(count)`
 - `idColumn(config | false)`
 - `addColumns(...columns)`
@@ -462,6 +463,55 @@ tanımlı değilse `10`'a düşer.
 anahtar tanımlı değilse `100`'e düşer. Üst sınırın üstündeki istekler
 sessizce bu tavana çekilir — meşru çağrıları kırmadan sunucuyu kazara
 veya kötü niyetli büyük-payload taleplerinden korur.
+
+## Dışa Aktarma (CSV)
+
+Tablo, toolbar'a mevcut sonuç kümesini CSV olarak indiren bir "Dışa aktar" butonu ekleyebilir: kullanıcının gördüğü arama, filtre, sıralama ve görünür sütunlarla aynı.
+
+**Backend** — zinciri `->response()` yerine `->export('basename')` ile bitirin; ayrı bir route ve controller metodunda (builder `columns()` ister):
+
+```php
+// routes/web/product-route.php
+Route::get('export', 'export')->name('export');   // route adı: products.export
+
+// ProductController
+public function export(ProductDatatableQuery $query): StreamedResponse
+{
+    return $query->builder()->export('products');  // products-2026-12-05_101500.csv
+}
+```
+
+Route adı `<resource>.export` olmalıdır; `CheckResourcePermission` gereken `<resource>.export` iznini bu addan türetir, yani indirme diğer admin route'ları gibi yetkiyle korunur. `config/permission-resources.php` girdisi açık ability listesi veren (`null` olmayan) bir tüketici kaynağı `export` eklemelidir; her uygulama izni oluşturup rollere vermek için `php artisan sk:seed-permissions` çalıştırır.
+
+**Frontend** — export URL'ini yalnız kullanıcı kullanabiliyorsa verin:
+
+```ts
+DB.table<Product>()
+    .route(products.dtApi.url())
+    .exportable(can('products.export') ? products.export.url() : null)
+```
+
+`null`/`false` butonu kapalı bırakır. Tablo boşken ya da filtrelenmiş toplam `export_max_rows` değerini aşınca buton devre dışıdır.
+
+**Config** (`config/starter-kit.php` → `datatable`):
+
+| Anahtar | Env | Varsayılan | Anlamı |
+|---|---|---|---|
+| `export_max_rows` | `STARTER_KIT_DATATABLE_EXPORT_MAX_ROWS` | `10000` | Filtrelenmiş sonuç bunu aşarsa 422 ile reddedilir, hiçbir şey akıtılmaz |
+| `export_delimiter` | `STARTER_KIT_DATATABLE_EXPORT_DELIMITER` | `,` | Tek karakterlik alan ayırıcı. Türkçe/AB Excel için `;` yapın. Daha uzun değer `,`'ye düşer |
+
+**Dosyada ne olur**
+
+- BOM'lu UTF-8 (Excel Türkçe karakterleri doğru açar). `sep=` satırı yazılmaz.
+- Sütunlar tabloyu izler: `columns` parametresi yoksa `visible => false` olmayan tanımlı sütunlar; varsa istenen ve tanımlı sütunlar, istenen sırada. Tanımsız anahtarlar asla dışa aktarılmaz.
+- `id` her zaman ilk sütundur; tanımlı bir sütun zaten `id` ise tekrar eklenmez.
+- Sütun `'definition' => '<key>'` taşıyabilir (ör. `['key' => 'status', 'definition' => 'userStatus']`); ham değer yerine definition etiketi yazılır.
+- Listeler `, ` ile birleştirilir; nesne listesi için `roles.*.name` gibi joker anahtar kullanın. Boolean değerler `1`/`0` olur.
+- Tarihler görüntüleme saat diliminde (`resolve_display_timezone()`) `Y-m-d H:i:s` yazılır; dosya adındaki zaman damgası da öyle.
+- Formül enjeksiyonu koruması: `=`, `+`, `-`, `@`, tab veya satır başı ile başlayan metin hücresinin başına `'` eklenir. Düz sayılar (`-5`) değişmez.
+- Her dışa aktarma, indirme başlamadan önce `audit` activity-log kaydı yazar (event `export`, açıklama `datatable.export`; kaynak, satır sayısı, filtreler, sütunlar).
+
+Başarısız bir dışa aktarma (403 veya satır limitini aşan 422) indirme düz bir navigasyon olduğu için tarayıcı sekmesinde JSON hata sayfası olarak açılır.
 
 ## Önerilen Kullanım
 

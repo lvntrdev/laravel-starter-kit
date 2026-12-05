@@ -6,6 +6,7 @@ use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -54,6 +55,13 @@ class EnsurePasswordNotExpired
 
     public function handle(Request $request, Closure $next): Response
     {
+        // While impersonating, the expiry belongs to the target, and the
+        // password change it demands is blocked by PreventDuringImpersonation —
+        // redirecting would strand the operator on a form they cannot submit.
+        if ($request->hasSession() && ImpersonationSession::isActive()) {
+            return $next($request);
+        }
+
         if (! self::isExpired($request->user())) {
             return $next($request);
         }

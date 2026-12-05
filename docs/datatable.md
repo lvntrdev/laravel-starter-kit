@@ -77,6 +77,7 @@ Main capabilities:
 - `message(text | config, severity?)` — notice strip between the toolbar and the table head
 - `columnToggle(enabled)` — show/hide the column visibility & order menu button (default: `true`)
 - `savedViews(enabled = true)` — show the saved-views menu (default: off) — see [Saved Views](#saved-views)
+- `exportable(url | null)` — toolbar CSV export button (default: off) — see [Export (CSV)](#export-csv)
 - `perPage(count)`
 - `idColumn(config | false)`
 - `addColumns(...columns)`
@@ -461,6 +462,55 @@ the `STARTER_KIT_DATATABLE_MAX_PER_PAGE` env var) and falls back to `100`
 when the key is absent. Higher requested values are silently clamped to the
 ceiling — protects the server from accidental or hostile large-payload
 requests without breaking legitimate callers.
+
+## Export (CSV)
+
+A table can offer a toolbar "Export" button that downloads the current result set as a CSV file: same search, filters, sort and visible columns the user sees.
+
+**Backend** — end the chain with `->export('basename')` instead of `->response()`, in its own route and controller method (the builder needs `columns()`):
+
+```php
+// routes/web/product-route.php
+Route::get('export', 'export')->name('export');   // route name: products.export
+
+// ProductController
+public function export(ProductDatatableQuery $query): StreamedResponse
+{
+    return $query->builder()->export('products');  // products-2026-12-05_101500.csv
+}
+```
+
+The route must be named `<resource>.export`; `CheckResourcePermission` derives the required permission `<resource>.export` from it, so the download is gated like any other admin route. A consumer resource whose `config/permission-resources.php` entry lists explicit abilities (not `null`) must add `export`, and every app runs `php artisan sk:seed-permissions` to create the permission and grant it to roles.
+
+**Frontend** — pass the export URL only when the user may use it:
+
+```ts
+DB.table<Product>()
+    .route(products.dtApi.url())
+    .exportable(can('products.export') ? products.export.url() : null)
+```
+
+`null`/`false` leaves the button off. The button is disabled while the table is empty or the filtered total exceeds `export_max_rows`.
+
+**Config** (`config/starter-kit.php` → `datatable`):
+
+| Key | Env | Default | Meaning |
+|---|---|---|---|
+| `export_max_rows` | `STARTER_KIT_DATATABLE_EXPORT_MAX_ROWS` | `10000` | A filtered result above this is refused with a 422, nothing is streamed |
+| `export_delimiter` | `STARTER_KIT_DATATABLE_EXPORT_DELIMITER` | `,` | Single-character field separator. Set `;` for Turkish/EU Excel. A longer value falls back to `,` |
+
+**What the file contains**
+
+- UTF-8 with BOM (Excel opens Turkish characters correctly). No `sep=` line is written.
+- Columns follow the table: without a `columns` parameter, declared columns not marked `visible => false`; with it, the requested columns that are declared, in requested order. Undeclared keys are never exported.
+- `id` is always the first column, unless a declared column already is `id`.
+- A column can carry `'definition' => '<key>'` (e.g. `['key' => 'status', 'definition' => 'userStatus']`) to export the definition's label instead of the raw value.
+- Lists are joined with `, `; use a wildcard key such as `roles.*.name` for a list of objects. Booleans become `1`/`0`.
+- Dates are written as `Y-m-d H:i:s` in the display timezone (`resolve_display_timezone()`), and so is the timestamp in the file name.
+- Formula-injection guard: a text cell starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'`. Plain numbers (`-5`) are left untouched.
+- Every export writes an `audit` activity-log entry (event `export`, description `datatable.export`) with the resource, row count, filters and columns, before the download starts.
+
+A failed export (403, or 422 over the row limit) opens as a JSON error page in the browser tab, since the download is a plain navigation.
 
 ## Recommended Pattern
 

@@ -6,7 +6,7 @@
     import { useDatatableSelection } from '@/composables/useDatatableSelection';
     import AdminLayout from '@/layouts/AdminLayout.vue';
     import type { User } from '@/types';
-    import { router } from '@inertiajs/vue3';
+    import { router, usePage } from '@inertiajs/vue3';
     import { DB } from '@lvntr/components/DatatableBuilder/core';
     import { trans } from 'laravel-vue-i18n';
 
@@ -79,6 +79,39 @@
         );
     }
 
+    // ── Sign in as user (impersonation) ───────────────────────────────────────────
+
+    // Read defensively: the Wayfinder module exists only once routes were regenerated
+    // after the update; until then fall back to the vendor path (src/routes/impersonation.php).
+    const impersonationRoutes = import.meta.glob<{ start?: { url: (user: string) => string } }>(
+        '../../../routes/impersonation{.ts,/index.ts}',
+        { eager: true },
+    );
+    const impersonationStart = Object.values(impersonationRoutes)[0]?.start;
+
+    function impersonationStartUrl(userId: string): string {
+        return impersonationStart ? impersonationStart.url(userId) : `/impersonation/${encodeURIComponent(userId)}`;
+    }
+
+    const page = usePage();
+
+    // Cosmetic only: StartImpersonationAction re-checks every rule on the server.
+    const canImpersonate = computed(() => {
+        const state = page.props.impersonation as { can_start?: boolean; active?: boolean } | undefined;
+        return state?.can_start === true && state.active !== true;
+    });
+    const authUserId = computed(() => String(page.props.auth?.user?.id ?? ''));
+
+    function impersonate(user: User) {
+        confirmAction({
+            header: trans('sk-impersonation.start'),
+            message: trans('sk-impersonation.confirm'),
+            icon: 'pi pi-user',
+            acceptLabel: trans('sk-impersonation.start'),
+            onAccept: () => router.post(impersonationStartUrl(String(user.id))),
+        });
+    }
+
     // ── Bulk Delete ───────────────────────────────────────────────────────────────
 
     /** Filter snapshot — reflects the table's active filters for cross-page selection. */
@@ -108,11 +141,15 @@
 
     // ── SkDatatable ─────────────────────────────────────────────────────────────────
 
+    // Read defensively: a customised routes/web/user-route.php skipped by sk:update leaves Wayfinder without users.export.
+    const exportRoute = (users as unknown as Record<string, { url: () => string } | undefined>).export;
+
     const tableConfig = DB.table<User>()
         .route(users.dtApi.url())
         // .searchable(true)
         .sortable(true)
         .savedViews()
+        .exportable(can('users.export') && exportRoute ? exportRoute.url() : null)
         // .isCard(false)
         // .pagination(true)
         .addColumns(
@@ -142,6 +179,12 @@
                 .label('sk-button.edit')
                 .visible(() => can('users.update'))
                 .handle((user) => openEditDialog(user.id)),
+            DB.action<User>()
+                .icon('pi pi-user')
+                .severity('info')
+                .label('sk-impersonation.start')
+                .visible((user) => canImpersonate.value && String(user.id) !== authUserId.value)
+                .handle((user) => impersonate(user)),
             DB.action<User>()
                 .icon('pi pi-trash')
                 .severity('danger')

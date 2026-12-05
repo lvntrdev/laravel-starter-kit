@@ -54,6 +54,11 @@ return [
     'upload_file_limit' => 'You can upload at most :limit file(s); the extra files were skipped.',
     'upload_delete_failed' => 'The file could not be deleted. Please try again.',
 
+    'add_row' => 'Add row',
+    'remove_row' => 'Remove row',
+    'move_up' => 'Move up',
+    'move_down' => 'Move down',
+
     'placeholder' => [
         'select_role' => 'Select Role',
         'select_status' => 'Select Status',

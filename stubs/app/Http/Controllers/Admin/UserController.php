@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Lvntr\StarterKit\Http\Bulk\BulkActionDispatcher;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Admin panel user management controller.
@@ -60,6 +61,15 @@ class UserController extends Controller
     public function dtApi(UserDatatableQuery $query): ApiResponse
     {
         return $query->response(Auth::user());
+    }
+
+    /**
+     * Download the users the current user may see as CSV (same filters, sort,
+     * columns and role-hierarchy scope as dtApi). Gated by users.export.
+     */
+    public function export(UserDatatableQuery $query): StreamedResponse
+    {
+        return $query->export(Auth::user());
     }
 
     /**

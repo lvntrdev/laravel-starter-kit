@@ -59,11 +59,15 @@
         isTranslatableField: (field: FieldConfig) => boolean;
         displayLabel: (field: FieldConfig) => string;
         translatableErrorsFor: (field: FieldConfig) => Record<string, string> | undefined;
+        /** Per-row child errors of a repeater field (`<key>.<i>.` prefix stripped). */
+        repeaterErrorsFor?: (field: FieldConfig) => Record<string, string>[] | undefined;
         activeErrors: Record<string, string>;
         colsClassMap: Record<number, string>;
         /** Purge-safe statik col-span class map'i. Task 3 (section içi span) burayı kullanır. */
         colSpanClassMap: Record<number, string>;
         currentValues: Record<string, unknown>;
+        /** True while the form submission is in flight (the repeater locks its row order). */
+        processing?: boolean;
     }
 
     interface Props {
@@ -437,6 +441,7 @@
                                 :options="ctx.getOptions(field)"
                                 :loading="ctx.isLoading(field)"
                                 :translatable-errors="ctx.translatableErrorsFor(field)"
+                                :repeater-errors="ctx.repeaterErrorsFor?.(field)"
                                 :described="hasDescription(field)"
                                 @update="(v) => ctx.setValue(field.key, v)"
                             />
@@ -491,6 +496,7 @@
                             :options="ctx.getOptions(field)"
                             :loading="ctx.isLoading(field)"
                             :translatable-errors="ctx.translatableErrorsFor(field)"
+                            :repeater-errors="ctx.repeaterErrorsFor?.(field)"
                             :described="hasDescription(field)"
                             @update="(v) => ctx.setValue(field.key, v)"
                         />
@@ -569,6 +575,7 @@
                                 :options="ctx.getOptions(field)"
                                 :loading="ctx.isLoading(field)"
                                 :translatable-errors="ctx.translatableErrorsFor(field)"
+                                :repeater-errors="ctx.repeaterErrorsFor?.(field)"
                                 :described="hasDescription(field)"
                                 :translatable-label="!field.hideLabel"
                                 @update="(v) => ctx.setValue(field.key, v)"
@@ -612,6 +619,7 @@
                             :options="ctx.getOptions(field)"
                             :loading="ctx.isLoading(field)"
                             :translatable-errors="ctx.translatableErrorsFor(field)"
+                            :repeater-errors="ctx.repeaterErrorsFor?.(field)"
                             :described="hasDescription(field)"
                             :translatable-label="!field.hideLabel"
                             @update="(v) => ctx.setValue(field.key, v)"
@@ -670,6 +678,7 @@
                             :options="ctx.getOptions(field)"
                             :loading="ctx.isLoading(field)"
                             :translatable-errors="ctx.translatableErrorsFor(field)"
+                            :repeater-errors="ctx.repeaterErrorsFor?.(field)"
                             :described="hasDescription(field)"
                             @update="(v) => ctx.setValue(field.key, v)"
                         />
@@ -691,6 +700,7 @@
                         :options="ctx.getOptions(field)"
                         :loading="ctx.isLoading(field)"
                         :translatable-errors="ctx.translatableErrorsFor(field)"
+                        :repeater-errors="ctx.repeaterErrorsFor?.(field)"
                         :described="hasDescription(field)"
                         @update="(v) => ctx.setValue(field.key, v)"
                     />

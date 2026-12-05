@@ -423,6 +423,15 @@ it('passes a PACKAGE_UNRESTRICTED_ROUTES-listed route with no warning at all', f
     Log::shouldNotHaveReceived('warning');
 });
 
+it('passes the notification-center routes for a user with no permissions, even in production deny mode', function (string $name): void {
+    app()->detectEnvironment(fn () => 'production');
+    config()->set('starter-kit.permissions.allow_unresolved', false);
+
+    $response = runMiddleware(permRequest($name, user: makePermUser([])));
+
+    expect($response->getContent())->toBe('ok');
+})->with(['notifications.list', 'notifications.unread-count', 'notifications.mark-read', 'notifications.mark-all-read']);
+
 it('passes a consumer-declared starter-kit.permissions.unrestricted_routes-matched route with no warning', function (): void {
     Log::spy();
     config()->set('starter-kit.permissions.unrestricted_routes', ['reporting.*']);

@@ -139,6 +139,8 @@ For most field types the rendered `<label for>` targets the field's own `key`. S
 - `FB.toggleSwitch()`
 - `FB.fileUpload()`
 - `FB.colorSelector()`
+- `FB.repeater()` — dynamic list of rows (see [Repeater Field API](#repeater-field-api))
+- `FB.keyValue()` — repeater preset with `key` / `value` text children
 - `FB.title()`
 - `FB.section()`
 - `FB.slot()`
@@ -426,6 +428,50 @@ FB.colorSelector().key('accent').colors(['red', 'blue', 'green']).tones([400, 50
 ```
 
 When the initial model value is a hex string, the component performs a reverse lookup to restore the matching color + tone selection.
+
+## Repeater Field API
+
+`FB.repeater()` renders a dynamic list of rows; each row holds the same child fields. The form value under `key` is an array of objects, e.g. `[{ name: 'Pen', price: 3 }, ...]`. `FB.keyValue()` is a preset: a two-column repeater with `key` and `value` text children.
+
+- `addFields(...)` — child fields rendered in every row.
+- `min(n)` — minimum row count; the remove button is disabled at that count, and `build()` seeds `n` empty rows when there is no `default()`.
+- `max(n)` — maximum row count; the add button is disabled once reached.
+- `sortable()` — drag handle plus move up/down buttons.
+- `addLabel(key)` — add-button label (translation key, default `sk-common.add_row`).
+- `cols(n)` — grid columns inside a row. Defaults to the number of child fields (max 12).
+
+```ts
+FB.repeater()
+    .key('items')
+    .label('Items')
+    .min(1)
+    .max(10)
+    .sortable()
+    .addFields(
+        FB.inputText().key('name').label('Name'),
+        FB.inputNumber().key('price').label('Price'),
+    );
+
+FB.keyValue().key('meta').label('Metadata');
+```
+
+### Validation errors
+
+Laravel returns row errors under dotted keys with the row index: `items.0.price`. The error renders under the `price` input of row 0. Validate the array on the server with wildcard rules (`'items.*.price' => ['required', 'numeric']`).
+
+For readable messages, name the wildcard attribute in `lang/<locale>/validation.php`:
+
+```php
+'attributes' => [
+    'items.*.price' => 'price',
+],
+```
+
+### Supported and unsupported child types
+
+Supported: `inputText`, `inputNumber`, `inputOtp`, `inputMask`, `textarea`, `password`, `select`, `multiselect`, `radio`, `selectButton`, `checkboxGroup`, `checkbox`, `toggleButton`, `toggleSwitch`, `datePicker`, `colorSelector`.
+
+Not supported: `fileUpload`, `editor`, translatable fields, `title`, `section`, `slot`, nested repeaters. `addFields()` throws for them. Child selects can use static `options()` or a `definitionKey`; `optionsUrl` throws.
 
 ## Title Icons
 

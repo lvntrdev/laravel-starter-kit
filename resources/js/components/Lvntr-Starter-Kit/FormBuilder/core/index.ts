@@ -8,6 +8,7 @@ export type {
     SelectFieldConfig,
     TitleFieldConfig,
     SectionFieldConfig,
+    RepeaterFieldConfig,
     SlotFieldConfig,
     InputTextFieldConfig,
     InputNumberFieldConfig,
@@ -51,6 +52,7 @@ export {
     ColorSelectorBuilder,
     TitleBuilder,
     SectionBuilder,
+    RepeaterBuilder,
     SlotBuilder,
     TranslatableTextBuilder,
     TranslatableTextareaBuilder,
@@ -75,6 +77,7 @@ import {
     ColorSelectorBuilder,
     TitleBuilder,
     SectionBuilder,
+    RepeaterBuilder,
     SlotBuilder,
     TranslatableTextBuilder,
     TranslatableTextareaBuilder,
@@ -134,6 +137,13 @@ export const FB = {
     colorSelector: () => new ColorSelectorBuilder(),
     title: (text?: string) => new TitleBuilder(text),
     section: (title?: string) => new SectionBuilder(title),
+    repeater: () => new RepeaterBuilder(),
+    /** Key/value pair list — a `repeater` preset with `key` + `value` text children. */
+    keyValue: () =>
+        new RepeaterBuilder().cols(2).addFields(
+            new InputTextBuilder().key('key'),
+            new InputTextBuilder().key('value'),
+        ),
     slot: () => new SlotBuilder(),
     translatableText: () => new TranslatableTextBuilder(),
     translatableTextarea: () => new TranslatableTextareaBuilder(),

@@ -38,6 +38,8 @@ Projects created before this change already have all composables under `resource
 - `useSidebar` for responsive sidebar state
 - `useUrlTab` for tab state synced to the URL
 - `useAdminMenu` and `useMenuBuilder` for admin navigation composition
+- `useCommandPalette` for the Cmd/Ctrl+K command palette state
+- `useNotifications` for the topbar notification bell
 
 ## Core Request and Dialog Helpers
 
@@ -154,6 +156,34 @@ const bus = useRefreshBus();
 
 bus.on('users-table', () => fetchData());
 bus.refresh('users-table');
+```
+
+### useCommandPalette()
+
+Shared open state of the admin command palette (`SkCommandPalette`). Returns `{ isOpen, openPalette, closePalette, togglePalette }`.
+
+- `useCommandPalette({ shortcut: true })` installs the **Cmd+K** (macOS) / **Ctrl+K** shortcut for as long as the calling component is mounted. `AdminLayout.vue` does this; outside the admin layout Ctrl+K keeps its browser meaning. One `keydown` listener exists however many layouts are mounted.
+- Any trigger button calls `openPalette()` (the topbar search button in `AdminHeader.vue` does).
+- The layout builds the palette entries (`CommandItem`: `id`, `label`, `group`, `icon`, `href` or `action`, `keywords`) from the sidebar menu and the settings tabs, filtered by the same permission/role rules, plus a dark-mode toggle and a Profile link, and passes them as `:items`. The palette component loads lazily on the first open.
+
+```ts
+const { isOpen } = useCommandPalette({ shortcut: true }); // AdminLayout
+const { openPalette } = useCommandPalette();              // a trigger button
+```
+
+### useNotifications()
+
+Database notifications of the signed-in user, behind the topbar bell (`SkNotificationBell` / `SkNotificationPanel`). Returns `{ unreadCount, items, loading, loadError, hasMore, refreshCount, load, loadMore, markRead, markAllRead }` (state is read-only refs).
+
+- State is module-level, so the bell and its lazily loaded panel share one unread count and one list. It is reset when the signed-in user changes.
+- `useNotifications({ autoRefresh: true })` (the bell) refreshes the count on mount and when the window regains focus or becomes visible, throttled to once per 30 seconds. There is no polling.
+- The count refresh fails **silently**: any error keeps the last known count, with no toast and no retry. `load()` sets `loadError` instead of toasting.
+- `load(page = 1)` replaces the list on page 1 and appends later pages; `loadMore()` loads the next page. `markRead(id)` and `markAllRead()` return `false` when the request failed (the error toast is shown).
+- Endpoints, `data` convention and sending notifications: `docs/notifications.md`.
+
+```ts
+const { unreadCount } = useNotifications({ autoRefresh: true });    // the bell
+const { items, load, markRead, markAllRead } = useNotifications();   // the panel
 ```
 
 ## UI State Helpers

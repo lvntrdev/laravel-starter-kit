@@ -68,6 +68,10 @@ uses(DatabaseTestCase::class)->in('Feature/ContentLanguage');
 // inline kurulur, model-event flush + tek-anahtar okuma DB gerekli.
 uses(DatabaseTestCase::class)->in('Feature/Definition');
 
+// Notification center endpoints — the users table + the shipped notifications
+// migration (run inside the test).
+uses(DatabaseTestCase::class)->in('Feature/Notifications');
+
 // CheckResourcePermission middleware testleri: Spatie permission tabloları +
 // PermissionServiceProvider gerekli (route-name → permission türetme, prod deny /
 // non-prod warn, sub-resource çözümü).

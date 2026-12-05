@@ -22,6 +22,7 @@ import type {
     OptionFilter,
     PasswordFieldConfig,
     PasswordGeneratorConfig,
+    RepeaterFieldConfig,
     SectionFieldConfig,
     SelectFieldConfig,
     SelectOption,
@@ -899,6 +900,109 @@ export class SectionBuilder extends BaseFieldBuilder<SectionFieldConfig> {
         }
         if (cfg.required === undefined) {
             cfg.required = false;
+        }
+        return cfg;
+    }
+}
+
+// ── Repeater Builder ──────────────────────────────────────────────────────────
+
+/**
+ * Child types a repeater row can hold: plain value inputs only. File uploads,
+ * translatable/editor fields, sections, slots, titles and nested repeaters carry
+ * their own form-level plumbing (media keep-lists, locale records, slot scopes)
+ * that does not exist per row.
+ */
+export const REPEATER_CHILD_TYPES: ReadonlySet<string> = new Set([
+    'input-text',
+    'input-number',
+    'input-otp',
+    'input-mask',
+    'textarea',
+    'password',
+    'select',
+    'multiselect',
+    'radio',
+    'select-button',
+    'checkbox-group',
+    'checkbox',
+    'toggle-button',
+    'toggle-switch',
+    'date-picker',
+    'color-selector',
+]);
+
+/** One empty repeater row seeded from the child defaults (arrays copied, never shared). */
+export function emptyRepeaterRow(fields: FieldConfig[]): Record<string, unknown> {
+    return Object.fromEntries(
+        fields.map((f) => {
+            const v = f.defaultValue ?? null;
+            return [f.key, Array.isArray(v) ? [...v] : v];
+        }),
+    );
+}
+
+export class RepeaterBuilder extends BaseFieldBuilder<RepeaterFieldConfig> {
+    constructor() {
+        super('repeater');
+        (this.config as RepeaterFieldConfig).fields = [];
+    }
+
+    /** Minimum row count; `build()` seeds this many empty rows when no default is set. */
+    min(n: number): this {
+        (this.config as RepeaterFieldConfig).min = n;
+        return this;
+    }
+
+    /** Maximum row count; the add button is disabled once reached. */
+    max(n: number): this {
+        (this.config as RepeaterFieldConfig).max = n;
+        return this;
+    }
+
+    /** Allow reordering rows (drag handle + move up/down buttons). */
+    sortable(enabled = true): this {
+        (this.config as RepeaterFieldConfig).sortable = enabled;
+        return this;
+    }
+
+    /** Add-row button label (translation key). */
+    addLabel(key: string): this {
+        (this.config as RepeaterFieldConfig).addLabel = key;
+        return this;
+    }
+
+    /** Grid columns inside each row. Default: number of child fields (max 12). */
+    cols(n: number): this {
+        (this.config as RepeaterFieldConfig).cols = n;
+        return this;
+    }
+
+    addFields(...fields: BaseFieldBuilder<FieldConfig>[]): this {
+        const built = fields.map((f) => f.build());
+        for (const child of built) {
+            if (!REPEATER_CHILD_TYPES.has(child.type)) {
+                throw new Error(
+                    `FB.repeater(): child field "${child.key}" has unsupported type "${child.type}". ` +
+                        `Supported: ${Array.from(REPEATER_CHILD_TYPES).join(', ')}.`,
+                );
+            }
+            if ((child as SelectFieldConfig).optionsUrl !== undefined) {
+                throw new Error(
+                    `FB.repeater(): child field "${child.key}" uses optionsUrl, which is not supported inside ` +
+                        'repeater rows. Use static options() or a definitionKey instead.',
+                );
+            }
+        }
+        (this.config as RepeaterFieldConfig).fields.push(...built);
+        return this;
+    }
+
+    build(): RepeaterFieldConfig {
+        const cfg = super.build();
+        if (cfg.defaultValue === undefined) {
+            const count = Math.max(cfg.min ?? 0, 0);
+            cfg.defaultValue = Array.from({ length: count }, () => emptyRepeaterRow(cfg.fields));
         }
         return cfg;
     }
