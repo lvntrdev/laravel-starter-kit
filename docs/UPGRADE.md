@@ -4,7 +4,7 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
-## Unreleased — User impersonation (opt-in)
+## v13.8.9 → v13.9.0 — User impersonation (opt-in)
 
 New: "Sign in as user" for the Users table, off by default. To use it set `STARTER_KIT_IMPERSONATION_ENABLED=true` (details: `docs/impersonation.md`). Nothing changes while it is off.
 
@@ -53,7 +53,7 @@ Run `npm run build` afterwards.
 
 ---
 
-## Unreleased — Notification center
+## v13.8.9 → v13.9.0 — Notification center
 
 New: a notification bell in the admin header. Run `php artisan migrate` to create the `notifications` table (the migration comes from the package and skips an app that already has one).
 
@@ -73,7 +73,7 @@ Run `npm run build` afterwards. Sending notifications and the endpoints: `docs/n
 
 ---
 
-## Unreleased — Command palette (Cmd/Ctrl+K)
+## v13.8.9 → v13.9.0 — Command palette (Cmd/Ctrl+K)
 
 New: a search button in the admin header and a Cmd/Ctrl+K palette. Untouched `AdminHeader.vue` and `AdminLayout.vue` get both from `sk:update`. An app that customised either file keeps its copy, so the button does nothing and there is no shortcut until you add the lines by hand. Both snippets are required; the button alone opens nothing.
 
@@ -116,7 +116,7 @@ Run `npm run build` afterwards. `php artisan sk:update --dry-run` shows the full
 
 ---
 
-## Unreleased — Users CSV export
+## v13.8.9 → v13.9.0 — Users CSV export
 
 New: a Users table export button (`users.export`). Fresh installs and untouched files get it from `sk:update`; run `php artisan sk:seed-permissions` afterwards so the `users.export` permission exists (an app whose `users` entry in `config/permission-resources.php` lists explicit abilities must add `export` first).
 

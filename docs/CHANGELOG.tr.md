@@ -2,6 +2,20 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-05 — v13.9.0
+
+### Eklendi
+
+- **Datatable'lar için CSV dışa aktarımı.** `DB.table().exportable(url)`, tablonun mevcut arama, filtre, sıralama ve görünen sütunlarını CSV olarak indiren bir Dışa Aktar butonu ekler (Excel uyumlu, tarihler sizin saat diliminizde). Kullanıcılar tablosunda yeni `users.export` iznine sahip kullanıcılar için hazır gelir; güncellemeden sonra `php artisan sk:seed-permissions` çalıştırın.
+- **Tekrarlayan alanlar.** `FB.repeater()` forma dinamik bir satır listesi ekler (ekle, sil, sırala, min/max); `FB.keyValue()` hazır bir anahtar/değer listesidir. Doğrulama hataları ilgili satırın altında görünür.
+- **Bildirim merkezi.** Yönetim panelinin üst çubuğundaki zil, giriş yapan kullanıcının bildirimlerini okunmamış rozeti ve okundu işaretleme ile listeler. Güncellemeden sonra `php artisan migrate` çalıştırın.
+- **Komut paleti.** Açabildiğiniz herhangi bir sayfaya veya Ayarlar sekmesine gitmek için Cmd/Ctrl+K'ya (ya da üst çubuktaki arama butonuna) basın.
+- **Kullanıcı taklidi (varsayılan kapalı).** Yöneticiler, daha düşük rütbeli bir kullanıcının gördüğünü görmek için onun adına giriş yapabilir; kendi hesabına dönmek için bir şerit gösterilir. Taklit sırasında hassas hesap sayfaları engellenir ve her başlatma/bitirme kaydedilir. `STARTER_KIT_IMPERSONATION_ENABLED=true` ile açın.
+- **Yeni kurulum modülleri.** `sk:install --modules=reverb,backup`, Laravel Reverb (gerçek zamanlı) ve spatie/laravel-backup kurar; `sk:doctor` en yeni yedeğin yaşını raporlar.
+- **Mevcut tablodan domain.** `php artisan make:sk-domain Product --from-table=products`, zaten var olan bir tablodan domain oluşturur.
+
+`AdminHeader.vue`, `AdminLayout.vue` veya Kullanıcılar dosyalarını özelleştirdiyseniz `sk:update` kendi kopyanızı korur; elle eklenecek satırlar için yükseltme kılavuzuna bakın.
+
 ## 2026-12-02 — v13.8.9
 
 ### Eklendi

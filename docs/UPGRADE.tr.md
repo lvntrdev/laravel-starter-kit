@@ -4,7 +4,7 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ---
 
-## Yayımlanmadı — Kullanıcı taklidi (opt-in)
+## v13.8.9 → v13.9.0 — Kullanıcı taklidi (opt-in)
 
 Yeni: Kullanıcılar tablosu için "Kullanıcı olarak giriş yap", varsayılan olarak kapalı. Kullanmak için `STARTER_KIT_IMPERSONATION_ENABLED=true` ayarlayın (ayrıntılar: `docs/impersonation.tr.md`). Kapalıyken hiçbir şey değişmez.
 
@@ -53,7 +53,7 @@ Ardından `npm run build` çalıştırın.
 
 ---
 
-## Yayımlanmadı — Bildirim merkezi
+## v13.8.9 → v13.9.0 — Bildirim merkezi
 
 Yeni: admin header'da bildirim zili. `notifications` tablosunu oluşturmak için `php artisan migrate` çalıştırın (migration paketten gelir ve zaten tablosu olan uygulamada atlanır).
 
@@ -73,7 +73,7 @@ Sonrasında `npm run build` çalıştırın. Bildirim gönderme ve endpoint'ler:
 
 ---
 
-## Yayımlanmadı — Komut paleti (Cmd/Ctrl+K)
+## v13.8.9 → v13.9.0 — Komut paleti (Cmd/Ctrl+K)
 
 Yeni: admin header'da bir arama düğmesi ve Cmd/Ctrl+K paleti. Değiştirilmemiş `AdminHeader.vue` ve `AdminLayout.vue` ikisini de `sk:update` ile alır. Bu dosyalardan birini özelleştirmiş bir uygulama kendi kopyasını korur; düğme hiçbir şey yapmaz ve kısayol çalışmaz, satırları elle eklemeniz gerekir. İki parça da zorunludur; tek başına düğme hiçbir şey açmaz.
 
@@ -113,6 +113,20 @@ ve template'te, layout kökünün içinde bir kez:
 ```
 
 Sonrasında `npm run build` çalıştırın. `php artisan sk:update --dry-run` iki stub dosyasının tam farkını gösterir.
+
+---
+
+## v13.8.9 → v13.9.0 — Kullanıcılar CSV dışa aktarımı
+
+Yeni: Kullanıcılar tablosunda dışa aktarma butonu (`users.export`). Yeni kurulumlar ve dokunulmamış dosyalar bunu `sk:update` ile alır; ardından `users.export` izninin oluşması için `php artisan sk:seed-permissions` çalıştırın (`config/permission-resources.php` içindeki `users` girişi açık ability listesi kullanan bir uygulama önce `export` eklemelidir).
+
+`app/Http/Controllers/Admin/UserController.php`, `routes/web/user-route.php` veya `resources/js/pages/Admin/Users/Index.vue` dosyalarını özelleştirmiş bir uygulama `sk:update` sırasında kendi kopyasını korur. Butonu almak için elle ekleyin:
+
+- route, `routes/web/user-route.php` içinde `dtApi`'nin yanına: `Route::get('export', 'export')->name('export');`
+- controller, `UserController` içine: `$query->export(Auth::user())` döndüren bir `export(UserDatatableQuery $query): StreamedResponse` metodu
+- sayfa, `Index.vue` içinde `DB.table<User>()` zincirine: `.exportable(can('users.export') ? users.export.url() : null)` (`users.export` oluşması için Wayfinder'ı yeniden üretin)
+
+Kendi `app/Domain/User/Queries/UserDatatableQuery.php` kopyasını taşıyan bir uygulama (vendor sınıfının önüne geçer) `builder(User $currentUser)` ve `export(User $currentUser)` metodlarını da **eklemek zorundadır** (`builder()`, eski `response()` zincirinin son `->response()` olmadan hâlidir; `export()`, `$this->builder($currentUser)->export('users')` döndürür). Bu zorunludur: bunlar olmadan export route'u 500 döner. Vendor `Lvntr\StarterKit\Domain\User\Queries\UserDatatableQuery` ile karşılaştırın.
 
 ---
 

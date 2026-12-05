@@ -2,6 +2,20 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-05 — v13.9.0
+
+### Added
+
+- **CSV export for datatables.** `DB.table().exportable(url)` adds an Export button that downloads the table's current search, filters, sort and visible columns as a CSV (Excel-friendly, dates in your timezone). The Users table has it out of the box for users holding the new `users.export` permission; run `php artisan sk:seed-permissions` after updating.
+- **Repeater fields.** `FB.repeater()` adds a dynamic list of rows to a form (add, remove, reorder, min/max), and `FB.keyValue()` is a ready-made key/value list. Validation errors show under the matching row.
+- **Notification center.** A bell in the admin header lists the signed-in user's notifications with an unread badge and mark-as-read. Run `php artisan migrate` after updating.
+- **Command palette.** Press Cmd/Ctrl+K (or the search button in the header) to jump to any page or Settings tab you can open.
+- **User impersonation (off by default).** Admins can sign in as a lower-ranked user to see what they see, with a banner to return to their own account. Sensitive account pages are blocked while impersonating and every start/stop is logged. Enable with `STARTER_KIT_IMPERSONATION_ENABLED=true`.
+- **New install modules.** `sk:install --modules=reverb,backup` sets up Laravel Reverb (realtime) and spatie/laravel-backup; `sk:doctor` reports the age of the newest backup.
+- **Domain from an existing table.** `php artisan make:sk-domain Product --from-table=products` builds a domain from a table you already have.
+
+Customised `AdminHeader.vue`, `AdminLayout.vue` or Users files keep your copy on `sk:update`; see the upgrade guide for the lines to add by hand.
+
 ## 2026-12-02 — v13.8.9
 
 ### Added
