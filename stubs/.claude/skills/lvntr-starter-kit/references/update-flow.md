@@ -24,6 +24,10 @@ The kit tracks every published file in `storage/starter-kit/hashes.json`
      entries (and their order) stay, the kit's own entries take the kit's
      current value. `sk:install` merges an existing `package.json` the same
      way, and `sk:update --dry-run` reports the merge without writing.
+   - `app/Providers/DomainServiceProvider.php` and `bootstrap/providers.php` —
+     the installer edits both after publishing (provider registration,
+     `sk:eject`'s `Event::listen` bindings), so they are install-owned; a
+     copy would drop those lines even with `--force`.
 
 4. **Vendor-resident paths** (domain runtimes, kit middleware, helpers,
    `ApiException(Handler)`, FileManager HTTP layer, …) are **not copied at

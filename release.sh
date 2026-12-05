@@ -177,7 +177,7 @@ smoke_test_dist() {
     local unexpected
     unexpected=$(git -C "${DIR}" archive HEAD 2>/dev/null | tar -t 2>/dev/null \
         | grep -vE '/$' \
-        | grep -E '^(\.ai/|\.github/|\.claude/|release\.sh$|scripts/|plan-docs/|package-audit-notes/|tests/|phpunit\.xml$|testbench\.yaml$|pint\.json$|README-tr\.md$|\.gitignore$|\.gitattributes$|\.npmignore$)' \
+        | grep -E '^(\.ai/|\.github/|\.claude/|release\.sh$|scripts/|plan-docs/|package-audit-notes/|tests/|phpunit\.xml$|testbench\.yaml$|pint\.json$|README-tr\.md$|\.gitignore$|\.gitattributes$|\.npmignore$|phpstan(-baseline)?\.neon$|\.gitguardian\.yaml$|package-lock\.json$|\.(bosun|marshal)-commit-lang$)' \
         || true)
     if [[ -n "${unexpected}" ]]; then
         warn "Dağıtım arşivinde beklenmeyen (geliştirmeye özel) yollar var:"

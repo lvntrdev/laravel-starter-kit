@@ -31,6 +31,8 @@ package-audit-notes/
 /PROJECT_MAP.md
 /PROJECT_MAP-sync-log.md
 /.bosun-secret-allow
+/.bosun-commit-lang
+/.marshal-commit-lang
 /.claude/
 /.ai/
 /CLAUDE.local.md
