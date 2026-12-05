@@ -12,7 +12,7 @@
     <span class="admin-footer-credit">
       Crafted with
       <a
-        href="https://lvntr.dev"
+        href="https://laravel-starter-kit.net"
         target="_blank"
         rel="noopener"
         class="admin-footer-link"

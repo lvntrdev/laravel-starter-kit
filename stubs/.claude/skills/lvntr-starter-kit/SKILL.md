@@ -27,7 +27,7 @@ The kit is **vendor-first** (v13.6.0+). Three things matter:
    — it is upgradable via `composer update lvntr/laravel-starter-kit -W` +
    `php artisan sk:update`.
 
-> **Online docs:** [starter-kit.lvntr.dev](https://starter-kit.lvntr.dev/) — full
+> **Online docs:** [laravel-starter-kit.net](https://laravel-starter-kit.net/) — full
 > reference, API tables, screenshots. Use this skill for the day-to-day rules.
 
 ---

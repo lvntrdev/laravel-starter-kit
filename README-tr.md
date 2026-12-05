@@ -17,7 +17,7 @@ Resmi Laravel starter kit'leri yalnızca kimlik doğrulama iskeletiyle gelirken,
 
 Her projede aynı admin ekranlarını sıfırdan yazmak istemeyip doğrudan iş mantığına odaklanmak isteyen ekipler için tasarlandı.
 
-> **Web Sitesi & Dökümantasyon:** [starter-kit.lvntr.dev](https://starter-kit.lvntr.dev/)
+> **Web Sitesi & Dökümantasyon:** [laravel-starter-kit.net](https://laravel-starter-kit.net/)
 > Kurulum rehberi, bileşen referansları, mimari notlar ve örnekler.
 
 ## Hızlı Tur
@@ -155,7 +155,7 @@ php artisan sk:install
 
 Hepsi bu kadar. Kurulum sihirbazı migration, seeder, Passport anahtarları, varsayılan admin kullanıcısı ve frontend build işlemlerini otomatik yapar. Ayrıca `User` ve `Role` domain runtime sınıflarını `app/Domain/`'e eject eder, böylece anında proje-sahipli ve özelleştirmeye hazır olurlar. Bunun yerine vendor'da tutmak için `--without-eject` geçin.
 
-Detaylı adım adım rehber: [starter-kit.lvntr.dev/docs/install](https://starter-kit.lvntr.dev/docs/install)
+Detaylı adım adım rehber: [laravel-starter-kit.net/docs/install](https://laravel-starter-kit.net/docs/install)
 
 ## Gereksinimler
 
@@ -188,7 +188,7 @@ sürümü tag'ler ve yalnızca o tag'i push eder.
 
 Kurulum, güncelleme akışı, domain scaffolding, FormBuilder / DatatableBuilder / TabBuilder API'ları, composable'lar, dosya yöneticisi, roller ve yetkiler, OAuth2 API, [AI odaklı API metadata](./docs/api-ai-metadata.tr.md), aktivite kayıtları, ayarlar — her şey resmi sitede:
 
-**[starter-kit.lvntr.dev](https://starter-kit.lvntr.dev/)**
+**[laravel-starter-kit.net](https://laravel-starter-kit.net/)**
 
 ## Lisans
 

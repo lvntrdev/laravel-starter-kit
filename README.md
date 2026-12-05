@@ -17,7 +17,7 @@ Unlike the official Laravel starter kits, which ship a minimal authentication sc
 
 It is designed for teams who want to skip re-building the same admin screens on every project and go straight to business features.
 
-> **Website & Documentation:** [starter-kit.lvntr.dev](https://starter-kit.lvntr.dev/)
+> **Website & Documentation:** [laravel-starter-kit.net](https://laravel-starter-kit.net/)
 > Installation guide, component references, architecture notes and examples.
 
 ## A Quick Tour
@@ -154,7 +154,7 @@ php artisan sk:install
 
 That's it. The installer sets up migrations, seeders, Passport keys, a default admin user, and builds the frontend. It also ejects the `User` and `Role` domain runtime classes into `app/Domain/` so they are immediately project-owned and ready to customise. Pass `--without-eject` to keep them vendor-resident instead.
 
-Full step-by-step guide: [starter-kit.lvntr.dev/docs/install](https://starter-kit.lvntr.dev/docs/install)
+Full step-by-step guide: [laravel-starter-kit.net/docs/install](https://laravel-starter-kit.net/docs/install)
 
 ## Requirements
 
@@ -188,7 +188,7 @@ there is nothing to keep in sync. Releases are cut with `release.sh` (from
 
 Everything — installation, update flow, domain scaffolding, FormBuilder / DatatableBuilder / TabBuilder APIs, composables, file manager, roles & permissions, OAuth2 API, [AI-oriented API metadata](./docs/api-ai-metadata.md), activity logs, settings — lives on the official site:
 
-**[starter-kit.lvntr.dev](https://starter-kit.lvntr.dev/)**
+**[laravel-starter-kit.net](https://laravel-starter-kit.net/)**
 
 ## License
 

@@ -10,6 +10,7 @@
     "primevue",
     "admin-panel"
   ],
+  "homepage": "https://laravel-starter-kit.net",
   "license": "MIT",
   "authors": [
     {
@@ -19,7 +20,8 @@
   ],
   "support": {
     "source": "https://github.com/lvntrdev/laravel-starter-kit",
-    "issues": "https://github.com/lvntrdev/laravel-starter-kit/issues"
+    "issues": "https://github.com/lvntrdev/laravel-starter-kit/issues",
+    "docs": "https://laravel-starter-kit.net"
   },
   "require": {
     "php": "^8.4",
