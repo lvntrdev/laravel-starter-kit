@@ -307,8 +307,9 @@ if [[ "${SKIP_CHECKS}" -eq 1 ]]; then
     warn "Kalite kapısı atlandı (--skip-checks): yerel kontroller, frontend zinciri ve uzak CI doğrulaması çalıştırılmadı."
 else
     echo ""
-    # Önce uzak CI: saniyeler sürer ve "commit'i push etmeyi unuttun" durumunu,
-    # dakikalarca süren yerel zinciri çalıştırmadan yakalar.
+    # Önce anlık kontroller (changelog, uzak CI): dakikalarca süren yerel zinciri
+    # çalıştırmadan "başlık eksik" ve "commit push edilmedi" durumlarını yakalar.
+    verify_changelogs "${CLEAN_VERSION}"
     echo -e "  ${GRAY}→${NC} Etiketlenecek commit için uzak CI sonucu doğrulanıyor..."
     verify_remote_ci
 
@@ -322,7 +323,6 @@ else
     composer --working-dir="${DIR}" security \
         || error "composer security başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
     run_frontend_gate
-    verify_changelogs "${CLEAN_VERSION}"
     smoke_test_dist
     detail "Kalite kapısı" "${GREEN}GEÇTİ${NC}"
 fi
