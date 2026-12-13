@@ -16,7 +16,15 @@ Built-in flows include:
 
 These screens live under `resources/js/pages/Auth/`.
 
-When Turnstile is enabled from the settings panel, the login, register, and forgot-password forms render the shared `TurnstileWidget` and validate `cf_turnstile_response` server-side.
+When bot protection is enabled from the settings panel, the login, register, and forgot-password forms render the shared `TurnstileWidget` and validate `cf_turnstile_response` server-side.
+
+The provider is either Cloudflare Turnstile or Google reCAPTCHA v2 (checkbox), one active at a time, chosen in Settings -> Security -> Bot Protection and stored as `turnstile.provider`. Nothing else changed: the request field is still `cf_turnstile_response`, the middleware alias is still `turnstile`, the on/off switch and key pair are still `services.turnstile.*` / `TURNSTILE_*`, and the component is still `TurnstileWidget`.
+
+Bot protection covers the web login, register and forgot-password forms only. The API `auth/login` and `auth/register` endpoints are never CAPTCHA-gated: the package middleware skips routes in the `api` middleware group (including a `turnstile` alias left on older copies of `routes/api/public-api.php`), and they are protected by rate limits instead (login 5/min per IP plus 3/min per email, register 5/min per IP). API routes registered outside the `api` group are not exempt.
+
+- Changing the provider requires entering the new provider's site key and secret key. Env-only route: add `'provider' => 'recaptcha'` to the `turnstile` block of the app's own `config/services.php` (a stored setting wins over config).
+- The CSP gains Google's reCAPTCHA origins only while reCAPTCHA is the active, enabled provider.
+- Existing installs: run `sk:update` first. An app that rewrote its own `app/Rules/TurnstileRule.php` or `app/Actions/Fortify/ValidateTurnstile.php` so that it no longer goes through the package rule keeps verifying against Cloudflare and rejects every login after a switch; restore the shipped versions before choosing reCAPTCHA.
 
 ## Profile Security
 

@@ -5,6 +5,8 @@ namespace Lvntr\StarterKit\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
+use Lvntr\StarterKit\Domain\Storage\StorageMigrationRunner;
+use Lvntr\StarterKit\Support\CaptchaProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
@@ -100,6 +102,15 @@ class SecurityHeaders
             ? "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com"
             : "script-src 'self' 'nonce-{$nonce}' https://challenges.cloudflare.com";
 
+        // Google reCAPTCHA origins (per Google's reCAPTCHA FAQ, CSP section)
+        // join ONLY while CAPTCHA is on AND the server-side provider is
+        // reCAPTCHA. Every other case keeps the header byte-for-byte as before.
+        // The trailing slashes are path-prefix sources — keep them.
+        $recaptcha = $this->recaptchaActive();
+        $scriptSrc .= $recaptcha ? ' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/' : '';
+        $connectExtra = $recaptcha ? ' https://www.google.com/recaptcha/' : '';
+        $frameExtra = $recaptcha ? ' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/' : '';
+
         return implode('; ', [
             "default-src 'self'",
             "base-uri 'self'",
@@ -114,10 +125,21 @@ class SecurityHeaders
             // land inline, neither of which a nonce can cover.
             "style-src 'self' 'unsafe-inline'",
             $scriptSrc,
-            "connect-src 'self' https://challenges.cloudflare.com{$suffix}",
+            "connect-src 'self' https://challenges.cloudflare.com{$connectExtra}{$suffix}",
             // youtube-nocookie: editor video embeds (HtmlSanitizer keeps only that iframe).
-            'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com',
+            'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com'.$frameExtra,
         ]);
+    }
+
+    /**
+     * Whether the reCAPTCHA origins belong in the policy. The config flag is
+     * checked first so the settings read is skipped entirely while CAPTCHA is
+     * off; CaptchaProvider::current() never throws.
+     */
+    private function recaptchaActive(): bool
+    {
+        return (bool) config('services.turnstile.enabled')
+            && CaptchaProvider::current() === CaptchaProvider::RECAPTCHA;
     }
 
     /**
@@ -139,7 +161,9 @@ class SecurityHeaders
      * Origins the configured storage disks serve files from.
      *
      * Considered disks: the media-library disk (FileManager previews and
-     * temporary URLs) and the public disk (settings assets such as logos).
+     * temporary URLs), the public disk (settings assets such as logos) and,
+     * while a storage migration leaves rows on its source, that run's
+     * source and target (StorageMigrationRunner::transitionDisks()).
      * Per disk, in order:
      *   - a non-empty `url` (CDN or remote base) contributes its origin;
      *   - an s3 `endpoint` contributes the endpoint origin plus a `*.host`
@@ -156,7 +180,7 @@ class SecurityHeaders
         $origins = [];
 
         $disks = array_unique(array_filter(
-            [config('media-library.disk_name'), 'public'],
+            [config('media-library.disk_name'), 'public', ...StorageMigrationRunner::transitionDisks()],
             static fn ($disk): bool => is_string($disk) && $disk !== '',
         ));
 

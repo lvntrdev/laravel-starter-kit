@@ -10,7 +10,7 @@ return [
         'mail' => 'E-posta ayarları güncellendi.',
         'storage' => 'Depolama ayarları güncellendi.',
         'file_manager' => 'Dosya yöneticisi ayarları güncellendi.',
-        'turnstile' => 'Turnstile ayarları güncellendi.',
+        'turnstile' => 'Bot koruması ayarları güncellendi.',
         'postman' => 'Postman ayarları güncellendi.',
         'apidog' => 'Apidog ayarları güncellendi.',
         'logo_uploaded' => 'Logo yüklendi.',
@@ -76,7 +76,7 @@ return [
         'title' => 'Güvenlik Ayarları',
         'subtitle' => 'Kayıt, 2FA, parola politikası ve CAPTCHA koruması.',
         'auth_section_title' => 'Kimlik Doğrulama',
-        'turnstile_section_title' => 'Cloudflare Turnstile',
+        'turnstile_section_title' => 'Bot Koruması',
         'unsaved' => 'Kaydedilmemiş değişiklikler var.',
         'subtabs' => [
             'auth' => 'Kimlik Doğrulama',
@@ -157,6 +157,19 @@ return [
         'usage_card_title' => 'Depolama Kullanımı',
         'usage_label' => ':used / :total kullanıldı (%:percent)',
         'unlimited' => 'sınırsız',
+        'mode_label' => 'Depolama türü',
+        'mode_local' => 'Yerel',
+        'mode_cloud' => 'Bulut sağlayıcı',
+        'providers_label' => 'Bulut sağlayıcılar',
+        'active' => 'Aktif',
+        'active_hint' => 'Yeni yüklemeler burada saklanır.',
+        'local_inactive_hint' => 'Yeni yüklemeler şu anda bir bulut sağlayıcıya gidiyor.',
+        'use_local' => 'Yerel depolamayı kullan',
+        'use_provider' => 'Bu sağlayıcıyı kullan',
+        'not_configured_hint' => 'Önce bir bucket ve erişim anahtarı kaydedin.',
+        'disk_not_configured' => 'Bu depolama diski henüz yapılandırılmadı. Önce bucket ve erişim anahtarını kaydedin.',
+        'active_disk_unusable' => 'Yeni yüklemeler bu diske gidiyor; bucket ve erişim anahtarı gerekli. Bunları temizlemeden önce başka bir diski etkinleştirin.',
+        'disk_in_migration' => 'Bu disk bir depolama taşımasında kullanılıyor. Diskin konumunu değiştirmeden önce taşımanın bitmesini (veya başarısız olmasını) bekleyin.',
     ],
 
     'file_manager' => [
@@ -189,12 +202,16 @@ return [
     ],
 
     'turnstile' => [
-        'title' => 'Cloudflare Turnstile',
+        'title' => 'Bot Koruması',
         'subtitle' => 'Giriş, kayıt ve şifre sıfırlama formlarını CAPTCHA ile koruyun.',
-        'enabled_label' => 'Turnstile\'ı etkinleştir',
-        'enabled_hint' => 'Giriş, kayıt ve şifre sıfırlama formlarında Turnstile doğrulamasını göster.',
+        'enabled_label' => 'Bot korumasını etkinleştir',
+        'enabled_hint' => 'Giriş, kayıt ve şifre sıfırlama formlarında CAPTCHA doğrulamasını göster.',
         'site_key_label' => 'Site Anahtarı',
         'secret_key_label' => 'Gizli Anahtar',
+        'provider_label' => 'Sağlayıcı',
+        'provider_turnstile' => 'Cloudflare Turnstile',
+        'provider_recaptcha' => 'Google reCAPTCHA v2',
+        'provider_changed_hint' => 'Sağlayıcı değiştiğinde yeni site anahtarı ve gizli anahtar gerekir. Kaydetmeden önce ikisini de girin.',
     ],
 
     'postman' => [

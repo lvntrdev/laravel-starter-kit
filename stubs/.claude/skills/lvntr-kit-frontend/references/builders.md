@@ -350,7 +350,7 @@ Barrel `@lvntr/components` also re-exports all of these. Mounted globally in `Ad
 | `ui/MimePickerField.vue` | Checkbox grid of MIME types. `v-model` `string[]`; prop `categories?` |
 | `ui/ToggleFeatureCard.vue` | Settings-style switch card. `v-model` boolean; props `label`, `description?`, `icon?` |
 | `ui/SkPageLoader.vue` | Fullscreen Inertia navigation loader. Prop `delay?` (250 ms) |
-| `ui/TurnstileWidget.vue` | Cloudflare Turnstile (reads Inertia `turnstile` props). `v-model` token `string` |
+| `ui/TurnstileWidget.vue` | Cloudflare Turnstile or Google reCAPTCHA v2 checkbox (reads Inertia `turnstile` props and the `captchaProvider` shared prop). `v-model` token `string` |
 | `Skeleton/PageLoading.vue` | Skeleton overlay around content while navigating. Prop `delay?` (150); slot `skeleton` replaces the default |
 | `Skeleton/SkeletonBox.vue` | Pulse block. Props `width?` (`'100%'`), `height?` (`'1rem'`), `rounded?` |
 | `Skeleton/SkeletonCard.vue` | Stat-card skeleton; default slot replaces the content |

@@ -26,6 +26,8 @@ Bu döküman starter kit için komut referansıdır. DDD ile ilgili mimari notla
 | `php artisan api-dock:export`             | AI araçları ve OpenAPI tüketicileri için API Dock çıktıları üretir |
 | `php artisan sk:redact-activity-secrets`  | Mevcut aktivite kayıtlarından kimlik bilgilerini geri döndürülemez biçimde kaldırır |
 | `php artisan file-manager:purge-trash`    | Eski Dosya Yöneticisi çöpünü kalıcı olarak siler                 |
+| `php artisan sk:storage-migrate`          | Media Library dosyalarını diskler arasında taşır ya da bir diski doğrular |
+| `php artisan sk:storage-purge-source`     | Taşınan dosyaları eski diskten siler (yıkıcı)                |
 | `php artisan encryption:key`              | Adanmış bir `DATA_ENCRYPTION_KEY` üretir, eski anahtarı korur    |
 | `php artisan encryption:rekey`            | Ayarları ve 2FA secret'larını birincil şifreleme anahtarına taşır |
 | `php artisan encryption:health`           | Her şifreli değerin hangi anahtara ihtiyaç duyduğunu raporlar (salt-okunur) |
@@ -509,3 +511,38 @@ Varsayılan süre 7 gündür. Komut yalnız File Manager media kayıtlarını (`
 - `--chunk=<n>` (varsayılan 500, aralık 1–5000) her turda yüklenen satır sayısıdır; satırlar `chunkById` ile gezilir, böylece çöpün tamamı belleğe alınmaz.
 - Çalıştırma bir **cache lock** alır (`starter-kit:file-manager:purge-trash`, 1 saat TTL); böylece iki scheduler — ya da cron ile yarışan bir operatör — aynı satırları iki `forceDelete()` çağrısına veremez. Eşzamanlı ikinci çalıştırma uyarı verip purge yapmadan `0` ile çıkar.
 - Başarısız tek bir öğe çalıştırmayı durdurmaz; kalan öğeler yine işlenir ve geride bir şey kaldıysa komut **sıfırdan farklı bir kodla çıkar**.
+
+## `sk:storage-migrate`
+
+Media Library dosyalarını bir depolama diskinden diğerine taşır ya da bir diski doğrular. Kuyruk olmadan çalışır. Tam rehber: [Depolama Taşıma](./storage-migration.tr.md).
+
+```bash
+php artisan sk:storage-migrate --from=hetzner --to=do
+php artisan sk:storage-migrate --from=hetzner --to=do --chunk=50
+php artisan sk:storage-migrate --verify=do
+```
+
+- Ya `--from` + `--to` ya da `--verify` verin, ikisinden tam biri. Başka her kombinasyon `1` ile çıkar.
+- `--from=<disk>` / `--to=<disk>` kaynak ve hedef disklerdir (`config('filesystems.disks')` içindeki her disk).
+- `--verify=<disk>` o diskteki her media satırının her nesnesinin var olduğunu ve her orijinalin boyutunun `media.size` ile eşleştiğini kontrol eder; hiçbir şey kopyalamaz ya da değiştirmez. (Kopyanın kendisi taşıma sırasında hash ile doğrulanmıştır.)
+- `--chunk=<n>` (varsayılan 100) her turda işlenen media satırı sayısıdır.
+- Aynı çift için aktif bir çalışma sürdürülür (ve bunu söyler); farklı bir çift için çalışma reddedilir.
+- Sayaçları ve en fazla 20 sorunlu satırı yazdırır. Yalnız çalışma durumu `completed` ise `0`, aksi halde `1` ile çıkar. `remaining_on_source` `0` olana kadar yeniden çalıştırın.
+
+## `sk:storage-purge-source`
+
+Taşınan nesneleri eski diskten siler. Depolama taşımanın tek yıkıcı adımıdır ve yalnız CLI'dadır. Hedefin yeşil bir doğrulamasını gerektirir.
+
+```bash
+php artisan sk:storage-purge-source --source=hetzner --target=do --dry-run
+php artisan sk:storage-purge-source --source=hetzner --target=do
+php artisan sk:storage-purge-source --source=hetzner --target=do --force
+```
+
+- `--source=<disk>` silinecek disktir; `--target=<disk>` doğrulanmış kopyaları tutması gereken disktir.
+- `--dry-run` neyin silineceğini raporlar, hiçbir şey silmez.
+- Kaynağa işaret eden herhangi bir media satırı (çöp kutusu dahil) varken ya da son taşımadan daha yeni, tamamlanmış bir hedef `--verify` sonucu yokken reddeder.
+- Bir kaynak nesneyi yalnız hedef kopya aynı boyut ve aynı SHA-256'ya sahipse siler; iki kopya da (`--dry-run` dahil) baştan sona okunur. Bu sırada yeni bir taşıma çalışması başlatılırsa silmeyi durdurur.
+- `--dry-run` olmadan komut her zaman onay ister (`--force` ile de; bu yüzden gözetimsiz çalışmaz); production'da ayrıca `--force` gerekir.
+- `--dry-run` kaynağa bir sınama dosyası yazıp siler, bu yüzden orada yazma izni gerekir.
+- Silinen ve tutulan sayıları ile en fazla 50 tutulan anahtarı yazdırır. Ön koşul sağlanmadığında ya da herhangi bir anahtar tutulduğunda `1` ile çıkar.

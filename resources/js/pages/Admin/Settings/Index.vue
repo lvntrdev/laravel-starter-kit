@@ -115,6 +115,7 @@
             };
             turnstile: {
                 enabled: boolean;
+                provider: 'turnstile' | 'recaptcha';
                 site_key: string | null;
                 secret_key: null;
                 secret_key_is_set: boolean;

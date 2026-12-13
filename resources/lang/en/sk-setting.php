@@ -10,7 +10,7 @@ return [
         'mail' => 'Mail settings updated.',
         'storage' => 'Storage settings updated.',
         'file_manager' => 'File manager settings updated.',
-        'turnstile' => 'Turnstile settings updated.',
+        'turnstile' => 'Bot protection settings updated.',
         'postman' => 'Postman settings updated.',
         'apidog' => 'Apidog settings updated.',
         'logo_uploaded' => 'Logo uploaded.',
@@ -76,7 +76,7 @@ return [
         'title' => 'Security Settings',
         'subtitle' => 'Registration, 2FA, password policy and CAPTCHA protection.',
         'auth_section_title' => 'Authentication',
-        'turnstile_section_title' => 'Cloudflare Turnstile',
+        'turnstile_section_title' => 'Bot Protection',
         'unsaved' => 'You have unsaved changes.',
         'subtabs' => [
             'auth' => 'Authentication',
@@ -157,6 +157,19 @@ return [
         'usage_card_title' => 'Storage Usage',
         'usage_label' => ':used / :total used (:percent%)',
         'unlimited' => 'unlimited',
+        'mode_label' => 'Storage type',
+        'mode_local' => 'Local',
+        'mode_cloud' => 'Cloud provider',
+        'providers_label' => 'Cloud providers',
+        'active' => 'Active',
+        'active_hint' => 'New uploads are stored here.',
+        'local_inactive_hint' => 'New uploads currently go to a cloud provider.',
+        'use_local' => 'Use local storage',
+        'use_provider' => 'Use this provider',
+        'not_configured_hint' => 'Save a bucket and access key first.',
+        'disk_not_configured' => 'This storage disk is not configured yet. Save its bucket and access key first.',
+        'active_disk_unusable' => 'New uploads go to this disk, so it needs a bucket and an access key. Activate another disk before clearing them.',
+        'disk_in_migration' => 'A storage migration is using this disk. Wait until it finishes (or fails) before changing where the disk points.',
     ],
 
     'file_manager' => [
@@ -189,12 +202,16 @@ return [
     ],
 
     'turnstile' => [
-        'title' => 'Cloudflare Turnstile',
+        'title' => 'Bot Protection',
         'subtitle' => 'Protect login, register and forgot password forms with CAPTCHA.',
-        'enabled_label' => 'Enable Turnstile',
-        'enabled_hint' => 'Show the Turnstile challenge on login, register and forgot password forms.',
+        'enabled_label' => 'Enable bot protection',
+        'enabled_hint' => 'Show the CAPTCHA challenge on login, register and forgot password forms.',
         'site_key_label' => 'Site Key',
         'secret_key_label' => 'Secret Key',
+        'provider_label' => 'Provider',
+        'provider_turnstile' => 'Cloudflare Turnstile',
+        'provider_recaptcha' => 'Google reCAPTCHA v2',
+        'provider_changed_hint' => 'Switching the provider requires a new site key and secret key. Enter both before saving.',
     ],
 
     'postman' => [

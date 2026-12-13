@@ -18,8 +18,9 @@
 | WHAT IS REAL HERE
 |
 |   - the shipped route file itself is `require`d (stubs/routes/api/public-api.php),
-|     mounted the way stubs/routes/api.php mounts it: prefix api/v1, name
-|     api.v1., middleware throttle:api;
+|     mounted the way production mounts it: `withRouting(api: ...)` wraps
+|     routes/api.php in the `api` middleware group under the `api` prefix, and
+|     stubs/routes/api.php adds prefix v1, name api.v1., middleware throttle:api;
 |   - the shipped FortifyServiceProvider::boot() is run, so the login pipeline
 |     and web limiters are the ones consumers get, not a copy; the `api-login`
 |     limiter under test comes from the package provider Testbench already
@@ -75,6 +76,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -96,6 +98,7 @@ foreach ([
     'App\Domain\Auth\DTOs\LoginDTO' => '/app/Domain/Auth/DTOs/LoginDTO.php',
     'App\Http\Controllers\Controller' => '/app/Http/Controllers/Controller.php',
     'App\Http\Requests\Api\Auth\LoginRequest' => '/app/Http/Requests/Api/Auth/LoginRequest.php',
+    'App\Http\Requests\Api\Auth\RegisterRequest' => '/app/Http/Requests/Api/Auth/RegisterRequest.php',
     'App\Http\Resources\Admin\User\UserResource' => '/app/Http/Resources/Admin/User/UserResource.php',
     'App\Http\Controllers\Api\Auth\AuthController' => '/app/Http/Controllers/Api/Auth/AuthController.php',
     FortifyServiceProvider::class => '/app/Providers/FortifyServiceProvider.php',
@@ -337,18 +340,55 @@ beforeEach(function (): void {
     ApiExceptionHandler::register(new Exceptions(app(ExceptionHandler::class)));
 
     // ── Routes: the shipped file, mounted the shipped way ───────────────────
+    // The alias stays registered so section 7 can mount an OLDER copy of
+    // public-api.php that still lists `turnstile`.
     Route::aliasMiddleware('turnstile', ValidateTurnstile::class);
 
-    Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:api')->group(function (): void {
-        require dirname(__DIR__, 3).'/stubs/routes/api/public-api.php';
+    // Outer group = what withRouting(api: ...) adds; inner = stubs/routes/api.php.
+    Route::middleware('api')->prefix('api')->group(function (): void {
+        Route::prefix('v1')->name('api.v1.')->middleware('throttle:api')->group(function (): void {
+            require dirname(__DIR__, 3).'/stubs/routes/api/public-api.php';
 
-        Route::middleware('auth:api')->group(function (): void {
-            require dirname(__DIR__, 3).'/stubs/routes/api/auth-route.php';
+            Route::middleware('auth:api')->group(function (): void {
+                require dirname(__DIR__, 3).'/stubs/routes/api/auth-route.php';
+            });
         });
     });
 
     Route::getRoutes()->refreshNameLookups();
 });
+
+/**
+ * Turn CAPTCHA on the way the settings screen does, with Cloudflare faked so
+ * any verification attempt is recorded instead of leaving the process.
+ */
+function apiAuthEnableCaptcha(): void
+{
+    config([
+        'services.turnstile.enabled' => true,
+        'services.turnstile.site_key' => 'SYNTHETIC-PLACEHOLDER-site-key',
+        'services.turnstile.secret_key' => 'SYNTHETIC-PLACEHOLDER-secret-key',
+        'services.turnstile.verify_url' => 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+    ]);
+
+    Http::fake();
+}
+
+/**
+ * Mount the login endpoint the way an OLDER consumer copy of public-api.php
+ * declared it — `turnstile` still in the list — under $middleware.
+ *
+ * @param  list<string>  $middleware
+ */
+function apiAuthMountLegacyLogin(string $prefix, array $middleware): void
+{
+    Route::middleware($middleware)->prefix($prefix)->group(function (): void {
+        Route::post('auth/login', ['App\Http\Controllers\Api\Auth\AuthController', 'login'])
+            ->middleware(['throttle:api-login', 'turnstile']);
+    });
+
+    Route::getRoutes()->refreshNameLookups();
+}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // 1. The happy path — envelope shape, not just a 200
@@ -586,4 +626,80 @@ it('stops authenticating with the token it just revoked', function (): void {
 
 it('refuses logout without a bearer token', function (): void {
     $this->postJson('/api/v1/auth/logout')->assertStatus(401);
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 7. CAPTCHA is web-only — the API answers without a token
+//    (the web side of the same decision: tests/Feature/Auth/RegisterTurnstileTest.php)
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('logs in over the API with CAPTCHA enabled and no token sent', function (): void {
+    apiAuthEnableCaptcha();
+
+    // The shipped route sits in the `api` group and no longer lists the alias.
+    expect(Route::getRoutes()->getByName('api.v1.auth.login')->gatherMiddleware())
+        ->toContain('api')
+        ->toContain('throttle:api-login')
+        ->not->toContain('turnstile');
+
+    $user = apiAuthUser();
+
+    $response = apiLogin($user->email, API_AUTH_PASSWORD)->assertOk();
+
+    expect($response->json('data.token'))->toBeString()->not->toBeEmpty();
+    Http::assertNothingSent();
+});
+
+it('reaches the API register controller with CAPTCHA enabled and no token sent', function (): void {
+    apiAuthEnableCaptcha();
+
+    expect(Route::getRoutes()->getByName('api.v1.auth.register')->gatherMiddleware())
+        ->toContain('api')
+        ->toContain('throttle:5,1')
+        ->not->toContain('turnstile');
+
+    // RegisterRequest is resolved by the controller dispatcher, i.e. after the
+    // whole middleware stack: its field errors — and NO CAPTCHA error — prove
+    // the request got through. (A full 201 needs RegisterUserAction plus the
+    // consumer users table, which this file does not build.)
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.20'])
+        ->postJson('/api/v1/auth/register', [])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['first_name', 'last_name', 'email', 'password'])
+        ->assertJsonMissingValidationErrors('cf_turnstile_response');
+
+    Http::assertNothingSent();
+});
+
+it('ignores a turnstile alias left on an api-group route by an older public-api.php', function (): void {
+    apiAuthEnableCaptcha();
+    apiAuthMountLegacyLogin('api/legacy', ['api']);
+
+    $user = apiAuthUser();
+
+    $response = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.21'])
+        ->postJson('/api/legacy/auth/login', ['email' => $user->email, 'password' => API_AUTH_PASSWORD])
+        ->assertOk();
+
+    expect($response->json('data.token'))->toBeString()->not->toBeEmpty();
+    Http::assertNothingSent();
+});
+
+it('keeps the same aliased route gated outside the api group, even under an /api path', function (): void {
+    // The control for the case above: identical route, identical URL shape,
+    // only the group differs. A custom group is not exempt, and the `/api/...`
+    // path the client types is not what the decision reads.
+    apiAuthEnableCaptcha();
+    apiAuthMountLegacyLogin('api/custom', ['throttle:api']);
+
+    $user = apiAuthUser();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.22'])
+        ->withHeader('X-Requested-With', 'XMLHttpRequest')
+        ->postJson('/api/custom/auth/login', ['email' => $user->email, 'password' => API_AUTH_PASSWORD])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('cf_turnstile_response');
+
+    expect(DB::table('oauth_access_tokens')->count())->toBe(0);
+    Http::assertNothingSent();
 });

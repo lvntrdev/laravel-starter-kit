@@ -423,7 +423,7 @@ Props:
 
 ## TurnstileWidget
 
-`TurnstileWidget`, bir Cloudflare Turnstile doğrulama widget'ı gömer. Kit'in auth sayfaları (giriş, kayıt, şifre sıfırlama) tarafından kullanılır; bot koruması gerektiren herhangi bir forma da eklenebilir.
+`TurnstileWidget`, bir bot koruması doğrulama widget'ı gömer: Ayarlar -> Güvenlik -> Bot Koruması bölümünde seçilen sağlayıcıya göre Cloudflare Turnstile veya Google reCAPTCHA v2 (checkbox) (`turnstile.provider`, sayfaya `captchaProvider` shared prop'u olarak iletilir). Bileşen adı, `cf_turnstile_response` alanı (reCAPTCHA token'ları aynı alanı kullanır), `turnstile` middleware alias'ı ve `services.turnstile.*` / `TURNSTILE_*` anahtarları değişmemiştir. Kit'in auth sayfaları (giriş, kayıt, şifre sıfırlama) tarafından kullanılır; bot koruması gerektiren herhangi bir forma da eklenebilir.
 
 Tam yapılandırma ve backend kurulumu için [Kimlik Doğrulama dökümanı](auth.md)'na bakın.
 
@@ -433,14 +433,14 @@ Tam yapılandırma ve backend kurulumu için [Kimlik Doğrulama dökümanı](aut
 
 Props:
 
-- `modelValue: string` — başarılı doğrulama sonrası emit edilen Turnstile token'ı. Formunuzun token alanına bağlayın ve gönderim yüküne ekleyin.
+- `modelValue: string` — başarılı doğrulama sonrası emit edilen doğrulama token'ı (Turnstile veya reCAPTCHA). Formunuzun token alanına bağlayın ve gönderim yüküne ekleyin.
 
 `defineExpose` ile açıklanır:
 
 - `reset()` — widget'ı sıfırlar (başarısız form gönderimi sonrası yararlıdır)
-- `loadFailed: Ref<boolean>` — Cloudflare scripti yüklenemezse `true`
+- `loadFailed: Ref<boolean>` — sağlayıcı scripti yüklenemezse `true`
 
-Widget yalnızca `page.props.turnstile.enabled` `true` olduğunda render edilir. Turnstile uygulama ayarlarından devre dışıysa bileşen hiçbir şey render etmez. Cloudflare scripti mount'ta tembel yüklenir ve aynı sayfadaki widget örnekleri arasında paylaşılır.
+Widget yalnızca `page.props.turnstile.enabled` `true` olduğunda render edilir. Bot koruması uygulama ayarlarından devre dışıysa bileşen hiçbir şey render etmez. Aktif sağlayıcının scripti (Cloudflare veya Google) mount'ta tembel yüklenir ve aynı sayfadaki widget örnekleri arasında paylaşılır.
 
 ## Öneri
 

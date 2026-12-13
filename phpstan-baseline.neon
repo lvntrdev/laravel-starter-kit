@@ -187,12 +187,6 @@ parameters:
 			path: src/Domain/FileManager/Actions/EmptyTrashAction.php
 
 		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Domain/FileManager/Actions/FileManagerAction.php
-
-		-
 			message: '#^Access to an undefined property Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:\$folder_id\.$#'
 			identifier: property.notFound
 			count: 1
@@ -319,18 +313,6 @@ parameters:
 			path: src/Domain/FileManager/DTOs/ShareLinkResultDTO.php
 
 		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Domain/FileManager/Queries/FavoritesContentsQuery.php
-
-		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Domain/FileManager/Queries/FolderContentsQuery.php
-
-		-
 			message: '#^Access to an undefined property Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:\$deleted_at\.$#'
 			identifier: property.notFound
 			count: 1
@@ -350,12 +332,6 @@ parameters:
 
 		-
 			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:onlyTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Domain/FileManager/Queries/TrashContentsQuery.php
-
-		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
 			identifier: staticMethod.notFound
 			count: 1
 			path: src/Domain/FileManager/Queries/TrashContentsQuery.php
@@ -511,12 +487,6 @@ parameters:
 			path: src/Domain/Setting/DTOs/TurnstileSettingsDTO.php
 
 		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Domain/Setting/Queries/SettingsDefaultsQuery.php
-
-		-
 			message: '#^Offset 0 on non\-empty\-list\<string\> on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
@@ -607,12 +577,6 @@ parameters:
 			path: src/Http/Controllers/Admin/SettingsController.php
 
 		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Http/Controllers/FileManager/ShareController.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
 			count: 2
@@ -677,30 +641,6 @@ parameters:
 			identifier: method.notFound
 			count: 1
 			path: src/Http/Requests/Admin/Log/EntryFilterRequest.php
-
-		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Http/Requests/FileManager/CreateShareLinkRequest.php
-
-		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Http/Requests/FileManager/ListShareLinksRequest.php
-
-		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Http/Requests/FileManager/RevokeShareLinkRequest.php
-
-		-
-			message: '#^Call to an undefined static method Spatie\\MediaLibrary\\MediaCollections\\Models\\Media\:\:withTrashed\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/Http/Requests/FileManager/UploadFileRequest.php
 
 		-
 			message: '#^Strict comparison using \=\=\= between Illuminate\\Http\\UploadedFile and null will always evaluate to false\.$#'

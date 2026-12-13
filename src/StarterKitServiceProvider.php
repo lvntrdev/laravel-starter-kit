@@ -118,6 +118,7 @@ use Lvntr\StarterKit\Http\Middleware\SecurityHeaders;
 use Lvntr\StarterKit\Http\Middleware\SetLocale;
 use Lvntr\StarterKit\Http\Middleware\ValidateTurnstile;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
+use Lvntr\StarterKit\Support\CaptchaProvider;
 use Lvntr\StarterKit\Support\DeferredDeleteMediaFilesystem;
 use Lvntr\StarterKit\Support\Encryption\DataEncrypterFactory;
 use Lvntr\StarterKit\Support\Encryption\EncrypterCoverage;
@@ -1085,6 +1086,11 @@ class StarterKitServiceProvider extends ServiceProvider
         // Vendor-side, so a consumer's customised HandleInertiaRequests copy
         // still carries it. Lazy: resolved per response.
         Inertia::share('impersonation', fn () => $this->impersonationProp());
+
+        // Which CAPTCHA widget the auth pages render: 'turnstile' | 'recaptcha',
+        // never null. Server-resolved (settings → config → turnstile), the same
+        // decision TurnstileRule verifies against.
+        Inertia::share('captchaProvider', fn () => CaptchaProvider::current());
     }
 
     /**
@@ -1720,6 +1726,11 @@ class StarterKitServiceProvider extends ServiceProvider
                 Console\Commands\EncryptionKeyCommand::class,
                 Console\Commands\EncryptionRekeyCommand::class,
                 Console\Commands\EncryptionHealthCommand::class,
+
+                // Storage provider migration: CLI driver of the runner and
+                // the source purge (destructive) — console-only on purpose.
+                Console\Commands\StorageMigrateCommand::class,
+                Console\Commands\StoragePurgeSourceCommand::class,
             ];
 
             // Register the vendor PurgeFileManagerTrashCommand only when the
@@ -2022,6 +2033,20 @@ class StarterKitServiceProvider extends ServiceProvider
                 'middleware' => ['web', 'auth', 'verified'],
                 'loader' => static function (): void {
                     require __DIR__.'/routes/impersonation.php';
+                },
+            ],
+            [
+                'name' => 'storage-migration',
+                // Settings > Storage provider migration. Unlike the per-user
+                // modules above this is an admin surface: the route file puts
+                // an explicit check.permission:settings.update on every route
+                // (status included) and throttles start/verify.
+                'overrideStubs' => [
+                    base_path('routes/web/storage-migration-route.php'),
+                ],
+                'middleware' => ['web', 'auth', 'verified'],
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/storage-migration.php';
                 },
             ],
         ];

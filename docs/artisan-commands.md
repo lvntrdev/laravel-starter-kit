@@ -26,6 +26,8 @@ This document is the command reference for the starter kit. Architectural notes 
 | `php artisan api-dock:export`             | Export API Dock artifacts for AI tools and OpenAPI consumers |
 | `php artisan sk:redact-activity-secrets`  | Irreversibly remove credentials from existing activity logs  |
 | `php artisan file-manager:purge-trash`    | Permanently delete old File Manager trash                    |
+| `php artisan sk:storage-migrate`          | Move Media Library files between storage disks, or verify a disk |
+| `php artisan sk:storage-purge-source`     | Delete migrated files from the old disk (destructive)        |
 | `php artisan encryption:key`              | Generate a dedicated `DATA_ENCRYPTION_KEY`, preserving the old key |
 | `php artisan encryption:rekey`            | Re-encrypt settings and 2FA secrets onto the primary data-encryption key |
 | `php artisan encryption:health`           | Report which key each encrypted value needs (read-only)      |
@@ -509,3 +511,38 @@ The default is 7 days. The command only targets File Manager media (`collection_
 - `--chunk=<n>` (default 500, range 1–5000) rows are loaded per round trip and walked with `chunkById`, so the whole trash is never held in memory.
 - The run takes a **cache lock** (`starter-kit:file-manager:purge-trash`, 1 h TTL) so two schedulers — or an operator racing the cron — cannot hand the same rows to two `forceDelete()` calls. A second concurrent run warns and exits `0` without purging.
 - One failing item does not stop the run; the remaining items are still processed and the command **exits non-zero** when anything was left behind.
+
+## `sk:storage-migrate`
+
+Moves Media Library files from one storage disk to another, or verifies a disk. Runs without a queue. Full guide: [Storage Migration](./storage-migration.md).
+
+```bash
+php artisan sk:storage-migrate --from=hetzner --to=do
+php artisan sk:storage-migrate --from=hetzner --to=do --chunk=50
+php artisan sk:storage-migrate --verify=do
+```
+
+- Pass exactly one of `--from` + `--to`, or `--verify`. Any other combination exits `1`.
+- `--from=<disk>` / `--to=<disk>` are the source and target disks (any disk in `config('filesystems.disks')`).
+- `--verify=<disk>` checks that every object of every media row on that disk exists and that each original's size matches `media.size`; it copies and changes nothing. (The copy itself was hash-verified during migration.)
+- `--chunk=<n>` (default 100) is the number of media rows processed per round.
+- An active run for the same pair is resumed (and says so); a run for a different pair is refused.
+- Prints the counters and up to 20 problem rows. Exits `0` only when the run status is `completed`, otherwise `1`. Rerun until `remaining_on_source` is `0`.
+
+## `sk:storage-purge-source`
+
+Deletes the migrated objects from the old disk. This is the only destructive step of the storage migration and is CLI-only. Requires a green verify of the target.
+
+```bash
+php artisan sk:storage-purge-source --source=hetzner --target=do --dry-run
+php artisan sk:storage-purge-source --source=hetzner --target=do
+php artisan sk:storage-purge-source --source=hetzner --target=do --force
+```
+
+- `--source=<disk>` is the disk to delete from; `--target=<disk>` is the disk that must hold the verified copies.
+- `--dry-run` reports what would be deleted and deletes nothing.
+- Refuses while any media row (trash included) still points at the source, or without a completed `--verify` of the target newer than the last migration.
+- Deletes a source object only when the target copy has the same size and SHA-256; both are read in full (also on `--dry-run`). Stops deleting if a new migration run is started meanwhile.
+- Without `--dry-run` the command always asks for confirmation (also with `--force`, so it cannot run unattended); in production it also requires `--force`.
+- `--dry-run` writes and deletes one probe file on the source, so it needs write access there.
+- Prints the deleted and kept counts and up to 50 kept keys. Exits `1` when a precondition is not met or any key was kept.

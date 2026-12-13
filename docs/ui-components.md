@@ -423,7 +423,7 @@ Props:
 
 ## TurnstileWidget
 
-`TurnstileWidget` embeds a Cloudflare Turnstile challenge widget. It is used by the kit's auth pages (login, register, password reset) and can be placed in any form that needs bot protection.
+`TurnstileWidget` embeds a bot-protection challenge widget: Cloudflare Turnstile or Google reCAPTCHA v2 (checkbox), depending on the provider chosen in Settings -> Security -> Bot Protection (`turnstile.provider`, exposed to the page as the `captchaProvider` shared prop). The component name, the `cf_turnstile_response` field (reCAPTCHA tokens use the same field), the `turnstile` middleware alias and the `services.turnstile.*` / `TURNSTILE_*` keys are unchanged. It is used by the kit's auth pages (login, register, password reset) and can be placed in any form that needs bot protection.
 
 For full configuration and backend setup, see the [Authentication documentation](auth.md).
 
@@ -433,14 +433,14 @@ For full configuration and backend setup, see the [Authentication documentation]
 
 Props:
 
-- `modelValue: string` — the Turnstile token emitted after a successful challenge. Bind it to your form's token field and include it in the submit payload.
+- `modelValue: string` — the challenge token (Turnstile or reCAPTCHA) emitted after a successful challenge. Bind it to your form's token field and include it in the submit payload.
 
 Exposes (via `defineExpose`):
 
 - `reset()` — reset the widget (useful after a failed form submit)
-- `loadFailed: Ref<boolean>` — `true` if the Cloudflare script failed to load
+- `loadFailed: Ref<boolean>` — `true` if the provider script failed to load
 
-The widget only renders when `page.props.turnstile.enabled` is `true`. If Turnstile is disabled in the app settings, the component renders nothing. The Cloudflare script is loaded lazily on mount and is shared across widget instances on the same page.
+The widget only renders when `page.props.turnstile.enabled` is `true`. If bot protection is disabled in the app settings, the component renders nothing. The active provider's script (Cloudflare or Google) is loaded lazily on mount and is shared across widget instances on the same page.
 
 ## Recommendation
 

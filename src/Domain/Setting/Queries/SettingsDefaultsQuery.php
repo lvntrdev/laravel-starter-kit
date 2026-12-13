@@ -5,6 +5,7 @@ namespace Lvntr\StarterKit\Domain\Setting\Queries;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Storage;
 use Lvntr\StarterKit\Domain\FileManager\Concerns\ResolvesMediaModel;
+use Lvntr\StarterKit\Support\CaptchaProvider;
 use Lvntr\StarterKit\Support\ThemeResolver;
 
 /**
@@ -129,6 +130,7 @@ class SettingsDefaultsQuery
 
         return [
             'enabled' => ($stored['enabled'] ?? '0') === '1',
+            'provider' => CaptchaProvider::current(),
             'site_key' => $stored['site_key'] ?? config('services.turnstile.site_key'),
             // Never expose the secret value; only tell the UI whether one exists.
             'secret_key' => null,

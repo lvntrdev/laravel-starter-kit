@@ -9,7 +9,7 @@ Settings modülü, operasyonel yapılandırmayı admin panel içinde merkezi hal
 - `mail` — mailer, SMTP host/port, kimlik bilgileri, gönderici adres/adı
 - `storage` — media disk seçimi ve S3 uyumlu / AWS kimlik bilgileri
 - `file_manager` — yükleme boyutu, kabul edilen MIME listesi, ses/video toggle'ları
-- `turnstile` — özellik toggle'ı, site key ve secret key
+- `turnstile` — özellik toggle'ı, sağlayıcı (`provider`: `turnstile` veya `recaptcha`), site key ve secret key
 - `api_integrations` — Postman ve Apidog senkronizasyon kimlik bilgileri; tek sekme içinde iki yapılandırma kartı
 - `api_clients` — Passport OAuth2 istemcilerini listeleme, oluşturma, güncelleme ve silme
 - `api_tokens` — Personal Access Token listeleme, iptal etme ve tek seferlik token oluşturma
@@ -42,7 +42,7 @@ Admin modülü şu route'ları sunar:
 - `settings.update.general`
 - `settings.update.auth`
 - `settings.update.mail`
-- `settings.update.storage`
+- `settings.update.storage` — kısmi güncelleme: yalnız gönderilen anahtarlar yazılır (boş bir secret kayıtlı olanı korur). Depolama sekmesi her sağlayıcının bilgilerini ayrı kaydeder ve bir diski yalnız `{ media_disk }` göndererek aktif eder; kayıt, sonuçtaki değerlere (gönderilen alanlar kayıtlı olanların üzerine) göre değerlendirilir: bir bulut diski bucket ve anahtar olmadan aktif edilemez, aktif diskin bucket ya da anahtarı temizlenemez ve bir depolama taşıması aktifken kullandığı diskin bucket, endpoint, bölge ya da anahtarı değiştirilemez.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
 - `settings.update.postman` — `PUT /settings/postman`
@@ -62,13 +62,19 @@ Admin modülü şu route'ları sunar:
 - logo yükleme/silme akışı, ana `SkForm` dışında küçük bir JSON yan akışı olarak çalışır
 - logo yükleme/silme uçları artık standart `ApiResponse` zarfını kullanır
 - Auth sekmesinde iki faktörü kapatmak, değişiklik gönderilmeden önce yöneticiye onay sorar; çünkü kullanıcı güvenliğini etkiler
-- Güvenlik sekmesi üç alt sekmeye bölünmüştür: **Kimlik Doğrulama** (kayıt, e-posta doğrulama, şifre sıfırlama, iki faktör, giriş denemesi limiti), **Parola Politikası** (minimum uzunluk, geçerlilik süresi gün sayısı, karmaşıklık toggle'ları) ve **Cloudflare Turnstile**
+- Güvenlik sekmesi üç alt sekmeye bölünmüştür: **Kimlik Doğrulama** (kayıt, e-posta doğrulama, şifre sıfırlama, iki faktör, giriş denemesi limiti), **Parola Politikası** (minimum uzunluk, geçerlilik süresi gün sayısı, karmaşıklık toggle'ları) ve **Bot Koruması** (Cloudflare Turnstile veya Google reCAPTCHA v2)
 - `auth.login_throttle = '0'` Fortify giriş rate limiter'ını **devre dışı bırakmaz** — hiçbir admin ayarı web login'ini tamamen limitsiz bırakamaz. Bunun yerine sert `login` limiter'ını daha gevşek `login-relaxed` tabanına çevirir (`stubs/app/Providers/FortifyServiceProvider.php`'de tanımlı); varsayılan `'1'`'dir (sert limiter). Bu anahtar yalnızca **web** (Fortify) login'ini yönetir — API auth route'ları bu ayardan bağımsız sabit `throttle:5,1` middleware'i taşır.
 - parola politikası ayarları (`password_min_length`, `password_require_mixed_case`, `password_require_numbers`, `password_require_symbols`) `PasswordValidationRules` aracılığıyla her yeni parolaya uygulanır; mevcut parolalar hiçbir zaman geçersiz olmaz
 - `auth.password_expiry_days > 0` `EnsurePasswordNotExpired` middleware'ini etkinleştirir; `password_changed_at` değeri yapılandırılan gün sayısından daha eski olan kullanıcılar, parolalarını güncelleyene kadar adanmış, guest tarzı bir parola-süresi-doldu ekranına (`password.expired` rotası) yönlendirilir; `0` ayarı geçerlilik süresini devre dışı bırakır
 - parola geçerlilik süresi muaf rotalar: parola-süresi-doldu sayfası (`password.expired`), çıkış, iki faktör challenge, Fortify parola uç noktaları — redirect döngüsü oluşamaz
 - `users.password_changed_at` her parola yazımında güncellenir (kayıt, sıfırlama, profil güncelleme, yönetici kullanıcı oluşturma/güncelleme); mevcut kullanıcılar migration sırasında `now()` değeriyle geri doldurulmuştur
 - Turnstile ayarları login, register ve forgot-password formlarındaki challenge davranışını besler
+- Bot koruması aynı anda yalnızca biri aktif olan iki sağlayıcıyı destekler: Cloudflare Turnstile veya Google reCAPTCHA v2 (checkbox). Seçim Ayarlar -> Güvenlik -> Bot Koruması bölümünden yapılır ve `turnstile.provider` olarak saklanır
+- Değişmeyenler: istek alanı hâlâ `cf_turnstile_response`, middleware alias'ı hâlâ `turnstile`, aç/kapa anahtarı ve anahtar çifti hâlâ `services.turnstile.*` / `TURNSTILE_*`, bileşen hâlâ `TurnstileWidget`
+- Bot koruması yalnızca web login, register ve forgot-password formlarını kapsar. API `auth/login` ve `auth/register` endpoint'leri asla CAPTCHA ile korunmaz: paket middleware'i `api` middleware grubundaki route'ları atlar (`routes/api/public-api.php`'nin eski kopyalarında kalmış `turnstile` alias'ı dahil) ve bunlar oran sınırlamasıyla korunur (login IP başına 5/dk artı e-posta başına 3/dk, register IP başına 5/dk). `api` grubu dışında kaydedilen API route'ları muaf değildir.
+- Geçiş kuralı: sağlayıcıyı değiştirmek için yeni sağlayıcının site key ve secret key değerleri girilmelidir. Yalnızca env yolu: uygulamanın kendi `config/services.php` dosyasındaki `turnstile` bloğuna `'provider' => 'recaptcha'` ekleyin (saklanan ayar config'e üstündür)
+- CSP, Google'ın reCAPTCHA origin'lerini yalnızca reCAPTCHA aktif ve etkin sağlayıcı olduğu sürece ekler
+- Mevcut kurulumlar: önce `sk:update` çalıştırın. Kendi `app/Rules/TurnstileRule.php` veya `app/Actions/Fortify/ValidateTurnstile.php` dosyasını paket kuralından geçmeyecek şekilde yeniden yazmış bir uygulama Cloudflare'e karşı doğrulamaya devam eder ve geçişten sonra her girişi reddeder; reCAPTCHA seçmeden önce gelen sürümleri geri yükleyin
 - API entegrasyon ayarları Postman ve Apidog sync kimlik bilgilerini saklar; secret alanlar diğer sırlar gibi şifrelenir ve `*_is_set` bayraklarını kullanır
 - API client ve token yönetimi, Passport admin route'larıyla çalışan ayrı Settings sekmeleridir; yeni oluşturulan secret/token değerleri yalnızca bir kez gösterilir ve sonradan geri getirilemez
 - System Health bir Settings sekmesi olarak render edilir ve raporunu `sk:doctor --json` çıktısından alır

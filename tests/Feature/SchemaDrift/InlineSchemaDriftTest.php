@@ -148,6 +148,9 @@ function driftTableMap(): array
         'file_manager_share_links' => ['file_manager_share_links', [
             $vendor.'/2026_10_04_100000_create_file_manager_share_links_table.php',
         ]],
+        'storage_migration_runs' => ['storage_migration_runs', [
+            $vendor.'/2026_12_13_100000_create_storage_migration_runs_table.php',
+        ]],
         'media' => ['media', [
             $vendor.'/2026_03_08_205445_create_media_table.php',
             $vendor.'/2026_04_13_100200_add_folder_id_to_media_table.php',

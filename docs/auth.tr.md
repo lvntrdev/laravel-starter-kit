@@ -16,7 +16,15 @@ Hazır akışlar şunlardır:
 
 Bu ekranlar `resources/js/pages/Auth/` altında yer alır.
 
-Turnstile ayarlardan etkinleştirildiğinde login, register ve forgot-password formları ortak `TurnstileWidget` bileşenini render eder ve `cf_turnstile_response` sunucu tarafında doğrulanır.
+Bot koruması ayarlardan etkinleştirildiğinde login, register ve forgot-password formları ortak `TurnstileWidget` bileşenini render eder ve `cf_turnstile_response` sunucu tarafında doğrulanır.
+
+Sağlayıcı Cloudflare Turnstile veya Google reCAPTCHA v2'dir (checkbox); aynı anda yalnızca biri aktiftir, Ayarlar -> Güvenlik -> Bot Koruması bölümünden seçilir ve `turnstile.provider` olarak saklanır. Başka hiçbir şey değişmedi: istek alanı hâlâ `cf_turnstile_response`, middleware alias'ı hâlâ `turnstile`, aç/kapa anahtarı ve anahtar çifti hâlâ `services.turnstile.*` / `TURNSTILE_*`, bileşen hâlâ `TurnstileWidget`.
+
+Bot koruması yalnızca web login, register ve forgot-password formlarını kapsar. API `auth/login` ve `auth/register` endpoint'leri asla CAPTCHA ile korunmaz: paket middleware'i `api` middleware grubundaki route'ları atlar (`routes/api/public-api.php`'nin eski kopyalarında kalmış `turnstile` alias'ı dahil) ve bunlar oran sınırlamasıyla korunur (login IP başına 5/dk artı e-posta başına 3/dk, register IP başına 5/dk). `api` grubu dışında kaydedilen API route'ları muaf değildir.
+
+- Sağlayıcıyı değiştirmek için yeni sağlayıcının site key ve secret key değerleri girilmelidir. Yalnızca env yolu: uygulamanın kendi `config/services.php` dosyasındaki `turnstile` bloğuna `'provider' => 'recaptcha'` ekleyin (saklanan ayar config'e üstündür).
+- CSP, Google'ın reCAPTCHA origin'lerini yalnızca reCAPTCHA aktif ve etkin sağlayıcı olduğu sürece ekler.
+- Mevcut kurulumlar: önce `sk:update` çalıştırın. Kendi `app/Rules/TurnstileRule.php` veya `app/Actions/Fortify/ValidateTurnstile.php` dosyasını paket kuralından geçmeyecek şekilde yeniden yazmış bir uygulama Cloudflare'e karşı doğrulamaya devam eder ve geçişten sonra her girişi reddeder; reCAPTCHA seçmeden önce gelen sürümleri geri yükleyin.
 
 ## Profil Güvenliği
 

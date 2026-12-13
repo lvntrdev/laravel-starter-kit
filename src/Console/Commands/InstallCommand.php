@@ -3875,22 +3875,23 @@ class InstallCommand extends Command
                     : 'Enter a valid email address.',
             );
 
-            $password = password(
-                label: 'Admin password:',
-                required: true,
-                validate: fn (string $value): ?string => strlen($value) >= 8
-                    ? null
-                    : 'Password must be at least 8 characters.',
-            );
+            // A mismatch re-asks BOTH fields: validating the confirmation against
+            // the first entry trapped an operator who mistyped the first one.
+            while (true) {
+                $password = password(
+                    label: 'Admin password:',
+                    required: true,
+                    validate: fn (string $value): ?string => strlen($value) >= 8
+                        ? null
+                        : 'Password must be at least 8 characters.',
+                );
 
-            // Re-entry only validates against $password; the value itself is discarded.
-            password(
-                label: 'Confirm admin password:',
-                required: true,
-                validate: fn (string $value): ?string => $value === $password
-                    ? null
-                    : 'Passwords do not match.',
-            );
+                if (password(label: 'Confirm admin password:', required: true) === $password) {
+                    break;
+                }
+
+                $this->components->error('Passwords do not match. Enter both again.');
+            }
         }
 
         // Use DB::table directly because the User model loaded in memory

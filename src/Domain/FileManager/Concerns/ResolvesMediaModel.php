@@ -49,6 +49,7 @@ trait ResolvesMediaModel
         $mediaModel = $this->mediaModel();
 
         if (in_array(SoftDeletes::class, class_uses_recursive($mediaModel), true)) {
+            // @phpstan-ignore staticMethod.notFound (SoftDeletes macro, feature-detected above)
             return $mediaModel::withTrashed();
         }
 

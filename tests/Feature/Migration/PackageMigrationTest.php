@@ -61,6 +61,7 @@ it('applies the whole package migration chain on the target driver', function ()
         'global_file_buckets',
         'file_manager_share_revocations',
         'file_manager_share_links',
+        'storage_migration_runs',
     ];
 
     foreach ($kitTables as $table) {
@@ -112,6 +113,9 @@ it('creates every declared index on the target driver', function () {
         ],
         'file_manager_share_links' => [
             'fm_share_links_media_token_unique' => true,
+        ],
+        'storage_migration_runs' => [
+            'idx_smr_status' => false,
         ],
         'media' => [
             'media_folder_id_index' => false,

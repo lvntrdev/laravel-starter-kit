@@ -4,12 +4,13 @@ use App\Http\Controllers\Api\Auth\AuthController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->name('auth.')->controller(AuthController::class)->group(function () {
-    // `turnstile` middleware is a no-op when Cloudflare Turnstile is
-    // disabled in settings, so enabling it here is safe for existing
-    // clients; once an operator turns Turnstile on it immediately covers
-    // the API register and login endpoints in addition to the web flow.
-    // Throttle stays FIRST in the middleware list so a flood cannot force one
-    // outbound Cloudflare verification per request.
+    // Bot protection (CAPTCHA) is web-only. API clients have no widget to
+    // solve, so these endpoints carry no `turnstile` middleware and rely on
+    // the throttles below instead. The package middleware also skips any
+    // route in the `api` middleware group, so a `turnstile` alias left here
+    // by an older copy of this file is ignored rather than locking the API
+    // out once CAPTCHA is turned on. Routes registered under a custom group
+    // instead of `api` are NOT exempt.
     //
     // Rate limits:
     //   login → the `api-login` named limiter, registered by the package
@@ -36,10 +37,10 @@ Route::prefix('auth')->name('auth.')->controller(AuthController::class)->group(f
     // cannot tell "feature disabled" from "wrong URL / wrong API version").
     Route::post('register', 'register')
         ->name('register')
-        ->middleware(['throttle:5,1', 'turnstile']);
+        ->middleware('throttle:5,1');
     Route::post('login', 'login')
         ->name('login')
-        ->middleware(['throttle:api-login', 'turnstile']);
+        ->middleware('throttle:api-login');
     Route::post('two-factor-challenge', 'twoFactorChallenge')
         ->name('twoFactorChallenge')
         ->middleware('throttle:5,1');

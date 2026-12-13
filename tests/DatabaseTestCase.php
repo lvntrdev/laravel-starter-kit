@@ -25,6 +25,7 @@ use Spatie\MediaLibrary\MediaLibraryServiceProvider;
  *   - file_favorites                   (vendor migration)
  *   - file_manager_share_revocations   (vendor migration — T4 share feature)
  *   - file_manager_share_links         (vendor migration — share link registry)
+ *   - storage_migration_runs           (vendor migration — storage migration run log)
  *
  * Tablolar Schema builder ile inline oluşturulur (loadMigrationsFrom yerine).
  * Bu yaklaşım Testbench-core'un kendi fixture migration'larının (dedupe_receipts
@@ -59,6 +60,7 @@ abstract class DatabaseTestCase extends Orchestra
         // Ancak ilk çalıştırmada tablolar yoktur.
         // Schema builder idempotent değildir — "table already exists" hatasını
         // önlemek için mevcut tabloları önce drop et.
+        Schema::dropIfExists('storage_migration_runs');
         Schema::dropIfExists('file_manager_share_links');
         Schema::dropIfExists('file_manager_share_revocations');
         Schema::dropIfExists('file_favorites');
@@ -147,6 +149,8 @@ abstract class DatabaseTestCase extends Orchestra
         // │       2026_05_06_100000_create_file_manager_share_revocations…php   │
         // │   file_manager_share_links       → database/migrations/            │
         // │       2026_10_04_100000_create_file_manager_share_links_table.php  │
+        // │   storage_migration_runs         → database/migrations/            │
+        // │       2026_12_13_100000_create_storage_migration_runs_table.php    │
         // │                                                                    │
         // │ İSTİSNA: `users` bir migration KOPYASI DEĞİL — kasıtlı minimal     │
         // │ shim'dir (gerçek stub users migration'ı UUID-anahtarlı ve çok daha │
@@ -275,6 +279,31 @@ abstract class DatabaseTestCase extends Orchestra
             $table->timestamp('expires_at');
             $table->uuid('created_by_user_id')->nullable();
             $table->foreign('created_by_user_id')->references('id')->on('users')->nullOnDelete();
+            $table->timestamps();
+        });
+
+        // 9. storage_migration_runs tablosu (storage migration / verify run log)
+        Schema::create('storage_migration_runs', function (Blueprint $table): void {
+            $table->id();
+            $table->string('mode', 16);
+            $table->string('from_disk')->nullable();
+            $table->string('to_disk');
+            $table->char('disk_fingerprint', 64)->nullable();
+            $table->string('status', 24)->default('pending')->index('idx_smr_status');
+            $table->unsignedBigInteger('cursor_media_id')->nullable();
+            $table->unsignedInteger('total')->default(0);
+            $table->unsignedInteger('processed')->default(0);
+            $table->unsignedInteger('migrated')->default(0);
+            $table->unsignedInteger('skipped')->default(0);
+            $table->unsignedInteger('missing')->default(0);
+            $table->unsignedInteger('mismatched')->default(0);
+            $table->unsignedInteger('failed')->default(0);
+            $table->unsignedInteger('remaining_on_source')->nullable();
+            $table->json('report')->nullable();
+            $table->text('error')->nullable();
+            $table->char('started_by_user_id', 36)->nullable();
+            $table->timestamp('started_at')->nullable();
+            $table->timestamp('finished_at')->nullable();
             $table->timestamps();
         });
     }

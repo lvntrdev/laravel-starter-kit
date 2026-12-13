@@ -4,6 +4,15 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
+## v13.9.0 → v13.10.0 — Storage migration and reCAPTCHA
+
+- Run `php artisan migrate`: the package adds the `storage_migration_runs` table.
+- To use the migration card, run a queue worker on a non-`sync` connection whose `retry_after` is above 300 seconds. The CLI (`sk:storage-migrate`) needs no queue. Guide: `docs/storage-migration.md`.
+- `routes/api/public-api.php` (stub): `turnstile` was removed from `register` and `login`. A customised copy that still lists it keeps working — the middleware now skips `api`-group routes — but you can drop the alias to match.
+- No other published file changes; the new storage routes are mounted by the package (override with `routes/web/storage-migration-route.php`).
+
+---
+
 ## v13.8.9 → v13.9.0 — User impersonation (opt-in)
 
 New: "Sign in as user" for the Users table, off by default. To use it set `STARTER_KIT_IMPERSONATION_ENABLED=true` (details: `docs/impersonation.md`). Nothing changes while it is off.

@@ -24,6 +24,7 @@
         };
         turnstileSettings: {
             enabled: boolean;
+            provider: 'turnstile' | 'recaptcha';
             site_key: string | null;
             secret_key: null;
             secret_key_is_set: boolean;
@@ -170,9 +171,47 @@
         },
     );
 
-    /* ── Cloudflare Turnstile section ── */
+    /* ── Bot protection section (Cloudflare Turnstile / Google reCAPTCHA v2) ── */
+    type CaptchaProvider = 'turnstile' | 'recaptcha';
+
     const turnstileFormRef = ref<InstanceType<typeof SkForm>>();
-    const secretKeyPlaceholder = computed(() => (props.turnstileSettings.secret_key_is_set ? '••••••••' : ''));
+    const savedProvider = computed<CaptchaProvider>(() => props.turnstileSettings.provider ?? 'turnstile');
+    const selectedProvider = computed<CaptchaProvider>(
+        () => (turnstileFormRef.value?.currentValues?.provider as CaptchaProvider | undefined) ?? savedProvider.value,
+    );
+    // Switching provider invalidates both stored keys: the server requires a new
+    // secret and a site key different from the stored one.
+    const providerChanged = computed(() => selectedProvider.value !== savedProvider.value);
+    const secretKeyPlaceholder = computed(() =>
+        props.turnstileSettings.secret_key_is_set && !providerChanged.value ? '••••••••' : '',
+    );
+
+    // Side effect (field value), not derivation: clear the stored site key while a
+    // different provider is selected, restore it when the saved one is picked again.
+    watch(selectedProvider, (next, prev) => {
+        if (prev === undefined || next === prev) {
+            return;
+        }
+        turnstileFormRef.value?.setValue(
+            'site_key',
+            next === savedProvider.value ? (props.turnstileSettings.site_key ?? '') : '',
+        );
+        // A secret typed for one provider must never be saved under another.
+        turnstileFormRef.value?.setValue('secret_key', '');
+    });
+
+    // The CSP only admits Google's origins while reCAPTCHA is the active provider,
+    // and Inertia responses never replace the document's policy. Turning
+    // reCAPTCHA on therefore needs a full document load, or the widget stays
+    // blocked (login after an Inertia logout included) until a hard refresh.
+    watch(
+        () => props.turnstileSettings.enabled && props.turnstileSettings.provider === 'recaptcha',
+        (active, wasActive) => {
+            if (active && !wasActive) {
+                window.location.reload();
+            }
+        },
+    );
 
     // Header toggle ↔ form's hidden `enabled` field (keeps isDirty + submission intact).
     const turnstileEnabled = computed<boolean>({
@@ -191,6 +230,7 @@
             .hideActions()
             .initialData({
                 enabled: props.turnstileSettings.enabled,
+                provider: savedProvider.value,
                 site_key: props.turnstileSettings.site_key ?? '',
                 // Never prefill stored secret — backend preserves it when
                 // this field is submitted empty.
@@ -206,6 +246,15 @@
                 // the framed header toggle (template) owns its presentation and
                 // drives this value via `turnstileEnabled`.
                 FB.toggleSwitch().key('enabled').hidden(),
+                FB.select()
+                    .key('provider')
+                    .label('sk-setting.turnstile.provider_label')
+                    .options([
+                        { label: trans('sk-setting.turnstile.provider_turnstile'), value: 'turnstile' },
+                        { label: trans('sk-setting.turnstile.provider_recaptcha'), value: 'recaptcha' },
+                    ])
+                    .hint(providerChanged.value ? trans('sk-setting.turnstile.provider_changed_hint') : undefined)
+                    .colSpan(2),
                 FB.inputText().key('site_key').label('sk-setting.turnstile.site_key_label'),
                 FB.password()
                     .key('secret_key')
@@ -256,14 +305,12 @@
         <!-- Body: auth + password share one form (single endpoint); Turnstile its own -->
         <SkForm v-show="activeSec !== 'turnstile'" ref="authFormRef" :config="authFormConfig" />
 
-        <!-- Turnstile: ONE framed provider block. The header toggle owns the
-             frame; the key form lives inside the same frame and appears only
-             when the provider is enabled. (Later: Google reCAPTCHA, hCaptcha…) -->
-        <div
-            v-show="activeSec === 'turnstile'"
-            class="overflow-hidden rounded-md border border-surface-200 dark:border-surface-700"
-        >
-            <label class="sk-fb__secrow !rounded-none !border-0" for="turnstile-enabled">
+        <!-- Bot protection: the toggle row keeps its own secrow frame (same as
+             the Authentication tab rows); the provider/key form flows below it
+             unframed, so no box sits inside the card's box. The form appears
+             only when bot protection is enabled. -->
+        <div v-show="activeSec === 'turnstile'">
+            <label class="sk-fb__secrow" for="turnstile-enabled">
                 <span class="sk-fb__secrow-icon"><i class="pi pi-cloud" /></span>
                 <span class="sk-fb__secrow-body">
                     <span class="sk-fb__secrow-title">{{ $t('sk-setting.turnstile.title') }}</span>
@@ -273,10 +320,7 @@
                     <ToggleSwitch input-id="turnstile-enabled" v-model="turnstileEnabled" />
                 </span>
             </label>
-            <div
-                v-show="turnstileEnabled"
-                class="border-t border-surface-200 px-[1.125rem] pb-[1.125rem] pt-5 dark:border-surface-700"
-            >
+            <div v-show="turnstileEnabled" class="mt-6">
                 <SkForm ref="turnstileFormRef" :config="turnstileFormConfig" />
             </div>
         </div>

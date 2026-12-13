@@ -9,7 +9,7 @@ The settings module centralizes operational configuration inside the admin panel
 - `mail` — mailer, SMTP host/port, credentials, from address/name
 - `storage` — media disk selection and S3-compatible / AWS credentials
 - `file_manager` — upload size, accepted MIME list, audio/video toggles
-- `turnstile` — feature toggle, site key, and secret key
+- `turnstile` — feature toggle, provider (`provider`: `turnstile` or `recaptcha`), site key, and secret key
 - `api_integrations` — Postman and Apidog sync credentials; two configuration cards in a single tab
 - `api_clients` — Passport OAuth2 client listing, creation, update, and delete
 - `api_tokens` — Personal Access Token listing, revocation, and one-time token minting
@@ -42,7 +42,7 @@ The admin module exposes routes such as:
 - `settings.update.general`
 - `settings.update.auth`
 - `settings.update.mail`
-- `settings.update.storage`
+- `settings.update.storage` — partial update: only submitted keys are written (an empty secret keeps the stored one). The Storage tab saves each provider's credentials separately and activates a disk with `{ media_disk }` alone; the save is judged on the resulting values (submitted fields merged over the stored ones): a cloud disk cannot be activated without a bucket and key, the active disk's bucket or key cannot be cleared, and while a storage migration run is active the bucket, endpoint, region or key of a disk it uses cannot be changed.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
 - `settings.update.postman` — `PUT /settings/postman`
@@ -62,13 +62,19 @@ The admin module exposes routes such as:
 - logo upload/remove is intentionally handled as a small JSON side flow outside the main `SkForm`
 - logo upload/remove now use the standard `ApiResponse` envelope
 - disabling two-factor in the Auth tab shows a confirmation before the admin submits the change because it affects user security posture
-- the Security tab is divided into three sub-tabs: **Authentication** (registration, email verification, password reset, two-factor, login throttle), **Password Policy** (minimum length, expiry days, complexity toggles), and **Cloudflare Turnstile**
+- the Security tab is divided into three sub-tabs: **Authentication** (registration, email verification, password reset, two-factor, login throttle), **Password Policy** (minimum length, expiry days, complexity toggles), and **Bot Protection** (Cloudflare Turnstile or Google reCAPTCHA v2)
 - `auth.login_throttle = '0'` does **not** disable the Fortify login rate limiter — no admin setting is allowed to leave web login unthrottled. It swaps the strict `login` limiter for the more generous `login-relaxed` floor (defined in `stubs/app/Providers/FortifyServiceProvider.php`); default is `'1'` (strict limiter). This key only governs the **web** (Fortify) login — the API auth routes carry a hardcoded `throttle:5,1` middleware that this setting never touches.
 - password policy settings (`password_min_length`, `password_require_mixed_case`, `password_require_numbers`, `password_require_symbols`) are applied to every new password via `PasswordValidationRules`; existing passwords are never invalidated
 - `auth.password_expiry_days > 0` enables the `EnsurePasswordNotExpired` middleware; users whose `password_changed_at` is older than the configured number of days are redirected to a dedicated, guest-style password-expired screen (route `password.expired`) until they update their password; setting `0` disables expiry
 - password expiry exempt routes: the password-expired page (`password.expired`), logout, two-factor challenge, Fortify password endpoints — redirect loop is not possible
 - `users.password_changed_at` is stamped on every password write (registration, reset, profile update, admin user create/update); existing users received a `now()` back-fill at migration time
 - Turnstile settings drive the auth-form challenge behavior used by login, register, and forgot-password
+- Bot protection supports two providers, one active at a time: Cloudflare Turnstile or Google reCAPTCHA v2 (checkbox). Choose it in Settings -> Security -> Bot Protection; the choice is stored as `turnstile.provider`
+- What did not change: the request field is still `cf_turnstile_response`, the middleware alias is still `turnstile`, the on/off switch and key pair are still `services.turnstile.*` / `TURNSTILE_*`, and the component is still `TurnstileWidget`
+- Bot protection covers the web login, register and forgot-password forms only. The API `auth/login` and `auth/register` endpoints are never CAPTCHA-gated: the package middleware skips routes in the `api` middleware group (including a `turnstile` alias left on older copies of `routes/api/public-api.php`), and they are protected by rate limits instead (login 5/min per IP plus 3/min per email, register 5/min per IP). API routes registered outside the `api` group are not exempt.
+- Switching rule: changing the provider requires entering the new provider's site key and secret key. Env-only alternative: add `'provider' => 'recaptcha'` to the `turnstile` block of the app's own `config/services.php` (a stored setting wins over config)
+- The CSP gains Google's reCAPTCHA origins only while reCAPTCHA is the active, enabled provider
+- Existing installs: run `sk:update` first. An app that rewrote its own `app/Rules/TurnstileRule.php` or `app/Actions/Fortify/ValidateTurnstile.php` so that it no longer goes through the package rule keeps verifying against Cloudflare and rejects every login after a switch; restore the shipped versions before choosing reCAPTCHA
 - API integration settings store Postman and Apidog sync credentials; secret fields are encrypted and use `*_is_set` flags like other secrets
 - API client and token management are separate Settings tabs backed by Passport admin routes; newly created secrets/tokens are displayed once and then cannot be recovered
 - System Health is rendered as a Settings tab and receives its report from `sk:doctor --json`

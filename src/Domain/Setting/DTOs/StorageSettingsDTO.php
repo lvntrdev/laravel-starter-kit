@@ -34,6 +34,13 @@ readonly class StorageSettingsDTO extends BaseDTO
         public ?string $r2Bucket = null,
         public ?string $r2Endpoint = null,
         public ?string $r2Url = null,
+        /**
+         * Keys the payload actually carried (snake_case). Null = every key,
+         * the pre-partial-save behaviour for direct constructor callers.
+         *
+         * @var list<string>|null
+         */
+        public ?array $providedKeys = null,
     ) {}
 
     /**
@@ -66,6 +73,7 @@ readonly class StorageSettingsDTO extends BaseDTO
             r2Bucket: $data['r2_bucket'] ?? null,
             r2Endpoint: $data['r2_endpoint'] ?? null,
             r2Url: $data['r2_url'] ?? null,
+            providedKeys: array_keys($data),
         );
     }
 
@@ -96,6 +104,14 @@ readonly class StorageSettingsDTO extends BaseDTO
             'r2_endpoint' => $this->r2Endpoint,
             'r2_url' => $this->r2Url,
         ];
+
+        // Partial save (one provider tab, or a disk activation): only the keys
+        // the payload carried are written, so the other providers' stored
+        // values — and the active disk — stay untouched. A key sent as null
+        // (a cleared field) is still written.
+        if ($this->providedKeys !== null) {
+            $data = array_intersect_key($data, array_flip($this->providedKeys));
+        }
 
         // Omit secrets when blank so the existing stored values are preserved.
         if ($this->spacesSecret !== null && $this->spacesSecret !== '') {

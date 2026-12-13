@@ -72,6 +72,9 @@ uses(DatabaseTestCase::class)->in('Feature/Definition');
 // migration (run inside the test).
 uses(DatabaseTestCase::class)->in('Feature/Notifications');
 
+// Storage provider migration engine: media rows on the inline media table.
+uses(DatabaseTestCase::class)->in('Feature/Storage');
+
 // CheckResourcePermission middleware testleri: Spatie permission tabloları +
 // PermissionServiceProvider gerekli (route-name → permission türetme, prod deny /
 // non-prod warn, sub-resource çözümü).

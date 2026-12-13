@@ -27,6 +27,9 @@ it('adds https to scheme-less storage endpoints and urls', function (): void {
 });
 
 it('accepts r2 as a media disk and normalizes its endpoint', function (): void {
+    // Activation is refused for an unconfigured disk (bucket + key required).
+    config()->set('filesystems.disks.r2', ['driver' => 's3', 'bucket' => 'media', 'key' => 'r2-key']);
+
     $request = UpdateStorageSettingsRequest::create('/', 'PUT', [
         'media_disk' => 'r2',
         'r2_endpoint' => 'abc123.r2.cloudflarestorage.com/',

@@ -13,6 +13,7 @@ readonly class TurnstileSettingsDTO extends BaseDTO
         public string $enabled,
         public ?string $siteKey,
         public ?string $secretKey,
+        public ?string $provider = null,
     ) {}
 
     /**
@@ -24,6 +25,7 @@ readonly class TurnstileSettingsDTO extends BaseDTO
             enabled: $data['enabled'] ? '1' : '0',
             siteKey: $data['site_key'] ?? null,
             secretKey: $data['secret_key'] ?? null,
+            provider: $data['provider'] ?? null,
         );
     }
 
@@ -40,6 +42,11 @@ readonly class TurnstileSettingsDTO extends BaseDTO
         // Omit secret_key when blank so the existing stored value is preserved.
         if ($this->secretKey !== null && $this->secretKey !== '') {
             $data['secret_key'] = $this->secretKey;
+        }
+
+        // Omit provider when absent so the stored provider is preserved.
+        if ($this->provider !== null) {
+            $data['provider'] = $this->provider;
         }
 
         return $data;

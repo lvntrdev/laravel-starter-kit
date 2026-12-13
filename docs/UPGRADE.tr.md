@@ -4,6 +4,15 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ---
 
+## v13.9.0 → v13.10.0 — Depolama taşıma ve reCAPTCHA
+
+- `php artisan migrate` çalıştırın: paket `storage_migration_runs` tablosunu ekler.
+- Taşıma kartını kullanmak için `sync` olmayan, `retry_after` değeri 300 saniyenin üzerinde olan bir kuyruk bağlantısında worker çalıştırın. CLI (`sk:storage-migrate`) kuyruk gerektirmez. Rehber: `docs/storage-migration.tr.md`.
+- `routes/api/public-api.php` (stub): `register` ve `login` üzerinden `turnstile` kaldırıldı. Bunu hâlâ içeren özelleştirilmiş bir kopya çalışmaya devam eder (middleware artık `api` grubundaki rotaları atlar), ama eşleşmesi için alias'ı silebilirsiniz.
+- Başka publish edilmiş dosya değişmedi; yeni depolama rotalarını paket kendisi yükler (`routes/web/storage-migration-route.php` ile override edilir).
+
+---
+
 ## v13.8.9 → v13.9.0 — Kullanıcı taklidi (opt-in)
 
 Yeni: Kullanıcılar tablosu için "Kullanıcı olarak giriş yap", varsayılan olarak kapalı. Kullanmak için `STARTER_KIT_IMPERSONATION_ENABLED=true` ayarlayın (ayrıntılar: `docs/impersonation.tr.md`). Kapalıyken hiçbir şey değişmez.

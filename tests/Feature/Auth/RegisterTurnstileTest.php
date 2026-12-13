@@ -43,18 +43,26 @@
 | here: it reads App\Models\Setting, and tests/Feature/Auth runs on the
 | DB-less TestCase.
 |
+| API EXEMPTION. The middleware skips routes in the `api` middleware group
+| (API clients have no widget — tests/Feature/Api/AuthFlowTest.php pins that
+| side). Section 6 pins this side: the skip is read from the matched route,
+| so no header, path or missing route can carry a web request past the gate.
+|
 */
 
 use App\Providers\FortifyServiceProvider;
+use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Features;
 use Lvntr\StarterKit\Bootstrap;
 use Lvntr\StarterKit\Http\Middleware\ValidateTurnstile;
@@ -164,6 +172,52 @@ function skRegisterProbe(): void
     });
 
     Route::getRoutes()->refreshNameLookups();
+}
+
+/**
+ * Same probe, mounted under explicit route-level middleware so the group the
+ * route belongs to is the variable under test.
+ *
+ * @param  list<string>  $middleware
+ * @param  list<string>  $without
+ */
+function skGroupProbe(string $uri, array $middleware, array $without = []): void
+{
+    // The `web` group's EncryptCookies needs a key and Testbench boots with an
+    // empty one; a per-run random key, never a literal.
+    config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+    app()->forgetInstance('encrypter');
+
+    Route::aliasMiddleware('turnstile', skTurnstileAlias());
+
+    $route = Route::middleware($middleware)->post($uri, function (): string {
+        RegisterTurnstileProbe::$reached++;
+
+        return 'created';
+    });
+
+    if ($without !== []) {
+        $route->withoutMiddleware($without);
+    }
+
+    Route::getRoutes()->refreshNameLookups();
+}
+
+/**
+ * Hand $request straight to the package middleware; true when it let the
+ * request through to the next layer.
+ */
+function skTurnstilePasses(Request $request): bool
+{
+    $reached = false;
+
+    (new ValidateTurnstile)->handle($request, function () use (&$reached) {
+        $reached = true;
+
+        return response('created');
+    });
+
+    return $reached;
 }
 
 beforeEach(function (): void {
@@ -342,4 +396,114 @@ it('leaves no second Turnstile verification inside CreateNewUser', function (): 
 
     expect($source)->not->toContain('new TurnstileRule');
     expect($source)->not->toContain("'cf_turnstile_response' =>");
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 6. The API exemption cannot reach the web gate
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('keeps the Fortify register POST gated when the client sends API-style headers', function (): void {
+    Http::fake();
+
+    $route = skFortifyRoute('register.store');
+
+    // Fortify mounts its routes in the session-backed `web` group, never `api`.
+    expect(skFireRouteMatched($route, 'POST', '/register'))
+        ->toContain('web')
+        ->not->toContain('api');
+
+    $request = Request::create('/register', 'POST', [], [], [], [
+        'HTTP_ACCEPT' => 'application/json',
+        'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+    ]);
+    $request->setRouteResolver(fn () => $route);
+
+    // The middleware reads gatherMiddleware(), which instantiates the route's
+    // controller (the Router has done so already by the time middleware runs).
+    // Bind the guard Fortify's own provider binds so that resolves here too.
+    app()->bind(StatefulGuard::class, fn () => Auth::guard('web'));
+
+    // The headers did land — they are just not what the decision reads.
+    expect($request->expectsJson())->toBeTrue();
+
+    expect(fn () => skTurnstilePasses($request))->toThrow(ValidationException::class);
+    Http::assertNothingSent();
+});
+
+it('rejects a missing token on the register probe even for an XHR/JSON caller', function (): void {
+    Http::fake();
+    skRegisterProbe();
+
+    $this->withHeader('X-Requested-With', 'XMLHttpRequest')
+        ->postJson('/sk-register-probe', ['email' => 'ada@example.test'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('cf_turnstile_response');
+
+    expect(RegisterTurnstileProbe::$reached)->toBe(0);
+    Http::assertNothingSent();
+});
+
+it('rejects a missing token on a web-group route behind the turnstile alias', function (): void {
+    Http::fake();
+    skGroupProbe('/sk-web-probe', ['web', 'turnstile']);
+
+    // JSON caller, API-style headers: still a 422 on the CAPTCHA field.
+    $this->withHeader('X-Requested-With', 'XMLHttpRequest')
+        ->postJson('/sk-web-probe', ['email' => 'ada@example.test'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('cf_turnstile_response');
+
+    // Plain browser form POST: redirected back with the CAPTCHA error.
+    $this->post('/sk-web-probe', ['email' => 'ada@example.test'])
+        ->assertStatus(302)
+        ->assertSessionHasErrors('cf_turnstile_response');
+
+    expect(RegisterTurnstileProbe::$reached)->toBe(0);
+    Http::assertNothingSent();
+});
+
+it('keeps the gate on routes that are not purely in the api group', function (array $middleware, array $without): void {
+    Http::fake();
+    // A consumer-defined group that nests `web` (an SPA-style group).
+    app('router')->middlewareGroup('sk-spa', ['web']);
+    skGroupProbe('/api/sk-group-probe', $middleware, $without);
+
+    $this->withHeader('X-Requested-With', 'XMLHttpRequest')
+        ->postJson('/api/sk-group-probe', ['email' => 'ada@example.test'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('cf_turnstile_response');
+
+    expect(RegisterTurnstileProbe::$reached)->toBe(0);
+    Http::assertNothingSent();
+})->with([
+    // A session-backed route is a browser form, whatever else it carries.
+    'web and api together' => [['web', 'api', 'turnstile'], []],
+    // `web` arrives through a custom group, not by name.
+    'api plus a custom group nesting web' => [['sk-spa', 'api', 'turnstile'], []],
+    // The api group is declared but excluded, so it never runs.
+    'api excluded via withoutMiddleware' => [['api', 'turnstile'], ['api']],
+    // An /api path the client types is not the api group.
+    'no group under an /api path' => [['turnstile'], []],
+]);
+
+it('skips verification only for a route in the api group', function (): void {
+    // Positive control for the dataset above: same probe, pure `api` group.
+    Http::fake();
+    skGroupProbe('/api/sk-group-probe', ['api', 'turnstile']);
+
+    $this->postJson('/api/sk-group-probe', ['email' => 'ada@example.test'])->assertOk();
+
+    expect(RegisterTurnstileProbe::$reached)->toBe(1);
+    Http::assertNothingSent();
+});
+
+it('still verifies when no route has been matched', function (): void {
+    Http::fake();
+
+    // No route resolver: the middleware used globally, before routing.
+    $request = Request::create('/register', 'POST', [], [], [], ['HTTP_ACCEPT' => 'application/json']);
+
+    expect($request->route())->toBeNull();
+    expect(fn () => skTurnstilePasses($request))->toThrow(ValidationException::class);
+    Http::assertNothingSent();
 });

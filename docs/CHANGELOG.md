@@ -2,6 +2,22 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-13 — v13.10.0
+
+### Added
+
+- **Move your files to another storage provider.** `php artisan sk:storage-migrate --from=hetzner --to=do` (or the new card in Settings > Storage) moves every uploaded file between local storage, DigitalOcean Spaces, Hetzner, Cloudflare R2 and Amazon S3, in any direction. Every file is checked by hash after copying; a file that does not match stays where it was, so nothing is lost. The old copies are deleted only by a separate `php artisan sk:storage-purge-source` step after a successful check. Run `php artisan migrate` after updating. See the storage migration guide.
+- **Google reCAPTCHA v2.** Bot protection can now use Google reCAPTCHA v2 instead of Cloudflare Turnstile (Settings > Security).
+
+### Changed
+
+- **New Storage settings screen.** Choose Local or Cloud provider; each provider has its own tab and Save button, and "Use this provider" picks where new uploads go. You can enter several providers' credentials before you migrate.
+- **CAPTCHA protects web forms only.** API login and register use rate limits instead.
+
+### Fixed
+
+- `sk:install` asks for both password fields again when the confirmation does not match.
+
 ## 2026-12-05 — v13.9.0
 
 ### Added

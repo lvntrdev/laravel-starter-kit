@@ -5,6 +5,25 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.10.0] - 2026-12-13
+
+### Added
+
+- **Storage migration between any two disks.** `php artisan sk:storage-migrate --from=<disk> --to=<disk>` moves every Media Library row (trash included, all collections, conversions and responsive images) between `local`, `do`, `hetzner`, `r2`, `s3` or any configured disk, in either direction. Each object is SHA-256 hashed while read from the source and again after reading the target copy back; a row's `disk` / `conversions_disk` is switched only when all of its objects match, otherwise the row stays on the source and the run continues. `--verify=<disk>` checks a disk without copying; runs resume where they stopped and only one run is active at a time. Starting a run switches `media_disk` to the target so new uploads go there. The new `storage_migration_runs` table records each run (run `php artisan migrate`). See `docs/storage-migration.md`.
+- **`sk:storage-purge-source`.** Deletes the migrated copies from the old disk, object by object, only after every row has left the source and a completed `--verify` of the target is newer than the last migration, and only where the target copy has the same SHA-256. Always asks for confirmation; production also needs `--force`. `--dry-run` previews.
+- **Storage migration card in Settings > Storage.** Pick source and target, start a queued migration, follow its progress and report, and run a verification. Routes `settings.storage-migration.{status,start,verify}` (`/settings/storage-migration/*`) need `settings.update`; `routes/web/storage-migration-route.php` overrides them. The screen refuses to start on the `sync` queue driver; keep the queue's `retry_after` above 300 seconds.
+- **Google reCAPTCHA v2 as a bot-protection provider.** Settings > Security > Bot protection can switch between Cloudflare Turnstile and reCAPTCHA v2 (checkbox). Same request field, middleware alias and `services.turnstile.*` keys; the new `turnstile.provider` setting picks the verification endpoint and widget, and CSP adds Google's origins only while reCAPTCHA is active. Switching provider requires a new key pair.
+
+### Changed
+
+- **Settings > Storage is split into Local / Cloud provider.** Each provider (DO Spaces, Hetzner, Cloudflare R2, Amazon S3) has its own tab and Save button, and a separate "Use this provider" action sets the active disk. `settings.update.storage` now writes only the submitted keys (an empty secret keeps the stored one), and the resulting active disk must stay configured: activating a cloud disk without a bucket and key, or clearing the active disk's bucket or key, is refused. While a storage migration run is active, a save that changes the key, region, bucket or endpoint of a disk the run uses is refused.
+- **CAPTCHA is web-only.** The `turnstile` middleware skips routes in the `api` middleware group, so API register/login rely on their throttles; `stubs/routes/api/public-api.php` no longer lists `turnstile`. Routes under a custom group instead of `api` stay gated.
+- **CSP keeps the source disk's origin during a storage migration**, so files not yet moved keep loading.
+
+### Fixed
+
+- **`sk:install` admin password prompt.** A confirmation mismatch now asks for both fields again instead of trapping an operator who mistyped the first entry.
+
 ## [13.9.0] - 2026-12-05
 
 ### Added

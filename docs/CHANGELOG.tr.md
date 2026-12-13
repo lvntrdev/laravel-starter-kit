@@ -2,6 +2,22 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-13 — v13.10.0
+
+### Eklendi
+
+- **Dosyalarınızı başka bir depolama sağlayıcısına taşıyın.** `php artisan sk:storage-migrate --from=hetzner --to=do` (ya da Ayarlar > Depolama'daki yeni kart) yüklenen tüm dosyaları yerel depolama, DigitalOcean Spaces, Hetzner, Cloudflare R2 ve Amazon S3 arasında her yönde taşır. Her dosya kopyalandıktan sonra hash ile kontrol edilir; eşleşmeyen dosya olduğu yerde kalır, hiçbir şey kaybolmaz. Eski kopyalar yalnız başarılı bir kontrolden sonra ayrı bir `php artisan sk:storage-purge-source` adımıyla silinir. Güncellemeden sonra `php artisan migrate` çalıştırın. Ayrıntılar depolama taşıma rehberinde.
+- **Google reCAPTCHA v2.** Bot koruması artık Cloudflare Turnstile yerine Google reCAPTCHA v2 kullanabilir (Ayarlar > Güvenlik).
+
+### Değişti
+
+- **Yeni Depolama ayarları ekranı.** Yerel ya da Bulut sağlayıcı seçin; her sağlayıcının kendi sekmesi ve Kaydet butonu var, "Bu sağlayıcıyı kullan" yeni yüklemelerin nereye gideceğini belirler. Taşımadan önce birden fazla sağlayıcının bilgilerini girebilirsiniz.
+- **CAPTCHA yalnız web formlarını korur.** API giriş ve kayıt uç noktaları bunun yerine istek sınırlarını kullanır.
+
+### Düzeltildi
+
+- `sk:install`, şifre onayı eşleşmediğinde iki alanı da yeniden sorar.
+
 ## 2026-12-05 — v13.9.0
 
 ### Eklendi
