@@ -671,6 +671,7 @@ parameters:
 			identifier: property.notFound
 			count: 1
 			path: src/Http/Resources/Admin/ApiClient/ApiClientResource.php
+			reportUnmatched: false
 
 		-
 			message: '#^Access to an undefined property Lvntr\\StarterKit\\Http\\Resources\\Admin\\ApiClient\\ApiClientResource\:\:\$updated_at\.$#'
