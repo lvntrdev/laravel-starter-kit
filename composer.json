@@ -34,7 +34,7 @@
     "lvntr/api-dock": "~0.0.9",
     "nikic/php-parser": "^5.0",
     "spatie/laravel-activitylog": "^5.0",
-    "spatie/laravel-medialibrary": "^11.23.15",
+    "spatie/laravel-medialibrary": "^11.23",
     "spatie/laravel-permission": "^7.2",
     "spatie/laravel-query-builder": "^6.3",
     "league/flysystem-aws-s3-v3": "^3.0",

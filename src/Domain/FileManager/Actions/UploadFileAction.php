@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileItemDTO;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
 use Lvntr\StarterKit\Domain\FileManager\Services\FileManagerAuthorizer;
+use Lvntr\StarterKit\Domain\Media\Actions\UploadMediaAction;
 use Lvntr\StarterKit\Exceptions\DomainRuleException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
@@ -47,6 +48,9 @@ class UploadFileAction extends FileManagerAction
         if ($files === []) {
             throw new DomainRuleException(__('sk-file-manager.errors.no_files'));
         }
+
+        // All checked up front, so a forged entry stores none of the batch.
+        array_walk($files, static fn (mixed $file) => UploadMediaAction::assertRealUpload($file));
 
         $uploaded = [];
 

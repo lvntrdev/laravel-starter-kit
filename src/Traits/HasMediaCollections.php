@@ -28,6 +28,7 @@ trait HasMediaCollections
 
         foreach ($items as $item) {
             if ($item instanceof UploadedFile) {
+                UploadMediaAction::assertRealUpload($item); // before anything is deleted
                 $newFiles[] = $item;
             } else {
                 $keepIds[] = (int) $item;

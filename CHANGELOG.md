@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **The kit now requires `spatie/laravel-medialibrary` `^11.23.15`** (was `^11.23`). Older versions did not check that an uploaded file was a real upload; together with a Symfony bug (CVE-2026-149603) a crafted request could copy a server file such as `.env` to the media disk and delete the original (GHSA-3f3j-v7xc-j26j). Update with `php artisan sk:update`, `composer sk-update` or `composer update lvntr/laravel-starter-kit -W`; without `-W` Composer can keep the previous kit. The kit update does not move Symfony or Guzzle: run `composer audit`, then `composer update "symfony/*" "guzzlehttp/*"` for their December 2026 fixes. See `docs/UPGRADE.md`.
+- **Forged uploads are refused.** The FileManager upload, `UploadMediaAction` (avatars) and `syncMediaCollection()` now answer 422 for an `UploadedFile` that did not come from a real HTTP upload, before anything is stored or deleted. Together with a Symfony bug (CVE-2026-149603), such a file could copy a server file such as `.env` to the media disk and delete the original (GHSA-3f3j-v7xc-j26j). No dependency floor changed. Your own `addMedia()` calls are not covered: run `composer audit`, then `composer update "symfony/*" "guzzlehttp/*" spatie/laravel-medialibrary` if they are listed.
 
 ## [13.11.0] - 2026-12-19
 

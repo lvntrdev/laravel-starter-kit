@@ -4,12 +4,11 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
-## v13.11.0 → v13.11.1 — Media Library security floor
+## v13.11.0 → v13.11.1 — Forged upload check
 
-No published file changes. The steps are only about Composer packages:
+No published file changes; the check arrives with the kit update. It covers the kit's own upload paths, not `addMedia()` calls in your code.
 
-1. Update the kit with `php artisan sk:update`, `composer sk-update` or `composer update lvntr/laravel-starter-kit -W`. Without `-W`, Composer can keep you on 13.11.0, because `spatie/laravel-medialibrary` now has to be 11.23.15 or later.
-2. Run `composer audit`. The kit update leaves Symfony and Guzzle at their locked versions. If they are listed, run `composer update "symfony/*" "guzzlehttp/*"`. The upload attack itself is closed by `symfony/http-foundation` 7.4.27, 8.1.15 or 8.2.2 (CVE-2026-149603); Media Library 11.23.15 adds its own check on top.
+Run `composer audit`. If Symfony, Guzzle or Media Library is listed, run `composer update "symfony/*" "guzzlehttp/*" spatie/laravel-medialibrary`. The attack is closed at its source by `symfony/http-foundation` 7.4.27, 8.1.15 or 8.2.2 (CVE-2026-149603); Media Library 11.23.15 adds its own check.
 
 ---
 

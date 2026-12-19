@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
+use Lvntr\StarterKit\Exceptions\DomainRuleException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
@@ -17,6 +18,8 @@ class UploadMediaAction extends BaseAction
     public function execute(Model $model, Request $request, string $collection, ?string $inputName = null): void
     {
         $inputName ??= $collection;
+
+        self::assertRealUpload($request->file($inputName));
 
         // Snapshot the ids BEFORE the write. Clearing first — which this action
         // used to do — destroys the current avatar outright when the incoming
@@ -45,6 +48,21 @@ class UploadMediaAction extends BaseAction
             ->whereIn('id', $previousIds)
             ->get()
             ->each(static fn (Media $media) => $media->delete());
+    }
+
+    /**
+     * Refuse an UploadedFile that did not come from an HTTP upload.
+     *
+     * A forged one points at any server path, and media-library copies that
+     * file to the media disk and deletes the original (GHSA-3f3j-v7xc-j26j).
+     * media-library checks this itself since 11.23.15; the kit checks too so
+     * an app is covered without a raised dependency floor.
+     */
+    public static function assertRealUpload(mixed $file): void
+    {
+        if ($file instanceof UploadedFile && ! $file->isValid()) {
+            throw new DomainRuleException(__('validation.uploaded', ['attribute' => 'file']));
+        }
     }
 
     /**
