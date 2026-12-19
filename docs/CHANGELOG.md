@@ -8,6 +8,10 @@ Newly added features and improvements to the starter kit are listed here.
 
 - **Internal cleanup.** The code behind `sk:install`, `make:sk-domain` and `sk:update` was split into smaller files. The commands work exactly as before and you do not need to change anything.
 
+### Fixed
+
+- **Generating a domain with events works again.** `make:sk-domain --events` left out the `use` lines in `app/Providers/DomainServiceProvider.php`, and the app stopped with `Class "App\Providers\Event" not found`. If this happened to you, add the missing `use` lines for `Event` and your event and listener classes to that file.
+
 ## 2026-12-19 — v13.11.1
 
 ### Security

@@ -25,10 +25,12 @@
 */
 
 use App\Models\SkGenSchool\Student;
+use App\Providers\SkGenDomainServiceProvider;
 use Database\Factories\SkGenSchool\StudentFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 
 /**
@@ -464,4 +466,33 @@ it('generates a resolvable factory for a nested domain', function () {
 
     expect(Student::factory())
         ->toBeInstanceOf(StudentFactory::class);
+});
+
+it('--events registers working listeners in the shipped DomainServiceProvider', function () {
+    $dir = bootGeneratorTree();
+    $provider = $dir.'/app/Providers/DomainServiceProvider.php';
+    mkdir(dirname($provider), 0755, true);
+
+    // Renamed so the generated file can be loaded next to an App provider another test loaded.
+    file_put_contents($provider, str_replace(
+        'class DomainServiceProvider',
+        'class SkGenDomainServiceProvider',
+        file_get_contents(dirname(__DIR__, 3).'/stubs/app/Providers/DomainServiceProvider.php'),
+    ));
+
+    foreach (['SkGenShop/Ticket', 'SkGenShop/Order'] as $domain) {
+        $this->artisan('make:sk-domain', array_merge(baseArgs($domain), ['--no-events' => false, '--events' => true]))
+            ->expectsConfirmation('Proceed with this configuration?', 'yes')
+            ->assertSuccessful();
+    }
+
+    require $provider;
+    (new SkGenDomainServiceProvider(app()))->boot();
+
+    foreach (['Ticket', 'Order'] as $domain) {
+        foreach (['Created', 'Updated', 'Deleted'] as $event) {
+            expect(Event::getRawListeners()["App\\Domain\\SkGenShop\\{$domain}\\Events\\{$domain}{$event}"] ?? [])
+                ->toBe(["App\\Domain\\SkGenShop\\{$domain}\\Listeners\\Log{$domain}{$event}"]);
+        }
+    }
 });

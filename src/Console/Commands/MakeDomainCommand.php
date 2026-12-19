@@ -507,15 +507,23 @@ PHP);
         file_put_contents($path, $content);
     }
 
+    /**
+     * Add $import above the file's first top-level import, or below the
+     * namespace when it has none.
+     */
     private function ensureUseImport(string $content, string $import): string
     {
         if (str_contains($content, $import)) {
             return $content;
         }
 
-        return preg_replace(
-            '/(use Illuminate\\\\Support\\\\Facades\\\\Route;|use Illuminate\\\\Support\\\\Facades\\\\Event;)/',
-            $import."\n$1",
+        if (preg_match('/^use [^;(]+;/m', $content, $match, PREG_OFFSET_CAPTURE) === 1) {
+            return substr_replace($content, $import."\n", $match[0][1], 0);
+        }
+
+        return preg_replace_callback(
+            '/^namespace [^;]+;\n/m',
+            static fn (array $match): string => $match[0]."\n".$import."\n",
             $content,
             1
         ) ?? $content;

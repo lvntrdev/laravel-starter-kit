@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Large console commands split by concern (internal).** `sk:install`, `make:sk-domain` and `sk:update` keep their options, output and behaviour; their code now lives in traits under `src/Console/Commands/Concerns/`.
 
+### Fixed
+
+- **`make:sk-domain --events` no longer breaks the app.** The command wrote `Event::listen()` lines to `DomainServiceProvider` without their `use` statements when the file had no `Event` or `Route` import, as in the shipped one, so the app failed with `Class "App\Providers\Event" not found`. An app that already hit this needs the missing imports added by hand.
+
 ## [13.11.1] - 2026-12-19
 
 ### Security

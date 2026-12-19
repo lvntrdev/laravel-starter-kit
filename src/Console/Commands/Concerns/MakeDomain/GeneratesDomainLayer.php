@@ -501,9 +501,11 @@ PHP);
             "use {$listenersNamespace}\\Log{$this->dn}Created as {$logCreatedAlias};",
             "use {$listenersNamespace}\\Log{$this->dn}Deleted as {$logDeletedAlias};",
             "use {$listenersNamespace}\\Log{$this->dn}Updated as {$logUpdatedAlias};",
+            'use Illuminate\Support\Facades\Event;',
         ];
 
-        foreach ($imports as $import) {
+        // Each import goes above the previous one, so the reverse keeps this order.
+        foreach (array_reverse($imports) as $import) {
             $content = $this->ensureUseImport($content, $import);
         }
 

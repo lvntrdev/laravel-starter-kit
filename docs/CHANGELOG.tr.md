@@ -8,6 +8,10 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
 - **İç düzenleme.** `sk:install`, `make:sk-domain` ve `sk:update` komutlarının kodu daha küçük dosyalara bölündü. Komutlar eskisi gibi çalışır, sizin bir şey değiştirmeniz gerekmez.
 
+### Düzeltildi
+
+- **Event'li domain üretimi yeniden çalışıyor.** `make:sk-domain --events`, `app/Providers/DomainServiceProvider.php` dosyasına `use` satırlarını eklemiyordu ve uygulama `Class "App\Providers\Event" not found` hatasıyla duruyordu. Bu hatayı yaşadıysanız `Event` ile kendi event ve listener sınıflarınızın eksik `use` satırlarını o dosyaya ekleyin.
+
 ## 2026-12-19 — v13.11.1
 
 ### Güvenlik
