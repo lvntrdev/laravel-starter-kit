@@ -5,6 +5,12 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.11.2] - 2026-12-19
+
+### Changed
+
+- **Large console commands split by concern (internal).** `sk:install`, `make:sk-domain` and `sk:update` keep their options, output and behaviour; their code now lives in traits under `src/Console/Commands/Concerns/`.
+
 ## [13.11.1] - 2026-12-19
 
 ### Security

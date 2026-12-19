@@ -2,6 +2,12 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-19 — v13.11.2
+
+### Changed
+
+- **Internal cleanup.** The code behind `sk:install`, `make:sk-domain` and `sk:update` was split into smaller files. The commands work exactly as before and you do not need to change anything.
+
 ## 2026-12-19 — v13.11.1
 
 ### Security

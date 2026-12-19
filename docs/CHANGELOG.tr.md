@@ -2,6 +2,12 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-19 — v13.11.2
+
+### Değişti
+
+- **İç düzenleme.** `sk:install`, `make:sk-domain` ve `sk:update` komutlarının kodu daha küçük dosyalara bölündü. Komutlar eskisi gibi çalışır, sizin bir şey değiştirmeniz gerekmez.
+
 ## 2026-12-19 — v13.11.1
 
 ### Güvenlik

@@ -31,12 +31,6 @@ parameters:
 			path: src/Console/Commands/InstallCommand.php
 
 		-
-			message: '#^Method Lvntr\\StarterKit\\Console\\Commands\\InstallCommand\:\:verifyEventBindingsInjected\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: src/Console/Commands/InstallCommand.php
-
-		-
 			message: '#^Negated boolean expression is always true\.$#'
 			identifier: booleanNot.alwaysTrue
 			count: 1
