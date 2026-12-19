@@ -234,3 +234,16 @@ describe('useUrlTab — history option', () => {
         expect(routerVisit.mock.calls.every((call) => call[1].replace === true)).toBe(true);
     });
 });
+
+describe('useUrlTab — deploy sub-path', () => {
+    it('keeps the prefix a proxy stripped from page.url', () => {
+        window.history.replaceState({}, '', '/panel/settings');
+        try {
+            useUrlTab(tabs('a', 'b')).activeTab.value = 'b';
+        } finally {
+            window.history.replaceState({}, '', '/');
+        }
+
+        expect(routerVisit.mock.calls[0][0]).toBe('/panel/settings?tab=b');
+    });
+});

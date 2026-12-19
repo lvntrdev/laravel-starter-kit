@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsurePasswordNotExpired;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use Lvntr\StarterKit\Http\Controllers\FileManager\ShareController;
@@ -103,7 +104,7 @@ if (config('file-manager.share.enabled', true)) {
     Route::get('file-manager/share/{media}', [ShareController::class, 'show'])
         ->name('file-manager.share.show')
         ->middleware(['signed', 'throttle:60,1'])
-        ->withoutMiddleware(['auth', 'verified', 'auth:sanctum', 'auth:api']);
+        ->withoutMiddleware(['auth', 'verified', 'auth:sanctum', 'auth:api', EnsurePasswordNotExpired::class]);
 
     // Auth gerekli: listeleme, link üretme ve revoke.
     Route::prefix('file-manager/share')

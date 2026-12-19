@@ -145,20 +145,33 @@ final class StorageMigrationRunner
      * migrate run, for the CSP: `media_disk` already names the target when
      * the run begins, while unmigrated (or failed) rows keep using the
      * source until a clean completion leaves none there. Never throws — it
-     * runs on every response, also before the table is migrated.
+     * runs on every response, also before the table is migrated — hence the
+     * cache, which StorageMigrationRun drops on every save.
      *
      * @return list<string>
      */
     public static function transitionDisks(): array
     {
         try {
-            $run = StorageMigrationRun::query()
-                ->where('mode', StorageMigrationRun::MODE_MIGRATE)
-                ->latest('id')
-                ->first(['from_disk', 'to_disk', 'status']);
+            return Cache::remember(
+                StorageMigrationRun::TRANSITION_CACHE_KEY,
+                60,
+                static fn (): array => self::queryTransitionDisks(),
+            );
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function queryTransitionDisks(): array
+    {
+        $run = StorageMigrationRun::query()
+            ->where('mode', StorageMigrationRun::MODE_MIGRATE)
+            ->latest('id')
+            ->first(['from_disk', 'to_disk', 'status']);
 
         if ($run === null) {
             return [];

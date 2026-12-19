@@ -11,9 +11,12 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Features;
+use Lvntr\StarterKit\Domain\Setting\SettingService;
 
 class SettingsServiceProvider extends ServiceProvider
 {
+    private ?bool $settingsTableExists = null;
+
     /**
      * Register services — schedule the early auth/security config bridge.
      *
@@ -37,6 +40,25 @@ class SettingsServiceProvider extends ServiceProvider
     }
 
     /**
+     * Whether stored settings may be applied: the table exists, and this boot
+     * is not the one `config:cache` takes its snapshot from — anything applied
+     * there, decrypted secrets included, would be written to
+     * bootstrap/cache/config.php. Probed once per boot.
+     */
+    private function settingsReadable(): bool
+    {
+        if (SettingService::storedSettingsSuspended()) {
+            return false;
+        }
+
+        try {
+            return $this->settingsTableExists ??= Schema::hasTable('settings');
+        } catch (\Throwable) {
+            return $this->settingsTableExists = false;
+        }
+    }
+
+    /**
      * Push DB-stored auth security settings into runtime config.
      *
      * Fallbacks preserve pre-feature behavior for installs whose DB does
@@ -57,11 +79,11 @@ class SettingsServiceProvider extends ServiceProvider
         // `db` binding, which is already available this early. The whole probe is
         // wrapped so a missing/unconfigured DB (fresh install, pre-migration,
         // sk:update on an unprepared app) degrades to the safe fallbacks below.
-        try {
-            if (! Schema::hasTable('settings')) {
-                return;
-            }
+        if (! $this->settingsReadable()) {
+            return;
+        }
 
+        try {
             // Auth-policy keys are never stored encrypted, so the raw `value`
             // column equals what the Setting model would decrypt to.
             $auth = DB::table('settings')
@@ -189,11 +211,7 @@ class SettingsServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        try {
-            if (! Schema::hasTable('settings')) {
-                return;
-            }
-        } catch (\Throwable) {
+        if (! $this->settingsReadable()) {
             return;
         }
 
@@ -259,9 +277,20 @@ class SettingsServiceProvider extends ServiceProvider
                 config(['mail.mailers.smtp.password' => $mail['password']]);
             }
             if (array_key_exists('encryption', $mail)) {
-                // Laravel's SMTP mailer expects null (not the string "none") to send without TLS.
+                // Laravel's SMTP transport ignores `encryption`; it builds the
+                // connection from `scheme` (smtps = implicit TLS) and Symfony's
+                // `auto_tls` / `require_tls` DSN options (STARTTLS policy).
                 $encryption = $mail['encryption'] === 'none' ? null : $mail['encryption'];
                 config(['mail.mailers.smtp.encryption' => $encryption]);
+                // Every key set in every mode: `config:cache` bakes the values
+                // of the previous mode into the base this runs on top of.
+                config(match ($encryption) {
+                    'ssl' => ['mail.mailers.smtp.scheme' => 'smtps', 'mail.mailers.smtp.auto_tls' => true, 'mail.mailers.smtp.require_tls' => false],
+                    // Scheme left to the port (465 → smtps), STARTTLS made mandatory.
+                    'tls' => ['mail.mailers.smtp.scheme' => null, 'mail.mailers.smtp.auto_tls' => true, 'mail.mailers.smtp.require_tls' => true],
+                    null => ['mail.mailers.smtp.scheme' => 'smtp', 'mail.mailers.smtp.auto_tls' => false, 'mail.mailers.smtp.require_tls' => false],
+                    default => [],
+                });
             }
             if ($mail['from_address'] ?? null) {
                 config(['mail.from.address' => $mail['from_address']]);

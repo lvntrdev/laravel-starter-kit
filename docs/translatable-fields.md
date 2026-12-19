@@ -1,6 +1,6 @@
 # Translatable Fields
 
-FormBuilder's translatable field types let you store and edit multi-language text in a single JSON database column. Active languages are driven by the `general.languages` setting; adding or removing a language in Settings updates every translatable form on the next page load.
+FormBuilder's translatable field types let you store and edit multi-language text in a single JSON database column. Active languages come from Settings -> Content Languages (the `content_languages` table), which is separate from the panel's own languages; adding or removing one updates every translatable form on the next page load.
 
 ## What It Does
 
@@ -186,7 +186,7 @@ return DatatableQueryBuilder::for(Product::class)
 
 ## Settings Interaction
 
-Translatable fields read active languages from Settings -> General (`general.languages`). When a user updates Settings, the Settings cache is cleared automatically.
+Form inputs, `HasTranslatableRules` and `TranslatableQueryHelpers` all read the active rows of Settings -> Content Languages. The default content language is the primary (required) locale. While that table is missing or empty they fall back to the panel languages (`general.languages`). The list is cached and cleared on every change.
 
 Adding a language shows a new locale input on the next render. Existing records keep their old JSON shape until you backfill the new locale manually.
 

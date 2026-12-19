@@ -168,7 +168,8 @@ class ThemeResolver
             return false;
         }
 
-        return file_put_contents($path, $theme.PHP_EOL) !== false;
+        // @: a read-only filesystem is the documented `false`, not a 500.
+        return @file_put_contents($path, $theme.PHP_EOL) !== false;
     }
 
     /**

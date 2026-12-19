@@ -24,6 +24,7 @@
     import SkFormFieldRenderer from './SkFormFieldRenderer.vue';
     import type { RenderCtx } from './SkFormFieldRenderer.vue';
     import SkCard from '../ui/SkCard.vue';
+    import { parseDateString } from '../utils/datetime';
 
     /**
      * Render a field's label: translates it via laravel-vue-i18n when the label is
@@ -379,30 +380,6 @@
         if (value === null || typeof value !== 'object') return false;
         const proto = Object.getPrototypeOf(value);
         return proto === Object.prototype || proto === null;
-    }
-
-    /** `YYYY-MM-DD` with no time component. */
-    const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-    /**
-     * Parses a date string coming from the server into a Date.
-     *
-     * A date-only string is built as LOCAL midnight: `new Date('2024-03-10')`
-     * follows the ISO rule and parses it as UTC midnight, which renders as the
-     * PREVIOUS day anywhere west of UTC — and the write side
-     * (`toLocalDateStr`) then serialises that shifted day back, so a form
-     * round-trip silently moved the date. Building it component-wise keeps read
-     * and write on the same calendar day in every timezone.
-     *
-     * Strings carrying a time part are unambiguous (or explicitly offset), so
-     * they keep the native parse.
-     */
-    function parseDateString(value: string): Date {
-        if (!DATE_ONLY_PATTERN.test(value)) {
-            return new Date(value);
-        }
-        const [year, month, day] = value.split('-').map(Number);
-        return new Date(year, month - 1, day);
     }
 
     /**
@@ -852,7 +829,12 @@
         }
     }
 
-    async function syncDynamicOptions(optionUrls: Record<string, string | null>, isInitial = false): Promise<void> {
+    /**
+     * Applies one URL snapshot to every dynamic select. Synchronous on purpose:
+     * awaiting each field's request let a newer snapshot run in between, after
+     * which this loop went on resetting and refetching from the outdated one.
+     */
+    function syncDynamicOptions(optionUrls: Record<string, string | null>, isInitial = false): void {
         const skipReset = isInitial || restoringDefaults.value;
         for (const field of dynamicSelectFields.value) {
             const url = optionUrls[field.key] ?? null;
@@ -864,6 +846,12 @@
             lastOptionUrl.value = { ...lastOptionUrl.value, [field.key]: url };
 
             if (!url) {
+                // Drop any request still in flight for the previous URL; superseded,
+                // it no longer clears its own spinner.
+                optionRequestTokens.set(field.key, (optionRequestTokens.get(field.key) ?? 0) + 1);
+                const stillLoading = new Set(loadingOptions.value);
+                stillLoading.delete(field.key);
+                loadingOptions.value = stillLoading;
                 dynamicOptions.value = { ...dynamicOptions.value, [field.key]: [] };
                 continue;
             }
@@ -872,7 +860,7 @@
                 setValue(field.key, null);
             }
 
-            await fetchOptions(field, url);
+            void fetchOptions(field, url);
         }
     }
 
@@ -892,7 +880,7 @@
     onMounted(() => syncDynamicOptions(dynamicOptionUrls.value, true));
 
     watch(dynamicOptionUrls, (optionUrls) => {
-        void syncDynamicOptions(optionUrls);
+        syncDynamicOptions(optionUrls);
     });
 
     // ── Field Helpers ─────────────────────────────────────────────────────────────

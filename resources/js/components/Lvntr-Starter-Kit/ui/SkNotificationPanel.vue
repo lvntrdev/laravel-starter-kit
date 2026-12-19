@@ -11,6 +11,7 @@
     import Button from 'primevue/button';
     import Popover from 'primevue/popover';
     import { ref } from 'vue';
+    import { withBasePath } from '@/composables/useBasePath';
     import { useNotifications } from '@/composables/useNotifications';
     import type { SkNotificationItem } from '@/composables/useNotifications';
     import { formatDateTime } from '../utils/datetime';
@@ -94,7 +95,7 @@
 
         popoverRef.value?.hide();
         if (target.origin === window.location.origin) {
-            router.visit(target.pathname + target.search + target.hash);
+            router.visit(withBasePath(target.pathname + target.search + target.hash));
         } else {
             window.location.assign(target.href);
         }

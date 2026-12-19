@@ -845,3 +845,53 @@ it('proceeds with the eject when the ownership confirmation is accepted', functi
 
     expect(is_dir($dest.'/app/Domain/Session'))->toBeTrue();
 });
+
+it('sk:eject ActivityLog copies the resource its controller imports', function () use (&$tempDest): void {
+    $dest = $tempDest;
+
+    $this->artisan('sk:eject', [
+        'domain' => 'ActivityLog',
+        '--no-vue' => true,
+        '--skip-autoload' => true,
+        '--destination' => $dest,
+        '--no-interaction' => true,
+    ])->assertSuccessful();
+
+    expect(file_get_contents($dest.'/app/Http/Controllers/Admin/ActivityLogController.php'))
+        ->toContain('use App\\Http\\Resources\\Admin\\ActivityLog\\ActivityLogResource;')
+        ->and(file_get_contents($dest.'/app/Http/Resources/Admin/ActivityLog/ActivityLogResource.php'))
+        ->toContain('namespace App\\Http\\Resources\\Admin\\ActivityLog;');
+});
+
+it('points the ejected datatable query at the ejected resource', function (string $domain) use (&$tempDest): void {
+    $dest = $tempDest;
+
+    $this->artisan('sk:eject', [
+        'domain' => $domain,
+        '--no-vue' => true,
+        '--skip-autoload' => true,
+        '--destination' => $dest,
+        '--no-interaction' => true,
+    ])->assertSuccessful();
+
+    expect(file_get_contents("{$dest}/app/Domain/{$domain}/Queries/{$domain}DatatableQuery.php"))
+        ->toContain("use App\\Http\\Resources\\Admin\\{$domain}\\{$domain}Resource;")
+        ->toContain('use Lvntr\\StarterKit\\Http\\Responses\\ApiResponse;')
+        ->and(file_exists("{$dest}/app/Http/Resources/Admin/{$domain}/{$domain}Resource.php"))->toBeTrue();
+})->with(['ActivityLog', 'ContentLanguage']);
+
+it('sk:eject Setting leaves out the request only the vendor storage migration controller uses', function () use (&$tempDest): void {
+    $dest = $tempDest;
+
+    $this->artisan('sk:eject', [
+        'domain' => 'Setting',
+        '--no-vue' => true,
+        '--skip-autoload' => true,
+        '--destination' => $dest,
+        '--no-interaction' => true,
+    ])->assertSuccessful();
+
+    expect(file_exists($dest.'/app/Http/Requests/Admin/Settings/UpdateStorageSettingsRequest.php'))->toBeTrue()
+        ->and(file_exists($dest.'/app/Http/Requests/Admin/Settings/StorageMigrationRequest.php'))->toBeFalse()
+        ->and(file_get_contents($dest.'/storage/starter-kit/hashes.json'))->not->toContain('StorageMigrationRequest');
+});

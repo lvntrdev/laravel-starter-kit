@@ -1,6 +1,7 @@
 import { computed, ref, toValue } from 'vue';
 import type { MaybeRefOrGetter, WritableComputedRef } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
+import { withBasePath } from '@/composables/useBasePath';
 import type { TabHistoryMode, TabUrlMode } from './types';
 
 /**
@@ -87,7 +88,7 @@ export function useActiveTab(tabs: MaybeRefOrGetter<ActiveTabEntry[]>, options: 
         }
         // `url.hash` is empty unless the current URL carries one; keep it so an
         // in-page anchor survives the switch.
-        const target = url.pathname + url.search + url.hash;
+        const target = withBasePath(url.pathname + url.search + url.hash);
 
         if (options.urlMode === 'client') {
             // No request at all — Inertia rewrites the current page's URL, and the

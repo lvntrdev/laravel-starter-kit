@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { withBasePath } from '@/composables/useBasePath';
     import { useCan } from '@/composables/useCan';
     import { useConfirm } from '@/composables/useConfirm';
     import { useDialog } from '@/composables/useDialog';
@@ -90,7 +91,7 @@
     const impersonationStart = Object.values(impersonationRoutes)[0]?.start;
 
     function impersonationStartUrl(userId: string): string {
-        return impersonationStart ? impersonationStart.url(userId) : `/impersonation/${encodeURIComponent(userId)}`;
+        return impersonationStart ? impersonationStart.url(userId) : withBasePath(`/impersonation/${encodeURIComponent(userId)}`);
     }
 
     const page = usePage();

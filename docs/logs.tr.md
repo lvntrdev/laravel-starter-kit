@@ -42,7 +42,7 @@ Tek dosya için filtre paneli + sayfalı görüntüleyici. Filtreler:
 
 - `levels[]` — sekiz Laravel/PSR-3 seviyesinden çoklu seçim (`emergency`, `alert`, `critical`, `error`, `warning`, `notice`, `info`, `debug`)
 - `from`, `to` — ISO tarih aralığı
-- `keyword` — mesaj + stack trace içinde case-insensitive substring araması
+- `keyword` — mesaj + `context` + stack trace içinde case-insensitive substring araması
 
 Kayıtlar **en yeniden eskiye** listelenir. Filtre değişiklikleri `useApi` üzerinden `logs.entries` çağrısı yapar, listeyi yeniler ve cursor'ı sıfırlar. **Daha fazla yükle**, önceki yanıttaki `next_cursor` ile bir sonraki (daha eski) sayfayı listenin altına ekler. `eof` flag'i true ise butonu kapatır.
 
@@ -99,6 +99,32 @@ Güvenli dosya adı regex'i `^[A-Za-z0-9._-]+\.log$` üç farklı yerde zorlanı
 ## Activity Log
 
 Bir silme batch'i en az bir dosya silebildiğinde `LogFilesDeleted` dispatch edilir. Listener `log_name = 'system'`, subject yok, silinen dosyalar `properties.filenames` altında ve causer olarak mevcut kullanıcı ile bir `spatie/activitylog` kaydı yazar. Kayıt mevcut **Admin → Activity Logs** sayfasında otomatik görünür.
+
+## Kişisel verileri maskeleme
+
+`STARTER_KIT_LOG_MASKING=true` iken kit, kişisel verileri **yazılmadan önce** iki yerde maskeler: bütün Laravel log kanalları ve activity log. `config/logging.php` dosyasında veya `Log::` çağrılarında değişiklik gerekmez. Yeni projeye `sk:install` bu satırı `true` olarak ekler. Kurulu bir uygulama, satırı `.env` dosyasına siz ekleyene kadar olduğu gibi kalır.
+
+```php
+Log::info('Sipariş gönderildi', ['customer_phone' => '+905321234567', 'address' => 'Örnek Sokak 5', 'iban' => '...', 'order_id' => 42]);
+// Sipariş gönderildi {"customer_phone":"***67","address":"Ör***","iban":"***","order_id":42}
+```
+
+Değere ne olacağını anahtarın adı belirler. Listeler `config/starter-kit.php` içinde, `log_masking` altındadır:
+
+- `partial`: bir kısmı okunur kalır (ad, e-posta, telefon, adres)
+- `full`: yalnızca `***` yazılır (kimlik numarası, doğum tarihi, IBAN, kart numarası, parola ve token'lar)
+- `except`: hiç maskelenmez (`ip_address`, `mac_address`)
+
+Listedeki ad sonek olarak da eşleşir: `phone`, `customer_phone` ve `customerPhone` anahtarlarını da kapsar. Modeller, DTO'lar ve iç içe diziler de taranır. Tek başına `name` listede **yoktur**, çünkü roller, dosyalar ve ürünler de bu adı kullanır; uygulamanız gerektiriyorsa ekleyin.
+
+`config/starter-kit.php` dosyasını daha önce publish ettiyseniz içinde `log_masking` bloğu yoktur; siz ekleyene kadar kit'in varsayılanları geçerlidir.
+
+Sınırlar:
+
+- Serbest metinde yalnızca e-posta adresleri aranır. Kişisel veriyi mesajın içine değil context dizisine yazın: `"Ayşe Yılmaz için sipariş"` olduğu gibi yazılır.
+- Exception metnini ve stack trace'i log formatter yazar, bunlar maskelenmez. Hatalı SQL sorguları istisnadır: değerler yerine `?` ile loglanır. Sürücünün kendi mesajı yine de bir değer içerebilir, örneğin `Duplicate entry '...'`.
+- Ayar açılmadan önce yazılmış satırlar ve dosyalar değişmez.
+- Maskelenen değer geri getirilemez. Activity log'da **hangi** alanın kim tarafından ne zaman değiştiği görünür, eski ve yeni değerin tamamı görünmez.
 
 ## i18n
 

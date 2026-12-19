@@ -25,6 +25,10 @@ class BulkDeleteAction extends FileManagerAction
         /** @var class-string<Model> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
+        // With the trash switched off a delete is final, as in DeleteFileAction
+        // and DeleteFolderAction.
+        $force = $force || ! config('file-manager.settings.enable_trash', true);
+
         $folderIds = [];
         $fileIds = [];
 
@@ -131,12 +135,19 @@ class BulkDeleteAction extends FileManagerAction
     {
         $ids = [];
         $stack = [(string) $folder->getKey()];
+        $visited = [(string) $folder->getKey() => true];
 
         while ($stack !== []) {
             $parentId = array_shift($stack);
             $children = $childrenByParent[$parentId] ?? [];
 
             foreach ($children as $childId) {
+                // A parent_id cycle in the data must not loop forever.
+                if (isset($visited[$childId])) {
+                    continue;
+                }
+
+                $visited[$childId] = true;
                 $ids[] = $childId;
                 $stack[] = $childId;
             }

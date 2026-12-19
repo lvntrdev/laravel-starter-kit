@@ -87,6 +87,8 @@ class EjectCommand extends Command
      *   - requests:    [vendorSourceDirRelative => appDestDirRelative] map of FormRequest
      *                  directories; copied recursively with the same namespace rewrite.
      *                  [] for domains with no vendor FormRequests.
+     *   - requestsExcept: file names inside those directories that belong to a vendor
+     *                  controller this module does not eject; never copied.
      *   - resources:   [vendorSourceDirRelative => appDestDirRelative] map of API Resource
      *                  directories; copied recursively with the same namespace rewrite
      *                  (v13.6.0 Faz 2). Omitted for domains with no vendor Resource.
@@ -102,6 +104,7 @@ class EjectCommand extends Command
      *   events: array<string, string>,
      *   controllers?: array<string, string>,
      *   requests?: array<string, string>,
+     *   requestsExcept?: list<string>,
      *   resources?: array<string, string>,
      *   route?: array<string, string>,
      * }>
@@ -143,6 +146,8 @@ class EjectCommand extends Command
             'requests' => [
                 'src/Http/Requests/Admin/Settings' => 'app/Http/Requests/Admin/Settings',
             ],
+            // Only StorageMigrationController uses it, and that one stays vendor.
+            'requestsExcept' => ['StorageMigrationRequest.php'],
             'route' => [
                 'routes/web/settings-route.php' => 'Lvntr\StarterKit\Http\Controllers\Admin\SettingsController',
             ],
@@ -158,6 +163,9 @@ class EjectCommand extends Command
             ],
             // ActivityLog has no dedicated FormRequest set.
             'requests' => [],
+            'resources' => [
+                'src/Http/Resources/Admin/ActivityLog' => 'app/Http/Resources/Admin/ActivityLog',
+            ],
             'route' => [
                 'routes/web/activity-log-route.php' => 'Lvntr\StarterKit\Http\Controllers\Admin\ActivityLogController',
             ],
@@ -394,7 +402,7 @@ class EjectCommand extends Command
 
         $backendCount = 0;
         if ($hasBackend) {
-            $backendCount = $this->ejectBackend($domain, $descriptor['backend'], $dryRun, $ejectedRelativePaths);
+            $backendCount = $this->ejectBackend($domain, $descriptor['backend'], $descriptor['resources'] ?? [], $dryRun, $ejectedRelativePaths);
         }
 
         // v13.6.0 vendor-first HTTP layer: copy the controller + FormRequests into
@@ -459,13 +467,16 @@ class EjectCommand extends Command
 
     /**
      * Copy `src/Domain/{Name}/**` → `app/Domain/{Name}/**`, rewriting only this
-     * domain's root namespace to `App\`. Returns the number of files copied.
+     * domain's root namespace to `App\` — plus the Resource namespaces the same
+     * eject copies, so a datatable query renders the app-owned Resource. Returns
+     * the number of files copied.
      * Appends every written app-relative path to $ejectedRelativePaths so the
      * caller can stamp them '__ejected__' in the hash registry.
      *
+     * @param  array<string, string>  $resources  the manifest's resource directory map
      * @param  list<string>  $ejectedRelativePaths  (by ref) accumulates written app paths
      */
-    private function ejectBackend(string $domain, string $sourceRelative, bool $dryRun, array &$ejectedRelativePaths): int
+    private function ejectBackend(string $domain, string $sourceRelative, array $resources, bool $dryRun, array &$ejectedRelativePaths): int
     {
         $source = StarterKitServiceProvider::basePath($sourceRelative);
         $destination = $this->resolveDestination('app/Domain/'.$domain);
@@ -499,6 +510,12 @@ class EjectCommand extends Command
 
             if (str_ends_with($file->getFilename(), '.php')) {
                 $contents = $this->rewriteDomainNamespace($contents, $domain);
+
+                foreach (array_keys($resources) as $resourceDir) {
+                    // src/Http/Resources/Admin/X → Http\Resources\Admin\X\
+                    $segment = str_replace('/', '\\', substr($resourceDir, strlen('src/'))).'\\';
+                    $contents = str_replace('Lvntr\\StarterKit\\'.$segment, 'App\\'.$segment, $contents);
+                }
             }
 
             $this->atomicPut($targetPath, $contents);
@@ -529,7 +546,7 @@ class EjectCommand extends Command
      * guard as the Vue eject — a customized controller/request is never silently
      * overwritten. Every written path is appended to $ejectedRelativePaths.
      *
-     * @param  array{backend?: string, controllers?: array<string, string>, requests?: array<string, string>, resources?: array<string, string>, route?: array<string, string>}  $descriptor
+     * @param  array{backend?: string, controllers?: array<string, string>, requests?: array<string, string>, requestsExcept?: list<string>, resources?: array<string, string>, route?: array<string, string>}  $descriptor
      * @param  list<string>  $ejectedRelativePaths  (by ref)
      * @return array{controllers: int, requests: int, resources: int, skipped: list<string>, routeRewritten: list<string>, routeSkipped: list<string>}
      */
@@ -569,7 +586,7 @@ class EjectCommand extends Command
 
         // 2. FormRequest directories — recursive, namespace-rewritten.
         foreach ($requests as $sourceRelative => $destRelative) {
-            $result = $this->copyHttpDirectory($sourceRelative, $destRelative, $domain, $rewriteDomain, $force, $dryRun, $ejectedRelativePaths);
+            $result = $this->copyHttpDirectory($sourceRelative, $destRelative, $domain, $rewriteDomain, $force, $dryRun, $ejectedRelativePaths, $descriptor['requestsExcept'] ?? []);
             $requestCount += $result['copied'];
             $skipped = [...$skipped, ...$result['skipped']];
         }
@@ -670,9 +687,10 @@ class EjectCommand extends Command
      * the caller can stamp them consumer-owned.
      *
      * @param  list<string>  $ejectedRelativePaths  (by ref)
+     * @param  list<string>  $except  file names never copied
      * @return array{copied: int, skipped: list<string>}
      */
-    private function copyHttpDirectory(string $sourceRelative, string $destRelative, string $domain, bool $rewriteDomain, bool $force, bool $dryRun, array &$ejectedRelativePaths): array
+    private function copyHttpDirectory(string $sourceRelative, string $destRelative, string $domain, bool $rewriteDomain, bool $force, bool $dryRun, array &$ejectedRelativePaths, array $except = []): array
     {
         $source = StarterKitServiceProvider::basePath($sourceRelative);
 
@@ -688,6 +706,11 @@ class EjectCommand extends Command
 
         foreach ($this->files->allFiles($source, true) as $file) {
             $relative = $file->getRelativePathname();
+
+            if (in_array($relative, $except, true)) {
+                continue;
+            }
+
             $targetPath = $destinationBase.DIRECTORY_SEPARATOR.$relative;
             $displayPath = $destRelative.'/'.str_replace('\\', '/', $relative);
 

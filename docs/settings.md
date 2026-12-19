@@ -42,7 +42,7 @@ The admin module exposes routes such as:
 - `settings.update.general`
 - `settings.update.auth`
 - `settings.update.mail`
-- `settings.update.storage` — partial update: only submitted keys are written (an empty secret keeps the stored one). The Storage tab saves each provider's credentials separately and activates a disk with `{ media_disk }` alone; the save is judged on the resulting values (submitted fields merged over the stored ones): a cloud disk cannot be activated without a bucket and key, the active disk's bucket or key cannot be cleared, and while a storage migration run is active the bucket, endpoint, region or key of a disk it uses cannot be changed.
+- `settings.update.storage` — partial update: only submitted keys are written (an empty secret keeps the stored one). The Storage tab saves each provider's credentials separately and activates a disk with `{ media_disk }` alone; the save is judged on the resulting values (submitted fields merged over the stored ones): a cloud disk cannot be activated without a bucket, key and secret (plus the region and/or endpoint its provider needs), the active disk's bucket or key cannot be cleared, and while a storage migration run is active the bucket, endpoint, region or key of a disk it uses cannot be changed.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
 - `settings.update.postman` — `PUT /settings/postman`
@@ -78,6 +78,9 @@ The admin module exposes routes such as:
 - API integration settings store Postman and Apidog sync credentials; secret fields are encrypted and use `*_is_set` flags like other secrets
 - API client and token management are separate Settings tabs backed by Passport admin routes; newly created secrets/tokens are displayed once and then cannot be recovered
 - System Health is rendered as a Settings tab and receives its report from `sk:doctor --json`
+- `config:cache` (and `optimize`) never reads stored settings: the cached file holds the `.env`-backed values only, so no decrypted secret lands in `bootstrap/cache/config.php`. The stored settings are applied on every boot. A cache file written by an older version still contains them — run `php artisan config:cache` once after updating
+- the active storage cannot be switched while a storage migration is running
+- changing a password (profile screen, admin edit, API) revokes the account's OAuth tokens and ends its other sessions, like a password reset; deleting a user does the same. The session the user changes their own password from stays open
 - test-mail failures are logged server-side and return a generic flash error instead of exposing raw SMTP exception details
 - the **General** tab's `welcome_message` field is authored through `FB.editor()`; content is sanitised through `App\Support\HtmlSanitizer` on write (FormRequest `prepareForValidation` hook) and again on read (DashboardController defense-in-depth pass) before it renders on the admin dashboard
 - `SettingService::setValue()` / `setGroup()` run keys listed in the `HTML_SAFE_KEYS` whitelist through `HtmlSanitizer::clean()` — FormRequest, tinker, scheduled commands and queued jobs all go through the same sanitizer, so non-sanitised HTML cannot be persisted via the normal setting API

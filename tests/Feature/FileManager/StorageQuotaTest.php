@@ -329,6 +329,34 @@ it('CopyFileAction allows a copy that fits within the storage quota', function (
     Storage::disk('public')->assertExists($copy->getPathRelativeToRoot());
 });
 
+it('CopyFileAction copies onto the active media disk, but never from a private disk onto a public one', function (string $source, string $active, string $expected): void {
+    config([
+        'filesystems.disks.priv' => ['driver' => 'local', 'root' => storage_path('framework/testing/disks/priv')],
+        'filesystems.disks.priv2' => ['driver' => 'local', 'root' => storage_path('framework/testing/disks/priv2')],
+        'filesystems.disks.pub' => ['driver' => 'local', 'root' => storage_path('framework/testing/disks/pub'), 'visibility' => 'public'],
+        'media-library.disk_name' => $active,
+        'file-manager.settings.storage_quota_gb' => 1,
+    ]);
+    foreach (['priv', 'priv2', 'pub'] as $disk) {
+        Storage::fake($disk, config("filesystems.disks.{$disk}"));
+    }
+
+    $owner = 'copy-owner-'.$source.'-'.$active;
+    $media = insertCopyQuotaMedia($owner, 1024);
+    $media->disk = $source;
+    $media->save();
+    Storage::disk($source)->put($media->getPathRelativeToRoot(), 'copy-disk-bytes');
+
+    $copy = (new CopyFileAction)->execute(copyQuotaContext($owner), $media, null);
+
+    expect($copy->disk)->toBe($expected);
+    Storage::disk($expected)->assertExists($copy->getPathRelativeToRoot());
+})->with([
+    'private to private: active disk' => ['priv', 'priv2', 'priv2'],
+    'private to public: stays on source' => ['priv', 'pub', 'priv'],
+    'public to private: active disk' => ['pub', 'priv', 'priv'],
+]);
+
 it('CopyFileAction rejects a copy that would cross the storage quota, leaving no row and no file behind', function (): void {
     Storage::fake('public');
 

@@ -44,6 +44,43 @@ class SettingService
         'general.welcome_message',
     ];
 
+    /**
+     * While true every read answers "nothing stored" — see withoutStoredSettings().
+     */
+    private static bool $suspended = false;
+
+    /**
+     * Run a callback during which no stored setting can be read.
+     *
+     * `config:cache` boots a fresh application and writes its whole config
+     * repository to bootstrap/cache/config.php. The app's SettingsServiceProvider
+     * pushes decrypted secrets into that repository on boot, so without this they
+     * end up on disk in plaintext — and an option later cleared in the panel
+     * keeps its baked value. The settings are applied again on every boot, so the
+     * cached file needs only the .env-backed base.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public static function withoutStoredSettings(callable $callback): mixed
+    {
+        $previous = self::$suspended;
+        self::$suspended = true;
+
+        try {
+            return $callback();
+        } finally {
+            self::$suspended = $previous;
+        }
+    }
+
+    public static function storedSettingsSuspended(): bool
+    {
+        return self::$suspended;
+    }
+
     public function __construct()
     {
         // Fallback for consumers that have not published (or run an outdated)
@@ -75,16 +112,20 @@ class SettingService
     /**
      * Get a setting value by "group.key" notation.
      *
-     * Reads through the cached allGrouped() snapshot so hot paths (e.g.
-     * upload validation) do not issue a query per lookup.
+     * Reads through the cached snapshot so hot paths (e.g. upload validation)
+     * do not issue a query per lookup, and decrypts only the row asked for.
      */
     public function getValue(string $path, mixed $default = null): mixed
     {
         [$group, $key] = $this->parsePath($path);
 
-        $grouped = $this->allGrouped();
+        foreach ($this->rows() as $row) {
+            if ($row['group'] === $group && $row['key'] === $key) {
+                return $this->decryptIfNeeded($row['value'], $row['encrypted']) ?? $default;
+            }
+        }
 
-        return $grouped[$group][$key] ?? $default;
+        return $default;
     }
 
     /**
@@ -141,13 +182,21 @@ class SettingService
     /**
      * Get all settings for a group as a key-value array.
      *
-     * Reads through the cached allGrouped() snapshot (see getValue()).
+     * Reads through the cached snapshot (see getValue()).
      *
      * @return array<string, mixed>
      */
     public function getGroup(string $group): array
     {
-        return $this->allGrouped()[$group] ?? [];
+        $values = [];
+
+        foreach ($this->rows() as $row) {
+            if ($row['group'] === $group) {
+                $values[$row['key']] = $this->decryptIfNeeded($row['value'], $row['encrypted']);
+            }
+        }
+
+        return $values;
     }
 
     /**
@@ -242,6 +291,26 @@ class SettingService
      */
     public function allGrouped(): array
     {
+        $grouped = [];
+
+        foreach ($this->rows() as $row) {
+            $grouped[$row['group']][$row['key']] = $this->decryptIfNeeded($row['value'], $row['encrypted']);
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * The raw rows behind every read (cached).
+     *
+     * @return list<array{group: string, key: string, value: mixed, encrypted: bool}>
+     */
+    private function rows(): array
+    {
+        if (self::$suspended) {
+            return [];
+        }
+
         /** @var list<array{group: string, key: string, value: mixed, encrypted: bool}> $rows */
         $rows = Cache::remember(self::CACHE_KEY, 3600, function (): array {
             // The v1 key cached decrypted values and nothing reads it any more;
@@ -272,14 +341,7 @@ class SettingService
             return $rows;
         });
 
-        $grouped = [];
-
-        // ponytail: decrypts N secrets per call; add a scoped binding + memo if profiling shows it
-        foreach ($rows as $row) {
-            $grouped[$row['group']][$row['key']] = $this->decryptIfNeeded($row['value'], $row['encrypted']);
-        }
-
-        return $grouped;
+        return $rows;
     }
 
     /**

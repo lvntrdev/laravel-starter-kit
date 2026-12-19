@@ -8,7 +8,7 @@ return [
         'target_probe_failed' => 'Hedef diske yazma, geri okuma ve temizleme denemesi başarısız oldu.',
         'source_unreadable' => 'Kaynak diskteki dosyalar okunamadı.',
         'already_running' => 'Başka bir depolama taşıması zaten çalışıyor.',
-        'purge_precondition' => 'Kaynak henüz temizlenemez: tüm dosyalar taşınmış olmalı ve son taşımadan sonra başarılı bir doğrulama çalışması bulunmalı.',
+        'purge_precondition' => 'Kaynak henüz temizlenemez: tüm dosyalar taşınmış olmalı, son taşımadan sonra başarılı bir doğrulama çalışması bulunmalı ve bu çalışmalardan bu yana iki diskin de yapılandırması (konum veya erişim anahtarı) değişmemiş olmalı. Böyle bir değişiklikten sonra taşımayı ve doğrulamayı yeniden çalıştırın.',
         'queue_sync' => 'Bir kuyruk işçisi gerekli. Kuyruk bağlantısı sync sürücüsünü kullanıyor.',
     ],
 

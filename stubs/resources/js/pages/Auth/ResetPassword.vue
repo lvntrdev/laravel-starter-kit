@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { useForm } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
 
     interface Props {
         token: string;
@@ -17,20 +18,20 @@
     });
 
     const submit = () => {
-        form.post('/reset-password', {
+        form.post(withBasePath('/reset-password'), {
             onFinish: () => form.reset('password', 'password_confirmation'),
         });
     };
 </script>
 
 <template>
-  <AuthLayout title="Reset Password">
+  <AuthLayout :title="$t('sk-auth.reset_password.title')">
     <template #header>
       <h2 class="auth-title">
-        Reset Password
+        {{ $t('sk-auth.reset_password.heading') }}
       </h2>
       <p class="auth-subtitle">
-        Set your new password
+        {{ $t('sk-auth.reset_password.subtitle') }}
       </p>
     </template>
     <form
@@ -42,14 +43,14 @@
         <label
           for="email"
           class="auth-form__label"
-        > Email </label>
+        >{{ $t('sk-auth.reset_password.email_label') }}</label>
         <IconField>
           <InputIcon class="pi pi-envelope" />
           <InputText
             id="email"
             v-model="form.email"
             type="email"
-            placeholder="example@email.com"
+            :placeholder="$t('sk-auth.forgot_password.email_placeholder')"
             :invalid="!!form.errors.email"
             autocomplete="email"
             disabled
@@ -69,7 +70,7 @@
         <label
           for="password"
           class="auth-form__label"
-        > New Password </label>
+        >{{ $t('sk-auth.reset_password.password_label') }}</label>
         <IconField>
           <InputIcon class="pi pi-lock" />
           <Password
@@ -98,7 +99,7 @@
         <label
           for="password_confirmation"
           class="auth-form__label"
-        > Confirm New Password </label>
+        >{{ $t('sk-auth.reset_password.password_confirmation_label') }}</label>
         <IconField>
           <InputIcon class="pi pi-lock" />
           <Password
@@ -126,7 +127,7 @@
       <!-- Submit -->
       <Button
         type="submit"
-        label="Reset Password"
+        :label="$t('sk-auth.reset_password.submit')"
         icon="pi pi-refresh"
         :loading="form.processing"
         class="auth-form__submit"
@@ -135,10 +136,10 @@
 
     <template #footer>
       <a
-        href="/login"
+        :href="withBasePath('/login')"
         class="auth-link"
-        @click.prevent="$inertia.visit('/login')"
-      > Back to sign in </a>
+        @click.prevent="$inertia.visit(withBasePath('/login'))"
+      >{{ $t('sk-auth.forgot_password.back_to_login') }}</a>
     </template>
   </AuthLayout>
 </template>

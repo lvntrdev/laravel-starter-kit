@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { useForm } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
 
     interface Props {
         status?: string;
@@ -11,25 +12,25 @@
     const form = useForm({});
 
     const submit = () => {
-        form.post('/email/verification-notification');
+        form.post(withBasePath('/email/verification-notification'));
     };
 </script>
 
 <template>
-  <AuthLayout title="Email Verification">
+  <AuthLayout :title="$t('sk-auth.verify_email.title')">
     <template #header>
       <h2 class="auth-title">
-        Email Verification
+        {{ $t('sk-auth.verify_email.heading') }}
       </h2>
       <p class="auth-subtitle">
-        Please verify your email address by clicking the link we sent to you.
+        {{ $t('sk-auth.verify_email.subtitle') }}
       </p>
     </template>
     <div
       v-if="props.status === 'verification-link-sent'"
       class="auth-status"
     >
-      A new verification link has been sent to your email address.
+      {{ $t('sk-auth.verify_email.link_sent') }}
     </div>
 
     <form
@@ -38,7 +39,7 @@
     >
       <Button
         type="submit"
-        label="Resend Verification Email"
+        :label="$t('sk-auth.verify_email.submit')"
         icon="pi pi-envelope"
         :loading="form.processing"
         class="auth-form__submit"
@@ -47,11 +48,11 @@
 
     <template #footer>
       <a
-        href="/logout"
+        :href="withBasePath('/logout')"
         class="auth-link"
-        @click.prevent="$inertia.visit('/logout', { method: 'post' })"
+        @click.prevent="$inertia.visit(withBasePath('/logout'), { method: 'post' })"
       >
-        Log Out
+        {{ $t('sk-auth.verify_email.logout') }}
       </a>
     </template>
   </AuthLayout>

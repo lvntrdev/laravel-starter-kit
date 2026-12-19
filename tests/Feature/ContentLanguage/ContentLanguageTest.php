@@ -5,6 +5,8 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\Access\Authorizable as AuthorizableTrait;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
@@ -15,6 +17,9 @@ use Lvntr\StarterKit\Domain\ContentLanguage\DTOs\ContentLanguageDTO;
 use Lvntr\StarterKit\Exceptions\ApiException;
 use Lvntr\StarterKit\Http\Requests\Admin\ContentLanguage\StoreContentLanguageRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\ContentLanguage\UpdateContentLanguageRequest;
+use Lvntr\StarterKit\Support\ContentLocales;
+use Lvntr\StarterKit\Support\HasTranslatableRules;
+use Lvntr\StarterKit\Support\TranslatableQueryHelpers;
 
 /*
 |--------------------------------------------------------------------------
@@ -176,6 +181,23 @@ it('deletes a non-default content language', function (): void {
 
     expect($result)->toBeTrue()
         ->and(ContentLanguage::query()->where('code', 'it')->exists())->toBeFalse();
+});
+
+it('refuses to delete through a stale instance a language promoted to default meanwhile', function (): void {
+    $stale = app(CreateContentLanguageAction::class)->execute(contentLanguageDto(['code' => 'it', 'name' => 'Italian', 'native_name' => 'Italiano']));
+    ContentLanguage::query()->whereKey($stale->getKey())->update(['is_default' => true]);
+
+    expect(fn () => app(DeleteContentLanguageAction::class)->execute($stale))->toThrow(ApiException::class)
+        ->and(ContentLanguage::query()->where('code', 'it')->exists())->toBeTrue();
+});
+
+it('clears the fallback of languages pointing at the deleted one', function (): void {
+    $it = app(CreateContentLanguageAction::class)->execute(contentLanguageDto(['code' => 'it', 'name' => 'Italian', 'native_name' => 'Italiano']));
+    $es = app(CreateContentLanguageAction::class)->execute(contentLanguageDto(['code' => 'es', 'name' => 'Spanish', 'native_name' => 'Español', 'fallback_code' => 'it']));
+
+    app(DeleteContentLanguageAction::class)->execute($it);
+
+    expect($es->fresh()->fallback_code)->toBeNull();
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -383,4 +405,92 @@ it('treats a guest (no user) as unauthorized for store and update', function ():
 
     expect($store->authorize())->toBeFalse()
         ->and($update->authorize())->toBeFalse();
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Translatable validation + search walk the CONTENT languages
+// ──────────────────────────────────────────────────────────────────────────────
+
+/** @return array<string, array<int, string|object>> */
+function contentLanguageRules(): array
+{
+    return (new class
+    {
+        use HasTranslatableRules;
+
+        public function rules(): array
+        {
+            return $this->translatableRules('name', ['required', 'string']);
+        }
+    })->rules();
+}
+
+it('builds translatable rules from the content languages, not the UI languages', function (): void {
+    config(['app.languages' => ['en' => 'English']]);
+    ContentLocales::flush();
+
+    // Empty table: the UI languages, as the form falls back too.
+    expect(contentLanguageRules())->toBe(['name.en' => ['required', 'string']]);
+
+    $create = app(CreateContentLanguageAction::class);
+    $create->execute(contentLanguageDto(['code' => 'de', 'name' => 'Deutsch', 'is_default' => true]));
+    $create->execute(contentLanguageDto(['code' => 'pt-br', 'name' => 'Português', 'is_default' => false, 'sort_order' => 2]));
+
+    expect(contentLanguageRules())->toBe([
+        'name.de' => ['required', 'string'],
+        'name.pt-br' => ['nullable', 'string'],
+    ]);
+});
+
+it('searches every content language and survives a comma in the term', function (): void {
+    ContentLocales::flush();
+    app(CreateContentLanguageAction::class)->execute(contentLanguageDto(['code' => 'pt-br', 'name' => 'Português', 'is_default' => true]));
+    Schema::create('translatable_probe', function (Blueprint $table): void {
+        $table->id();
+        $table->json('name');
+    });
+    $model = new class extends Model
+    {
+        protected $table = 'translatable_probe';
+
+        public $timestamps = false;
+
+        protected $guarded = [];
+    };
+    $model->newQuery()->insert(['name' => json_encode(['pt-br' => 'azul, verde'])]);
+
+    $search = function (string|array $term) use ($model): int {
+        $query = $model->newQuery();
+        TranslatableQueryHelpers::searchFilter('name')->getFilterClass()($query, $term, 'name');
+
+        return $query->count();
+    };
+
+    expect($search(['azul', ' verde']))->toBe(1)
+        ->and($search('rosa'))->toBe(0);
+});
+
+it('moves fallback references along when a language code changes', function (): void {
+    $create = app(CreateContentLanguageAction::class);
+    $create->execute(contentLanguageDto(['code' => 'en', 'is_default' => true]));
+    $pt = $create->execute(contentLanguageDto(['code' => 'pt', 'is_default' => false]));
+    $gl = $create->execute(contentLanguageDto(['code' => 'gl', 'is_default' => false, 'fallback_code' => 'pt']));
+
+    app(UpdateContentLanguageAction::class)->execute($pt, contentLanguageDto(['code' => 'pt-pt', 'is_default' => false]));
+
+    expect($gl->fresh()->fallback_code)->toBe('pt-pt');
+});
+
+it('drops the locale cache after the commit, not while the old rows are still visible', function (): void {
+    config(['app.languages' => ['en' => 'English']]);
+    ContentLocales::flush();
+
+    DB::transaction(function (): void {
+        app(CreateContentLanguageAction::class)->execute(contentLanguageDto(['code' => 'de', 'name' => 'Deutsch', 'is_default' => true]));
+
+        // What a concurrent reader would re-cache from the pre-commit rows.
+        Cache::memo()->put('content_languages:available', ['en' => 'English'], 3600);
+    });
+
+    expect(ContentLocales::keys())->toBe(['de']);
 });

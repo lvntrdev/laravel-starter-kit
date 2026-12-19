@@ -148,6 +148,12 @@ const state = reactive<DialogState>({
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
+ * Bumped by every open() and close(). openAsync() compares it after its request
+ * so a late response cannot touch a dialog opened, or closed, in the meantime.
+ */
+let dialogToken = 0;
+
+/**
  * markRaw the footer's slot components so reactive() doesn't wrap them
  * (Vue warns when a component definition is made reactive). Returns a fresh
  * object — never mutates the caller's footer.
@@ -195,6 +201,8 @@ export function useDialog() {
         header: string = '',
         options: OpenOptions = {},
     ): void {
+        dialogToken++;
+
         // Cancel any pending teardown from a previous close() — otherwise
         // that timer would fire mid-use and blank the newly-opened dialog.
         if (closeTimer !== null) {
@@ -234,14 +242,17 @@ export function useDialog() {
 
         open(component, { ...callbacks, ...baseProps }, header, options);
         setLoading(true);
+        const token = dialogToken;
 
         try {
             const data = await api.get<T>(url);
+            if (token !== dialogToken) return;
             const mapped = options.mapResponse ? options.mapResponse(data) : { data };
             state.props = { ...callbacks, ...baseProps, ...mapped };
+            setLoading(false);
         } catch {
+            if (token !== dialogToken) return;
             close();
-        } finally {
             setLoading(false);
         }
     }
@@ -251,6 +262,7 @@ export function useDialog() {
      * Clears component/props after the PrimeVue hide animation (~300 ms).
      */
     function close(): void {
+        dialogToken++;
         state.visible = false;
 
         if (closeTimer !== null) {

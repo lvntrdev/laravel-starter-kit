@@ -2,6 +2,7 @@
     import { useForm } from '@inertiajs/vue3';
     import { ref } from 'vue';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
 
     const useRecoveryCode = ref(false);
 
@@ -11,7 +12,7 @@
     });
 
     const submit = () => {
-        form.post('/two-factor-challenge', {
+        form.post(withBasePath('/two-factor-challenge'), {
             onFinish: () => form.reset(),
         });
     };
@@ -24,16 +25,16 @@
 </script>
 
 <template>
-  <AuthLayout title="Two-Factor Authentication">
+  <AuthLayout :title="$t('sk-auth.two_factor.title')">
     <template #header>
       <h2 class="auth-title">
-        Two-Factor Authentication
+        {{ $t('sk-auth.two_factor.heading') }}
       </h2>
       <p class="auth-subtitle">
         {{
           useRecoveryCode
-            ? 'Please enter one of your emergency recovery codes.'
-            : 'Please enter the authentication code from your authenticator app.'
+            ? $t('sk-auth.two_factor.recovery_subtitle')
+            : $t('sk-auth.two_factor.subtitle')
         }}
       </p>
     </template>
@@ -69,7 +70,7 @@
         <label
           for="recovery_code"
           class="auth-form__label"
-        > Recovery Code </label>
+        >{{ $t('sk-auth.two_factor.recovery_code_label') }}</label>
         <InputText
           id="recovery_code"
           v-model="form.recovery_code"
@@ -91,7 +92,7 @@
       <!-- Submit -->
       <Button
         type="submit"
-        label="Verify"
+        :label="$t('sk-auth.two_factor.submit')"
         icon="pi pi-shield"
         :loading="form.processing"
         class="auth-form__submit"
@@ -104,7 +105,7 @@
         class="auth-link"
         @click.prevent="toggleRecovery"
       >
-        {{ useRecoveryCode ? 'Use authentication code' : 'Use a recovery code' }}
+        {{ useRecoveryCode ? $t('sk-auth.two_factor.use_code') : $t('sk-auth.two_factor.use_recovery_code') }}
       </a>
     </template>
   </AuthLayout>

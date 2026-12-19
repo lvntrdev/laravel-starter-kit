@@ -30,6 +30,7 @@
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Lvntr\StarterKit\Domain\FileManager\Actions\BulkDeleteAction;
 use Lvntr\StarterKit\Domain\FileManager\Actions\MoveItemAction;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
 use Lvntr\StarterKit\Domain\FileManager\Queries\FolderContentsQuery;
@@ -193,4 +194,28 @@ it('still refuses a move that collides with a sibling of the same name', functio
         ->toThrow(DomainRuleException::class);
 
     expect(TestFileFolder::query()->find($source->id)->parent_id)->toBeNull();
+});
+
+// ── C) deletes — finite on a ring, final when the trash is off ───────────────
+
+it('bulk-deletes a folder that sits in a cycle without looping', function (): void {
+    $ownerId = (string) Str::uuid();
+    $outer = cycleFolder($ownerId, 'Outer');
+    $inner = cycleFolder($ownerId, 'Inner', $outer->id);
+    DB::table('file_folders')->where('id', $outer->id)->update(['parent_id' => $inner->id]);
+
+    app(BulkDeleteAction::class)->execute(cycleContext($ownerId), [['type' => 'folder', 'id' => $outer->id]]);
+
+    expect(TestFileFolder::query()->count())->toBe(0)
+        ->and(TestFileFolder::withTrashed()->count())->toBe(2);
+});
+
+it('bulk-deletes for good when the trash is switched off', function (): void {
+    config(['file-manager.settings.enable_trash' => false]);
+    $ownerId = (string) Str::uuid();
+    $folder = cycleFolder($ownerId, 'Gone');
+
+    app(BulkDeleteAction::class)->execute(cycleContext($ownerId), [['type' => 'folder', 'id' => $folder->id]]);
+
+    expect(TestFileFolder::withTrashed()->count())->toBe(0);
 });

@@ -12,6 +12,7 @@ use Lvntr\StarterKit\Domain\Storage\Exceptions\StorageMigrationException;
 use Lvntr\StarterKit\Domain\Storage\Models\StorageMigrationRun;
 use Lvntr\StarterKit\Domain\Storage\StorageMigrationRunner;
 use Lvntr\StarterKit\Domain\Storage\Support\MediaManifest;
+use Lvntr\StarterKit\Domain\Storage\Support\StorageDisks;
 use Lvntr\StarterKit\Tests\Stubs\TestMedia;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
@@ -22,9 +23,10 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 | Source purge — the engine's only destructive step
 |--------------------------------------------------------------------------
 |
-| Refuses unless nothing references the source and a green verify of the
-| target is newer than the latest migrate; then deletes, one key at a time,
-| only the source objects the target holds with the same size and SHA-256.
+| Refuses unless nothing references the source, a green verify of the
+| target is newer than the latest migrate and neither disk was repointed
+| since those runs; then deletes, one key at a time, only the source
+| objects the target holds with the same size and SHA-256.
 |
 */
 
@@ -125,12 +127,16 @@ function purgeSourceSeed(TestMedia $media, array $disks = [PURGE_SRC, PURGE_DST]
     return $keys;
 }
 
+/** Stamps the disk fingerprint the way StorageMigrationRunner::begin() does. */
 function purgeSourceRun(string $mode, string $status, ?string $finishedAt, ?string $from = PURGE_SRC, string $to = PURGE_DST): StorageMigrationRun
 {
+    $from = $mode === StorageMigrationRun::MODE_MIGRATE ? $from : null;
+
     return StorageMigrationRun::query()->create([
         'mode' => $mode,
-        'from_disk' => $mode === StorageMigrationRun::MODE_MIGRATE ? $from : null,
+        'from_disk' => $from,
         'to_disk' => $to,
+        'disk_fingerprint' => StorageDisks::fingerprint(...array_filter([$from, $to], 'is_string')),
         'status' => $status,
         'started_at' => $finishedAt,
         'finished_at' => $finishedAt,
@@ -218,6 +224,38 @@ it('refuses unless the latest verify of the target is green and newer than the l
         purgeSourceRun('migrate', 'completed', '2026-12-13 10:00:00', from: PURGE_OTHER);
         purgeSourceRun('verify', 'completed', '2026-12-13 10:05:00');
     }],
+]);
+
+it('refuses once a disk points at another location than the recorded runs saw', function (string $moved): void {
+    purgeSourceVerified();
+    $media = purgeSourceMedia();
+    $keys = purgeSourceSeed($media);
+    $original = Storage::disk($moved);
+
+    // Same keys, same bytes at the new location: only the fingerprint can tell.
+    config()->set("filesystems.disks.{$moved}.root", Storage::disk(PURGE_OTHER)->path(''));
+    Storage::set($moved, Storage::disk(PURGE_OTHER));
+    purgeSourceSeed($media, [PURGE_OTHER]);
+
+    expect(purgeSourceRefusal()?->reason)->toBe('purge_precondition')
+        ->and(purgeSourceAllPresent(PURGE_SRC, $keys))->toBeTrue()
+        ->and(purgeSourceAllPresent(PURGE_DST, $keys))->toBeTrue()
+        ->and($original->allFiles())->toEqualCanonicalizing($keys);
+})->with([
+    'source repointed' => [PURGE_SRC],
+    'target repointed' => [PURGE_DST],
+]);
+
+it('refuses a run row without a disk fingerprint', function (string $mode): void {
+    purgeSourceVerified();
+    $keys = purgeSourceSeed(purgeSourceMedia());
+    StorageMigrationRun::query()->where('mode', $mode)->update(['disk_fingerprint' => null]);
+
+    expect(purgeSourceRefusal()?->reason)->toBe('purge_precondition')
+        ->and(purgeSourceAllPresent(PURGE_SRC, $keys))->toBeTrue();
+})->with([
+    'migrate run' => [StorageMigrationRun::MODE_MIGRATE],
+    'verify run' => [StorageMigrationRun::MODE_VERIFY],
 ]);
 
 it('refuses while any run is still in flight', function (): void {

@@ -156,7 +156,7 @@ class UpdateStorageSettingsRequest extends FormRequest
             return;
         }
 
-        foreach (['bucket', 'key'] as $field) {
+        foreach (StorageDisks::requiredFields($disk) as $field) {
             if (! filled($this->resultingValue($disk, $prefix, $field))) {
                 $activates
                     ? $validator->errors()->add('media_disk', __('sk-setting.storage.disk_not_configured'))
@@ -184,6 +184,11 @@ class UpdateStorageSettingsRequest extends FormRequest
 
         if ($run === null) {
             return;
+        }
+
+        // New uploads would land back on the disk the run is emptying.
+        if ($this->exists('media_disk') && $this->input('media_disk') !== $this->currentMediaDisk()) {
+            $validator->errors()->add('media_disk', __('sk-setting.storage.media_disk_in_migration'));
         }
 
         foreach (array_unique(array_filter([$run->from_disk, $run->to_disk], 'is_string')) as $disk) {
@@ -230,6 +235,11 @@ class UpdateStorageSettingsRequest extends FormRequest
 
         if (is_string($submitted) && trim($submitted) !== '') {
             return $submitted;
+        }
+
+        // A blank secret is never written (StorageSettingsDTO keeps the stored one).
+        if ($field === 'secret') {
+            return $this->currentValue($disk, $prefix, $field);
         }
 
         return filled($this->stored()[$name] ?? null) ? null : $this->currentValue($disk, $prefix, $field);

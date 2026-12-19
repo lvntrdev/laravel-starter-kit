@@ -23,6 +23,7 @@
     import Tooltip from 'primevue/tooltip';
     import SkCard from '../ui/SkCard.vue';
     import { usePageHeaderHost } from '../ui/usePageHeaderHost';
+    import { parseDateString } from '../utils/datetime';
 
     // Explicit binding so the template's `v-tooltip` / `v-ripple` compile to a
     // direct reference rather than a dynamic `resolveDirective(...)` call —
@@ -421,15 +422,31 @@
     const daterangeFilterKeys = new Set(
         props.config.filters.filter((f) => f.type === 'daterange').map((f) => f.key),
     );
+    const dateFilterKeys = new Set(props.config.filters.filter((f) => f.type === 'date').map((f) => f.key));
 
-    /** Active filters with daterange dates as ISO strings — the stored (session blob / saved view) shape. */
+    /** A URL / stored date as the local calendar day it names; accepts the ISO instants older blobs hold. */
+    function restoreDate(value: unknown): Date | null {
+        if (typeof value !== 'string') return null;
+        const date = parseDateString(value);
+
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    /** One non-range filter value as a query-string value. */
+    function filterParam(value: unknown): string {
+        return value instanceof Date ? formatDateParam(value) : String(value);
+    }
+
+    /** Active filters with dates as local Y-m-d strings — the stored (session blob / saved view) shape. */
     function serializeFilters(): Record<string, unknown> {
         const out: Record<string, unknown> = {};
         for (const [key, value] of Object.entries(activeFilters.value)) {
             out[key] =
                 daterangeFilterKeys.has(key) && Array.isArray(value)
-                    ? (value as (Date | null)[]).map((d) => (d instanceof Date ? d.toISOString() : null))
-                    : value;
+                    ? (value as (Date | null)[]).map((d) => (d instanceof Date ? formatDateParam(d) : null))
+                    : value instanceof Date
+                        ? formatDateParam(value)
+                        : value;
         }
 
         return out;
@@ -442,8 +459,10 @@
             if (!(key in activeFilters.value)) continue;
             activeFilters.value[key] =
                 daterangeFilterKeys.has(key) && Array.isArray(val)
-                    ? val.map((d: unknown) => (typeof d === 'string' ? new Date(d) : null))
-                    : (val as FilterValue);
+                    ? val.map(restoreDate)
+                    : dateFilterKeys.has(key)
+                        ? restoreDate(val)
+                        : (val as FilterValue);
         }
     }
 
@@ -533,14 +552,14 @@
                 const to = params.get(`filter[${filter.key}_to]`);
                 if (from || to) {
                     activeFilters.value[filter.key] = [
-                        from ? new Date(from) : null,
-                        to ? new Date(to) : null,
+                        restoreDate(from),
+                        restoreDate(to),
                     ] as unknown as string | number | null;
                 }
             } else {
                 const val = params.get(`filter[${filter.key}]`);
                 if (val !== null) {
-                    activeFilters.value[filter.key] = val;
+                    activeFilters.value[filter.key] = filter.type === 'date' ? restoreDate(val) : val;
                 }
             }
         }
@@ -623,7 +642,7 @@
                 if (from) params.set(`filter[${key}_from]`, formatDateParam(from));
                 if (to) params.set(`filter[${key}_to]`, formatDateParam(to));
             } else {
-                params.set(`filter[${key}]`, String(value));
+                params.set(`filter[${key}]`, filterParam(value));
             }
         });
 
@@ -800,7 +819,7 @@
                 if (from) params.set(`filter[${key}_from]`, formatDateParam(from));
                 if (to) params.set(`filter[${key}_to]`, formatDateParam(to));
             } else {
-                params.set(`filter[${key}]`, String(value));
+                params.set(`filter[${key}]`, filterParam(value));
             }
         });
 

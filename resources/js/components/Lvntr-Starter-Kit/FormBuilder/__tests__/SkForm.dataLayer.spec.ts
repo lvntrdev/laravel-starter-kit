@@ -182,6 +182,60 @@ describe('SkForm — dependent optionsUrl race guard', () => {
         const childField = { key: 'child', type: 'select', optionsUrl: dependentConfig().fields[1].optionsUrl };
         expect(ctxOf(wrapper).getOptions(childField)).toEqual([{ label: 'Fresh B', value: 'fresh' }]);
     });
+
+    it('drops the in-flight request and its spinner when the URL becomes null', async () => {
+        const pending = deferred<Array<{ label: string; value: unknown }>>();
+        apiGet.mockImplementation(() => pending.promise);
+        const wrapper = mountForm(dependentConfig());
+        await flushPromises();
+        const childField = { key: 'child', type: 'select', optionsUrl: dependentConfig().fields[1].optionsUrl };
+        const isLoading = () => (ctxOf(wrapper) as unknown as { isLoading: (f: unknown) => boolean }).isLoading(childField);
+
+        wrapper.vm.setValue('parent', 'a');
+        await flushPromises();
+        expect(isLoading()).toBe(true);
+
+        wrapper.vm.setValue('parent', null);
+        await flushPromises();
+        expect(isLoading()).toBe(false);
+
+        pending.resolve([{ label: 'Stale A', value: 'stale' }]);
+        await flushPromises();
+        expect(ctxOf(wrapper).getOptions(childField)).toEqual([]);
+    });
+
+    it('an outdated URL snapshot does not reset or refetch a later field', async () => {
+        // Both children hang off the parent. While the first child's request for
+        // `a` is pending the parent moves to `b`; the `a` pass must not resume.
+        const slow = deferred<unknown[]>();
+        const urls: string[] = [];
+        apiGet.mockImplementation((url: string) => {
+            urls.push(url);
+            return url === '/one/a' ? slow.promise : Promise.resolve([]);
+        });
+        const child = (key: string) =>
+            FB.select()
+                .key(key)
+                .label(key)
+                .optionsUrl((values) => `/${key}/${values.parent}`);
+        const wrapper = mountForm(
+            FB.form()
+                .addFields(FB.inputText().key('parent').label('Parent'), child('one'), child('two'))
+                .build(),
+        );
+        await flushPromises();
+
+        wrapper.vm.setValue('parent', 'a');
+        await flushPromises();
+        wrapper.vm.setValue('parent', 'b');
+        await flushPromises();
+        wrapper.vm.setValue('two', 'picked');
+        slow.resolve([]);
+        await flushPromises();
+
+        expect(wrapper.vm.currentValues.two).toBe('picked');
+        expect(urls.at(-1)).toBe('/two/b');
+    });
 });
 
 describe('SkForm — checkbox-group sources options from optionsUrl', () => {

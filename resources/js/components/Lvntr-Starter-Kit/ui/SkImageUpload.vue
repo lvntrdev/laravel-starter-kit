@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { withBasePath } from '@/composables/useBasePath';
     import { computed, ref, watch } from 'vue';
     import { router } from '@inertiajs/vue3';
     import { useConfirm } from '@/composables/useConfirm';
@@ -99,7 +100,7 @@
             const body = new FormData();
             body.append(props.fieldName, file);
 
-            const response = await fetch(props.uploadUrl, {
+            const response = await fetch(withBasePath(props.uploadUrl), {
                 method: 'POST',
                 headers: csrf(),
                 credentials: 'same-origin',
@@ -124,7 +125,7 @@
         confirmDelete(async () => {
             uploading.value = true;
             try {
-                const response = await fetch(props.uploadUrl, {
+                const response = await fetch(withBasePath(props.uploadUrl), {
                     method: 'DELETE',
                     headers: csrf(),
                     credentials: 'same-origin',

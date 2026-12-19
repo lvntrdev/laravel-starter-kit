@@ -358,7 +358,7 @@ Her sayfa yüklenişinde Inertia shared props'tan global görünüm varsayılanl
 
 ### withBasePath() — Dahili
 
-`useBasePath.ts` dosyasından dışa aktarılır. Kendi URL'sini oluşturan ham `fetch`/`XMLHttpRequest` çağrıları için uygulamanın deploy alt-path'ini eklemek amacıyla vendor UI (zengin metin `EditorInput`, FileManager) tarafından kullanılır; Inertia navigasyonu base'i zaten otomatik olarak hesaba katar.
+`useBasePath.ts` dosyasından dışa aktarılır. Elle yazılmış kök-göreli URL'ye uygulamanın deploy alt-path'ini ekler. Ham `fetch`/`XMLHttpRequest`/`axios` çağrılarında ve elle yazılmış Inertia URL'lerinde (`router.post('/logout')`, `<Link href="/login">`) kullanın; aksi halde alt-path düşer. `useApi()` bunu zaten uygular. Wayfinder URL'leri prefix'i zaten taşır ve değiştirilmeden döner.
 
 - `withBasePath(path: string): string`
 

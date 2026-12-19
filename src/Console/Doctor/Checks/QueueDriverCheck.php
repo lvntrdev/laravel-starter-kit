@@ -46,8 +46,17 @@ class QueueDriverCheck implements DoctorCheck
 
         if ($driver === 'database') {
             try {
-                // jobs tablosunun varlığını kontrol et
-                DB::connection()->getSchemaBuilder()->hasTable('jobs');
+                $connection = config('queue.connections.database.connection')
+                    ?: config('database.default');
+                $table = (string) config('queue.connections.database.table', 'jobs');
+
+                if (! DB::connection($connection)->getSchemaBuilder()->hasTable($table)) {
+                    return DoctorReport::warn(
+                        $this->name(),
+                        (string) __('sk-doctor.queue_worker.database_table_missing', ['table' => $table]),
+                        (string) __('sk-doctor.queue_worker.database_table_missing_hint')
+                    );
+                }
 
                 return DoctorReport::ok(
                     $this->name(),

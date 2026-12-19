@@ -8,6 +8,7 @@ import roles from '@/routes/roles';
 import settings from '@/routes/settings';
 import users from '@/routes/users';
 import type { MenuItem } from '@/types';
+import { withBasePath } from '@/composables/useBasePath';
 
 export function useAdminMenu() {
     const allItems: MenuItem[] = [
@@ -65,7 +66,7 @@ export function useAdminMenu() {
             // sekmeli tek sayfa; rota paketten mount edilir (/sk-components).
             title: 'sk-menu.components',
             icon: 'pi pi-objects-column',
-            href: '/sk-components',
+            href: withBasePath('/sk-components'),
             role: 'system_admin',
         },
     ];

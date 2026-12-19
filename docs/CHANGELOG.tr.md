@@ -2,6 +2,31 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-19 — v13.11.0
+
+### Eklendi
+
+- **Loglarda kişisel veriler maskeleniyor.** Ad, e-posta, telefon ve adres kısaltılır (`Ay***`, `***67`); kimlik numarası, doğum tarihi, IBAN, kart numarası ve parolalar, log dosyasına veya activity log'a yazılmadan önce `***` olur. Yeni projelerde açıktır; mevcut projede `.env` dosyasına `STARTER_KIT_LOG_MASKING=true` ekleyin. Alan listelerini `config/starter-kit.php` içinden değiştirebilirsiniz.
+- **Log araması context'e de bakar**; bir kaydı sipariş numarasıyla veya sınıf adıyla bulabilirsiniz.
+- **Kullanıcı taklidi daha kolay denetlenir.** Başka bir kullanıcı adına yapılan her işlemde, işlemi gerçekte yapan kişi de kaydedilir.
+
+### Değişti
+
+- **Parola değişince kullanıcının diğer oturumları kapanır** ve kişisel erişim token'ları dahil API token'ları iptal edilir. Kullanıcı silmek de aynısını yapar.
+- **Config cache dosyası artık kayıtlı gizli değerleri içermez.** Eski dosyayı yenilemek için güncellemeden sonra bir kez `php artisan config:cache` çalıştırın.
+- Sistem rollerinin adı artık değiştirilemez.
+- Dosyalar taşınırken aktif depolama diski değiştirilemez; bir sağlayıcı ancak bütün alanları doluysa etkinleştirilebilir.
+
+### Düzeltildi
+
+- Ayarlar > E-posta'daki SMTP şifreleme seçimi artık gerçekten uygulanıyor.
+- Alt dizinde çalışan uygulamalar her sayfada doğru URL kullanıyor.
+- Dosya yöneticisinde toplu işlemler, klasör işlemleri ve çoklu indirme daha güvenilir.
+- İçerik dili, çevrilebilir alan, tablo tarih filtresi ve form düzeltmeleri.
+- `make:sk-domain`, `sk:install`, `sk:eject` ve `sk:doctor` düzeltmeleri.
+
+Düzeltmelerin bir kısmı projenizdeki dosyalardadır; almak için `php artisan sk:update` çalıştırın ve yükseltme rehberine bakın.
+
 ## 2026-12-13 — v13.10.0
 
 ### Eklendi

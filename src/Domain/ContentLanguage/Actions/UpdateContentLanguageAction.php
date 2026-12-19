@@ -29,6 +29,12 @@ class UpdateContentLanguageAction extends BaseAction
         $model = DB::transaction(function () use ($model, $dto): ContentLanguage {
             $attributes = $dto->toArray();
 
+            // Decided on the locked current row, not the route-bound instance:
+            // a concurrent promotion to default would otherwise slip past the
+            // guard (same as DeleteContentLanguageAction).
+            $model = ContentLanguage::query()->whereKey($model->getKey())->lockForUpdate()->firstOrFail();
+            $previousCode = $model->code;
+
             $this->guardLastDefault($model, $attributes);
 
             // A default language must remain active.
@@ -37,6 +43,11 @@ class UpdateContentLanguageAction extends BaseAction
             }
 
             $model->update($attributes);
+
+            // Languages falling back to this one follow it to its new code.
+            if ($model->code !== $previousCode) {
+                ContentLanguage::query()->where('fallback_code', $previousCode)->update(['fallback_code' => $model->code]);
+            }
 
             if ($model->is_default) {
                 $this->demoteOtherDefaults($model->id);

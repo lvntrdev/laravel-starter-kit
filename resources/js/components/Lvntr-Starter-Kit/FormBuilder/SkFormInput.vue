@@ -475,7 +475,7 @@
      * reports everything that was skipped.
      */
     function addFiles(incoming: File[]): void {
-        if (props.disabled || !incoming.length) return;
+        if (forcedDisabled.value || !incoming.length) return;
 
         const config = asFileUpload.value;
         // `accept` filters BEFORE the single-file slice: a drop whose first item is
@@ -540,7 +540,7 @@
     }
 
     function handleDragOver(): void {
-        if (props.disabled) return;
+        if (forcedDisabled.value) return;
         isDragOver.value = true;
     }
 
@@ -550,7 +550,7 @@
 
     function handleDrop(event: DragEvent): void {
         isDragOver.value = false;
-        if (props.disabled) return;
+        if (forcedDisabled.value) return;
 
         const dropped = Array.from(event.dataTransfer?.files ?? []);
         if (dropped.length) addFiles(dropped);
@@ -1117,7 +1117,7 @@
                 class="sk-fb__upload-zone"
                 :class="[
                     invalid ? 'sk-fb__upload-zone--invalid' : '',
-                    disabled ? 'sk-fb__upload-zone--disabled' : '',
+                    forcedDisabled ? 'sk-fb__upload-zone--disabled' : '',
                     isDragOver ? 'sk-fb__upload-zone--dragover' : '',
                 ]"
                 @dragenter.prevent="handleDragOver"
@@ -1146,7 +1146,7 @@
                     class="hidden"
                     :accept="asFileUpload.accept"
                     :multiple="asFileUpload.multiple"
-                    :disabled="disabled"
+                    :disabled="forcedDisabled"
                     @change="handleFileSelect"
                 >
             </label>
@@ -1194,7 +1194,7 @@
                         </p>
                     </div>
                     <button
-                        v-if="!disabled"
+                        v-if="!forcedDisabled"
                         type="button"
                         class="sk-fb__file-remove"
                         @click="removeExistingFile(media)"
@@ -1245,7 +1245,7 @@
                             {{ formatFileSize(item.file.size) }}
                         </p>
                     </div>
-                    <button v-if="!disabled" type="button" class="sk-fb__file-remove" @click="removeNewFile(index)">
+                    <button v-if="!forcedDisabled" type="button" class="sk-fb__file-remove" @click="removeNewFile(index)">
                         <i class="pi pi-times text-sm" />
                     </button>
                 </div>
@@ -1319,7 +1319,7 @@
                 icon="pi pi-refresh"
                 severity="primary"
                 variant="text"
-                :disabled="disabled"
+                :disabled="forcedDisabled"
                 :aria-label="$t('sk-common.generate_password')"
                 @click="handleGeneratePassword"
             />

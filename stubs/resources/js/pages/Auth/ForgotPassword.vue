@@ -2,6 +2,7 @@
     import { ref } from 'vue';
     import { useForm } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
     import TurnstileWidget from '@lvntr/components/ui/TurnstileWidget.vue';
 
     interface Props {
@@ -17,20 +18,20 @@
     });
 
     const submit = () => {
-        form.post('/forgot-password', {
+        form.post(withBasePath('/forgot-password'), {
             onFinish: () => turnstileRef.value?.reset(),
         });
     };
 </script>
 
 <template>
-  <AuthLayout title="Forgot Password">
+  <AuthLayout :title="$t('sk-auth.forgot_password.title')">
     <template #header>
       <h2 class="auth-title">
-        Forgot Password
+        {{ $t('sk-auth.forgot_password.heading') }}
       </h2>
       <p class="auth-subtitle">
-        Enter your email address and we will send you a password reset link.
+        {{ $t('sk-auth.forgot_password.subtitle') }}
       </p>
     </template>
 
@@ -51,14 +52,14 @@
         <label
           for="email"
           class="auth-form__label"
-        > Email </label>
+        >{{ $t('sk-auth.forgot_password.email_label') }}</label>
         <IconField>
           <InputIcon class="pi pi-envelope" />
           <InputText
             id="email"
             v-model="form.email"
             type="email"
-            placeholder="example@email.com"
+            :placeholder="$t('sk-auth.forgot_password.email_placeholder')"
             :invalid="!!form.errors.email"
             autocomplete="email"
             autofocus
@@ -88,7 +89,7 @@
       <!-- Submit -->
       <Button
         type="submit"
-        label="Send Reset Link"
+        :label="$t('sk-auth.forgot_password.submit')"
         icon="pi pi-envelope"
         :loading="form.processing"
         class="auth-form__submit"
@@ -97,10 +98,10 @@
 
     <template #footer>
       <a
-        href="/login"
+        :href="withBasePath('/login')"
         class="auth-link"
-        @click.prevent="$inertia.visit('/login')"
-      > Back to sign in </a>
+        @click.prevent="$inertia.visit(withBasePath('/login'))"
+      >{{ $t('sk-auth.forgot_password.back_to_login') }}</a>
     </template>
   </AuthLayout>
 </template>

@@ -24,6 +24,7 @@
     import FileGrid from './components/FileGrid.vue';
     import FileManagerSidebar from './components/FileManagerSidebar.vue';
     import FolderTree from './components/FolderTree.vue';
+    import { triggerDownloads } from './composables/triggerDownloads';
     import { useFileManager } from './composables/useFileManager';
     import { usePageHeaderHost } from '../ui/usePageHeaderHost';
     import { folderPaletteAt, paletteForMime } from './palette';
@@ -1028,10 +1029,14 @@
         });
     }
 
-    function downloadFile(file: FileItem): void {
+    function downloadUrl(file: FileItem): string {
         const params = new URLSearchParams({ context: props.context });
         if (props.contextId) params.set('context_id', props.contextId);
-        window.location.href = withBasePath(`/file-manager/files/${file.id}/download?${params.toString()}`);
+        return withBasePath(`/file-manager/files/${file.id}/download?${params.toString()}`);
+    }
+
+    function downloadFile(file: FileItem): void {
+        window.location.href = downloadUrl(file);
     }
 
     // ── Selection helpers ────────────────────────────────────────
@@ -1187,10 +1192,8 @@
             });
             return;
         }
-        for (const src of fileItems) {
-            const file = fileItemById(src.id);
-            if (file) downloadFile(file);
-        }
+        const files = fileItems.map((src) => fileItemById(src.id)).filter((file) => !!file);
+        triggerDownloads(files.map(downloadUrl));
     }
 
     function bulkShare(): void {

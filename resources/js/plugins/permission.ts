@@ -1,5 +1,5 @@
 // resources/js/plugins/permission.ts
-import type { App, Directive } from 'vue';
+import type { App, Directive, VNode } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import type { SharedPageProps } from '@/types';
 
@@ -52,8 +52,30 @@ function restoreElement(el: PermissionEl): void {
     }
 }
 
+/**
+ * A directive cannot drop an element from the SSR markup, only add attributes
+ * to it, so a denied element is rendered `hidden` until `mounted` removes it.
+ * Its content is still in the HTML: gate anything confidential with `v-if`.
+ */
+function ssrProps(binding: { value: string | string[]; arg?: string }, owned: string[]): Record<string, unknown> {
+    const required = Array.isArray(binding.value) ? binding.value : [binding.value];
+    const allowed =
+        binding.arg === 'any' ? required.some((r) => owned.includes(r)) : required.every((r) => owned.includes(r));
+
+    return allowed ? {} : { hidden: true };
+}
+
+/** Take back the SSR `hidden`, which hydration leaves on the element, unless the template sets its own. */
+function clearSsrHidden(el: PermissionEl, vnode: VNode): void {
+    if (!vnode.props || !('hidden' in vnode.props)) {
+        el.removeAttribute('hidden');
+    }
+}
+
 const vCan: Directive<PermissionEl, string | string[]> = {
-    mounted(el, binding) {
+    getSSRProps: (binding) => ssrProps(binding, getPermissions(usePage())),
+    mounted(el, binding, vnode) {
+        clearSsrHidden(el, vnode);
         const page = usePage();
         const permissions = getPermissions(page);
         const perms = Array.isArray(binding.value) ? binding.value : [binding.value];
@@ -86,7 +108,9 @@ const vCan: Directive<PermissionEl, string | string[]> = {
 };
 
 const vRole: Directive<PermissionEl, string | string[]> = {
-    mounted(el, binding) {
+    getSSRProps: (binding) => ssrProps(binding, getRoles(usePage())),
+    mounted(el, binding, vnode) {
+        clearSsrHidden(el, vnode);
         const page = usePage();
         const roles = getRoles(page);
         const requiredRoles = Array.isArray(binding.value) ? binding.value : [binding.value];

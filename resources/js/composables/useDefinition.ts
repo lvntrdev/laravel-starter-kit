@@ -1,3 +1,5 @@
+import { withBasePath } from './useBasePath';
+
 export interface EnumItem {
     value: string | number;
     label: string;
@@ -94,7 +96,7 @@ export function useDefinition() {
         const url = `/definitions?keys=${encodeURIComponent(missing.join(','))}`;
 
         try {
-            const res = await fetch(url, {
+            const res = await fetch(withBasePath(url), {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 credentials: 'same-origin',
             });
@@ -123,7 +125,7 @@ export function useDefinition() {
 
         fetchPromise = (async () => {
             try {
-                const res = await fetch('/definitions', {
+                const res = await fetch(withBasePath('/definitions'), {
                     headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     credentials: 'same-origin',
                 });

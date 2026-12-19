@@ -26,10 +26,16 @@
 |
 */
 
+use App\Http\Middleware\EnsurePasswordNotExpired;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
 use Lvntr\StarterKit\Tests\Stubs\ModuleRouteRegistryProbe;
+
+// Consumer-owned; the registry adds it to every vendor module tier when present.
+if (! class_exists(EnsurePasswordNotExpired::class)) {
+    require_once dirname(__DIR__, 3).'/stubs/app/Http/Middleware/EnsurePasswordNotExpired.php';
+}
 
 /**
  * Look up a named route after dynamic registration.
@@ -255,7 +261,8 @@ it('(d) keeps the share endpoint defined and auth-exempt (K1)', function (): voi
     expect($excluded)->toContain('auth')
         ->and($excluded)->toContain('verified')
         ->and($excluded)->toContain('auth:sanctum')
-        ->and($excluded)->toContain('auth:api');
+        ->and($excluded)->toContain('auth:api')
+        ->and($excluded)->toContain(EnsurePasswordNotExpired::class);
 });
 
 it('(f) carries the sk-components descriptor and its loader mounts the role-gated showcase route', function (): void {
@@ -265,7 +272,7 @@ it('(f) carries the sk-components descriptor and its loader mounts the role-gate
     $sk = collect($descriptors)->firstWhere('name', 'sk-components');
 
     expect($sk)->not->toBeNull('sk-components must be a registry entry');
-    expect($sk['middleware'])->toBe(['web', 'auth', 'verified']);
+    expect($sk['middleware'])->toBe(['web', 'auth', 'verified', EnsurePasswordNotExpired::class]);
     expect($sk['loader'])->toBeInstanceOf(Closure::class);
     expect($sk['overrideStubs'])->toBe([
         base_path('routes/web/sk-components-route.php'),
@@ -374,7 +381,7 @@ it('(e) production registry carries the file-manager descriptor with its real ti
     $fm = collect($descriptors)->firstWhere('name', 'file-manager');
 
     expect($fm)->not->toBeNull('file-manager must be the first registry entry');
-    expect($fm['middleware'])->toBe(['web', 'auth', 'verified']);
+    expect($fm['middleware'])->toBe(['web', 'auth', 'verified', EnsurePasswordNotExpired::class]);
     expect($fm['loader'])->toBeInstanceOf(Closure::class);
 
     // Override stubs match the consumer orchestrator contract 1:1.

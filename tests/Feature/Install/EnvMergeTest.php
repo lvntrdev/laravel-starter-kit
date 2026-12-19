@@ -260,3 +260,14 @@ it('writes through a symlinked .env instead of replacing the link', function ():
     rmdir($dir.'/shared');
     rmdir($dir);
 });
+
+it('replaces only exact stock values and needs redis for the cache store', function (string $env, bool $redis, string $expected): void {
+    $method = new ReflectionMethod(InstallCommand::class, 'upgradeStockEnvValues');
+
+    expect($method->invoke(new InstallCommand, $env, $redis))->toBe($expected);
+})->with([
+    'redis up' => ["LOG_STACK=single\nCACHE_STORE=database\nSESSION_DRIVER=database\n", true, "LOG_STACK=daily\nCACHE_STORE=redis\nSESSION_DRIVER=database\n"],
+    'redis down' => ["LOG_STACK=single\nCACHE_STORE=database\n", false, "LOG_STACK=daily\nCACHE_STORE=database\n"],
+    'operator values' => ["LOG_STACK=single,slack\nCACHE_STORE=file\n# LOG_STACK=single\n", true, "LOG_STACK=single,slack\nCACHE_STORE=file\n# LOG_STACK=single\n"],
+    'crlf' => ["LOG_STACK=single\r\nCACHE_STORE=database\r\n", true, "LOG_STACK=daily\r\nCACHE_STORE=redis\r\n"],
+]);

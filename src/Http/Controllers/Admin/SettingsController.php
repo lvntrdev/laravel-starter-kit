@@ -93,7 +93,15 @@ class SettingsController extends Controller
     {
         $action->execute(AuthSettingsDTO::fromArray($request->validated()));
 
-        return back()->with('success', __('sk-setting.flash.auth'));
+        // Fortify binds its feature routes at boot; a route cache freezes the
+        // set it was built with, so a feature switched on here gets no route
+        // until the cache is rebuilt (switching off is still enforced per
+        // request by the action/route guards).
+        $response = back()->with('success', __('sk-setting.flash.auth'));
+
+        return app()->routesAreCached()
+            ? $response->with('warning', __('sk-setting.flash.auth_route_cache'))
+            : $response;
     }
 
     /**

@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { router } from '@inertiajs/vue3';
     import { useConfirm } from '@/composables/useConfirm';
+    import { withBasePath } from '@/composables/useBasePath';
     import { trans } from 'laravel-vue-i18n';
     import SkCard from './SkCard.vue';
 
@@ -80,7 +81,7 @@
             const xsrf = getCsrfToken();
             if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
 
-            const response = await fetch(props.uploadUrl, {
+            const response = await fetch(withBasePath(props.uploadUrl), {
                 method: 'POST',
                 headers,
                 credentials: 'same-origin',
@@ -112,7 +113,7 @@
                 const xsrf = getCsrfToken();
                 if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
 
-                const response = await fetch(props.deleteUrl, {
+                const response = await fetch(withBasePath(props.deleteUrl), {
                     method: 'DELETE',
                     headers,
                     credentials: 'same-origin',

@@ -26,6 +26,8 @@ Bu yapı `spatie/laravel-activitylog` üzerine inşa edilmiştir. Proje, Spatie'
 
 User create, update ve delete aksiyonları artık özel domain event'leri de dispatch eder. Böylece admin tarafındaki kullanıcı yönetimi değişiklikleri, rol değişimleri ve silme olayları dahil olmak üzere audit log akışına yeniden güvenilir biçimde düşer; boş/no-op update'ler ise atlanır.
 
+Bu satırlardaki kişisel veriler otomatik maskelenebilir; bkz. [Kişisel verileri maskeleme](logs.tr.md#kişisel-verileri-maskeleme).
+
 ## Arayüz Katmanı
 
 Admin panelde genelde şunlar yer alır:

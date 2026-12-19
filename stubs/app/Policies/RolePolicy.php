@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Domain\Role\Queries\CanManageRoleQuery;
 use App\Models\Role;
 use App\Models\User;
 
@@ -32,11 +33,19 @@ class RolePolicy
 
     public function update(User $actor, Role $role): bool
     {
-        return $actor->can('roles.update');
+        return $actor->can('roles.update') && $this->outranks($actor, $role);
     }
 
     public function delete(User $actor, Role $role): bool
     {
-        return $actor->can('roles.delete');
+        return $actor->can('roles.delete') && $this->outranks($actor, $role);
+    }
+
+    /**
+     * Rank hierarchy — the same query the role screens run.
+     */
+    private function outranks(User $actor, Role $role): bool
+    {
+        return app(CanManageRoleQuery::class)->check($actor, $role);
     }
 }

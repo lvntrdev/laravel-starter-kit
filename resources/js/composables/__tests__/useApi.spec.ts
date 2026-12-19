@@ -22,10 +22,11 @@ describe('useApi — application base path', () => {
         window.history.replaceState({}, '', '/admin/admin/files');
     });
 
-    it('prefixes every app-root-relative URL and leaves non-app URLs unchanged', async () => {
+    it('prefixes app-root-relative URLs once and leaves already-prefixed and non-app URLs unchanged', async () => {
         const api = useApi({ toast: false });
 
         await api.get('/file-manager/tree');
+        // What Wayfinder generates when APP_URL carries the sub-path.
         await api.get('/admin/users/1/data');
         await api.get('https://cdn.example.test/file-manager/tree');
         await api.get('//cdn.example.test/file-manager/tree');
@@ -33,7 +34,7 @@ describe('useApi — application base path', () => {
 
         expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
             '/admin/file-manager/tree',
-            '/admin/admin/users/1/data',
+            '/admin/users/1/data',
             'https://cdn.example.test/file-manager/tree',
             '//cdn.example.test/file-manager/tree',
             'file-manager/tree',

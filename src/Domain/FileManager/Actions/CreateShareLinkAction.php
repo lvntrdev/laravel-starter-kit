@@ -6,6 +6,7 @@ namespace Lvntr\StarterKit\Domain\FileManager\Actions;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\CreateShareLinkDTO;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\ShareLinkResultDTO;
 use Lvntr\StarterKit\Domain\FileManager\Models\ShareLink;
@@ -45,7 +46,9 @@ class CreateShareLinkAction extends FileManagerAction
         $url = URL::temporarySignedRoute(
             'file-manager.share.show',
             $expiresAt,
-            ['media' => $dto->media->getKey()],
+            // The nonce makes every link its own: without it two links made for the
+            // same file in the same second are one URL, and revoking one kills both.
+            ['media' => $dto->media->getKey(), 'n' => Str::random(8)],
         );
 
         // Signature parametresini URL'den çıkar ve hash'le.
@@ -53,12 +56,12 @@ class CreateShareLinkAction extends FileManagerAction
         $tokenHash = $this->extractTokenHash($url);
 
         // Link kaydı URL dönmeden ÖNCE yazılır: kaydı olmayan link dışarı çıkmaz.
-        // Aynı medya + aynı expiry saniyesi birebir aynı URL'yi üretir;
-        // createOrFirst bunu unique-violation 500'üne çevirmeden mevcut satırı döner.
-        ShareLink::createOrFirst(
-            ['media_id' => $dto->media->getKey(), 'signed_token_hash' => $tokenHash],
-            ['expires_at' => $expiresAt, 'created_by_user_id' => $dto->createdByUserId],
-        );
+        ShareLink::create([
+            'media_id' => $dto->media->getKey(),
+            'signed_token_hash' => $tokenHash,
+            'expires_at' => $expiresAt,
+            'created_by_user_id' => $dto->createdByUserId,
+        ]);
 
         // Audit sink (Task 8): üretilen paylaşım linki admin ActivityLog
         // UI'ında görünür. İmzalı URL ve signature/token hash KASITLI olarak

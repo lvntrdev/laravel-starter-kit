@@ -26,9 +26,11 @@
 
 use App\Models\Setting;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Foundation\Console\ConfigCacheCommand as FrameworkConfigCacheCommand;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Lvntr\StarterKit\Console\Commands\ConfigCacheCommand;
 use Lvntr\StarterKit\Domain\Setting\SettingService;
 use Lvntr\StarterKit\Support\Encryption\DataCrypt;
 use Lvntr\StarterKit\Tests\Stubs\TestSetting;
@@ -191,4 +193,24 @@ it('drops the legacy v1 settings cache key the first time the v2 snapshot is bui
 
     expect(Cache::has('settings'))->toBeFalse();
     expect(Cache::has(SettingService::CACHE_KEY))->toBeTrue();
+});
+
+// ── G) `config:cache` never sees a stored setting ───────────────────────────
+
+it('reads no stored setting while the config snapshot is taken', function (): void {
+    $this->service->setValue('mail.password', 'smtp-secret');
+
+    $during = SettingService::withoutStoredSettings(fn (): array => [
+        $this->service->allGrouped(),
+        $this->service->getValue('mail.password'),
+        $this->service->getGroup('mail'),
+    ]);
+
+    expect($during)->toBe([[], null, []])
+        ->and(SettingService::storedSettingsSuspended())->toBeFalse()
+        ->and($this->service->getValue('mail.password'))->toBe('smtp-secret');
+});
+
+it('swaps the framework config:cache command for the settings-safe one', function (): void {
+    expect(app(FrameworkConfigCacheCommand::class))->toBeInstanceOf(ConfigCacheCommand::class);
 });

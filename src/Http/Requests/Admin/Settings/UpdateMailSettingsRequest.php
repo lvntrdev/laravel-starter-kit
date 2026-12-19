@@ -32,7 +32,7 @@ class UpdateMailSettingsRequest extends FormRequest
             'port' => ['required_if:mailer,smtp', 'nullable', 'integer', 'min:1', 'max:65535'],
             'username' => ['required_if:mailer,smtp', 'nullable', 'string', 'max:255'],
             'password' => $passwordRules,
-            'encryption' => ['required_if:mailer,smtp', 'string', 'in:none,tls,ssl'],
+            'encryption' => ['required_if:mailer,smtp', 'nullable', 'string', 'in:none,tls,ssl'],
             'from_address' => ['required', 'email', 'max:255'],
             'from_name' => ['required', 'string', 'max:255'],
             'reply_to' => ['nullable', 'email', 'max:255'],

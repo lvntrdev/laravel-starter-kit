@@ -44,6 +44,24 @@ describe('useFileManager', () => {
         expect(fm.loading.contents).toBe(false);
     });
 
+    it('returns to the root when the open folder is deleted', async () => {
+        const fm = useFileManager({ context: 'admin' });
+
+        const open = fm.loadContents('a');
+        resolvers[0].resolve(contents('from-a'));
+        await open;
+
+        const deleted = fm.deleteFolder('a');
+        await flushPromises();
+        resolvers[1].resolve({ tree: [] });
+        await flushPromises();
+
+        expect(new URLSearchParams(resolvers[2].url.split('?')[1]).get('folder_id')).toBeNull();
+        resolvers[2].resolve(contents('root'));
+        await deleted;
+        expect(fm.currentFolderId.value).toBeNull();
+    });
+
     it('keeps the trash view when sorting', async () => {
         const fm = useFileManager({ context: 'admin' });
 
@@ -164,5 +182,24 @@ describe('useFileManager', () => {
         expect(fm.pendingUploads.value[0].error).toBe('sk-file-manager.errors.network_error');
 
         vi.unstubAllGlobals();
+    });
+
+    it.each(['bulkDelete', 'bulkForceDelete'] as const)('%s reloads the tree and stays in trash', async (action) => {
+        const fm = useFileManager({ context: 'admin' });
+        const trash = fm.loadTrash();
+        resolvers[0].resolve(contents('trashed'));
+        await trash;
+        fm.toggleSelect('file', 'trashed');
+
+        const deletion = fm[action]();
+        await flushPromises();
+        expect(resolvers[1].url).toContain('/file-manager/tree');
+        resolvers[1].resolve({ tree: [] });
+        await flushPromises();
+        expect(resolvers[2].url).toContain('/file-manager/trash/contents');
+        resolvers[2].resolve(contents('left'));
+        await deletion;
+
+        expect(fm.currentView.value).toBe('trash');
     });
 });

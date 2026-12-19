@@ -3,6 +3,9 @@
 namespace Lvntr\StarterKit\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Lvntr\StarterKit\Console\Commands\Concerns\RefusesPackageSourceTree;
@@ -1602,6 +1605,20 @@ PHP);
         $dtApiMethod = '';
         $resourceImport = '';
         $dataBody = "return to_api(\${$v});";
+        $idProp = Str::camel($this->dn).'Id';
+
+        // Full mode ships no Show page, so (like the kit's Users screen) it gets
+        // no show() action either; see the matching route in appendAdminRoutes().
+        $showMethod = $this->vueMode === 'full' ? '' : <<<METHOD
+
+    public function show({$this->dn} \${$v}): Response
+    {
+        return Inertia::render('{$showPage}', [
+            '{$v}' => \${$v},
+        ]);
+    }
+
+METHOD;
 
         if ($this->vueMode === 'full') {
             $queriesNamespace = $this->domainClassNamespace('Queries');
@@ -1664,18 +1681,11 @@ class {$this->dn}Controller extends Controller
     {
         {$dataBody}
     }
-
-    public function show({$this->dn} \${$v}): Response
-    {
-        return Inertia::render('{$showPage}', [
-            '{$v}' => \${$v},
-        ]);
-    }
-
+{$showMethod}
     public function edit({$this->dn} \${$v}): Response
     {
         return Inertia::render('{$editPage}', [
-            '{$v}' => \${$v},
+            '{$idProp}' => (string) \${$v}->id,
         ]);
     }
 
@@ -1857,6 +1867,8 @@ PHP);
             ? "\n    Route::get('dt', 'dtApi')->name('dtApi');"
             : '';
 
+        $exceptShow = $this->vueMode === 'full' ? "->except(['show'])" : '';
+
         $routeParam = '{'.$this->dnSnake.'}';
 
         $stub = <<<PHP
@@ -1869,7 +1881,7 @@ Route::prefix('{$this->dnPSnake}')->name('{$this->dnPSnake}.')->controller({$thi
     Route::get('{$routeParam}/data', 'data')->name('data');
 });
 
-Route::resource('{$this->dnPSnake}', {$this->dn}Controller::class);
+Route::resource('{$this->dnPSnake}', {$this->dn}Controller::class){$exceptShow};
 
 PHP;
 
@@ -1996,6 +2008,7 @@ VUE;
         $rn = $this->dnPSnake;
         $dn = $this->dn;
         $dnCamel = Str::camel($this->dn);
+        $idAttribute = Str::kebab($dnCamel).'-id';
         $routeImport = Str::camel($this->dnPSnake);
         $formComponent = "{$dn}Form";
         $formImportPath = "@/pages/{$this->inertiaPagePath("components/{$formComponent}.vue")}";
@@ -2120,7 +2133,7 @@ VUE);
 
 <template>
     <AdminLayout title="{$rn}" :subtitle="{$dnCamel}Id" :back-url="true">
-        <{$formComponent} :{$v}-id="{$dnCamel}Id" />
+        <{$formComponent} :{$idAttribute}="{$dnCamel}Id" />
     </AdminLayout>
 </template>
 
@@ -2654,12 +2667,12 @@ class {$this->dn}Policy
 
     public function viewAny(User \$user): bool
     {
-        return \$user->can('{$this->dnPSnake}.view');
+        return \$user->can('{$this->dnPSnake}.read');
     }
 
     public function view(User \$user, {$this->dn} \${$this->dnSnake}): bool
     {
-        return \$user->can('{$this->dnPSnake}.view');
+        return \$user->can('{$this->dnPSnake}.read');
     }
 
     public function create(User \$user): bool
@@ -2686,6 +2699,9 @@ PHP;
     private function createFactory(): void
     {
         $path = database_path("factories/{$this->domainPath}Factory.php");
+        // Mirrors the model's sub-namespace: Laravel resolves the factory of
+        // App\Models\School\Student as Database\Factories\School\StudentFactory.
+        $factoryNamespace = rtrim('Database\\Factories\\'.$this->domainDirectoryNamespace(), '\\');
         $modelNamespace = "App\\Models\\{$this->domainNamespace}";
 
         $fakeFields = collect($this->fields)
@@ -2695,7 +2711,7 @@ PHP;
         $stub = <<<PHP
 <?php
 
-namespace Database\Factories;
+namespace {$factoryNamespace};
 
 use {$modelNamespace};
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -2703,7 +2719,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /**
  * @extends Factory<{$this->dn}>
  */
-class {$this->domainPath}Factory extends Factory
+class {$this->dn}Factory extends Factory
 {
     protected \$model = {$this->dn}::class;
 
@@ -2925,6 +2941,13 @@ PHP;
     {
         $type = $rel['type'];
         $related = $rel['related'];
+
+        // A nested model lives in App\Models\{Sub}; a bare `User::class` there
+        // would mean App\Models\{Sub}\User.
+        if ($this->domainDirectoryNamespace() !== '' && class_exists("App\\Models\\{$related}")) {
+            $related = "\\App\\Models\\{$related}";
+        }
+
         $name = $rel['name'];
 
         return match ($type) {
@@ -2961,7 +2984,7 @@ PHP,
 
     /**
      * Add FK columns and morph columns to the generated migration file.
-     * Only belongsTo adds a foreignId column. hasMany does not (FK is on the other side).
+     * Only belongsTo adds a foreign key column. hasMany does not (FK is on the other side).
      * morphTo adds a morphs() column pair.
      */
     private function applyRelationsToMigration(): void
@@ -2984,7 +3007,7 @@ PHP,
         foreach ($this->relations as $rel) {
             if ($rel['type'] === 'belongsTo') {
                 $fkColumn = Str::snake($rel['related']).'_id';
-                $line = "            \$table->foreignId('{$fkColumn}')->constrained()->cascadeOnDelete();";
+                $line = "            \$table->{$this->foreignKeyMethod($rel['related'])}('{$fkColumn}')->constrained()->cascadeOnDelete();";
 
                 if (! str_contains($content, $line)) {
                     $extra .= "{$line}\n";
@@ -3014,6 +3037,27 @@ PHP,
 
         file_put_contents($migPath, $content);
         $this->line('  ✓ Migration updated with relation columns.');
+    }
+
+    /**
+     * Blueprint method whose column type matches the related model's primary key.
+     * A related model that does not exist yet keeps Laravel's bigint default.
+     */
+    private function foreignKeyMethod(string $related): string
+    {
+        $class = "App\\Models\\{$related}";
+
+        if (! is_subclass_of($class, Model::class)) {
+            return 'foreignId';
+        }
+
+        $traits = class_uses_recursive($class);
+
+        return match (true) {
+            isset($traits[HasUlids::class]) => 'foreignUlid',
+            isset($traits[HasUuids::class]), (new $class)->getKeyType() === 'string' => 'foreignUuid',
+            default => 'foreignId',
+        };
     }
 
     /**

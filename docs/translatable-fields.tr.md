@@ -1,6 +1,6 @@
 # Çevrilebilir Alanlar
 
-FormBuilder'ın çevrilebilir alan tipleri, çok dilli metinleri tek bir JSON veritabanı kolonunda düzenlemenizi sağlar. Aktif diller `general.languages` ayarından okunur; Ayarlar'da dil ekleyip çıkardığınızda tüm çevrilebilir formlar bir sonraki sayfa yüklemede buna göre güncellenir.
+FormBuilder'ın çevrilebilir alan tipleri, çok dilli metinleri tek bir JSON veritabanı kolonunda düzenlemenizi sağlar. Aktif diller, panelin kendi dillerinden ayrı olan Ayarlar -> İçerik Dilleri (`content_languages` tablosu) üzerinden okunur; dil ekleyip çıkardığınızda tüm çevrilebilir formlar bir sonraki sayfa yüklemede buna göre güncellenir.
 
 ## Ne Sağlar?
 
@@ -186,7 +186,7 @@ return DatatableQueryBuilder::for(Product::class)
 
 ## Ayarlar ile Etkileşim
 
-Çevrilebilir alanlar aktif dilleri Ayarlar -> Genel (`general.languages`) üzerinden okur. Kullanıcı Ayarlar'ı kaydettiğinde Settings cache'i otomatik temizlenir.
+Form input'ları, `HasTranslatableRules` ve `TranslatableQueryHelpers` aktif dilleri Ayarlar -> İçerik Dilleri üzerinden okur. Varsayılan içerik dili birincil (zorunlu) locale'dir. Tablo yoksa veya boşsa panel dillerine (`general.languages`) düşülür. Liste önbelleğe alınır ve her değişiklikte temizlenir.
 
 Dil eklendiğinde bir sonraki render'da yeni locale input'u görünür. Mevcut kayıtlar yeni locale için siz backfill yapana kadar eski JSON yapısını korur.
 

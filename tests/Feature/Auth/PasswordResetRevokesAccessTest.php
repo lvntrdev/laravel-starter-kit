@@ -46,9 +46,11 @@
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Events\PasswordUpdatedViaController;
 use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;
 use Lvntr\StarterKit\Domain\User\Listeners\RevokeCredentialsOnPasswordReset;
 
@@ -376,3 +378,76 @@ it('does not fail a reset whose event carries something that is not an authentic
 
     expect(prrCredentialsLive($user, $tokenId))->toBeTrue();
 });
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 5. The other two doors: a password CHANGE and a deleted account
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('revokes everything on a password change except the session it was made from', function (): void {
+    $user = prrUser();
+    $tokenId = prrCredentials($user);
+    $current = prrSession($user->getKey());
+
+    $session = app('session')->driver('array');
+    $session->setId($current);
+    $request = Request::create('/user/password', 'PUT');
+    $request->setLaravelSession($session);
+    app()->instance('request', $request);
+
+    event(new PasswordUpdatedViaController($user));
+
+    expect(DB::table('oauth_access_tokens')->where('id', $tokenId)->value('revoked'))->toBeTruthy()
+        ->and(DB::table('oauth_refresh_tokens')->where('access_token_id', $tokenId)->value('revoked'))->toBeTruthy()
+        ->and(DB::table('sessions')->where('user_id', $user->getKey())->pluck('id')->all())->toBe([$current]);
+});
+
+it('revokes everything when the account is deleted', function (): void {
+    $user = prrUser();
+    $tokenId = prrCredentials($user);
+
+    // The provider listens on the shipped class name; the fixture is a subclass.
+    event('eloquent.deleted: '.User::class, $user);
+
+    expect(prrCredentialsRevoked($user, $tokenId))->toBeTrue();
+});
+
+it('rotates the remember token on a soft delete, so a restore revives no cookie', function (): void {
+    $user = prrUser();
+    $user->forceFill(['remember_token' => 'synthetic-remember'])->saveQuietly();
+    // A narrowed SELECT leaves the column unloaded, not absent.
+    $user = PasswordResetUser::query()->select('id')->findOrFail($user->getKey());
+    $user->delete();
+
+    event('eloquent.deleted: '.User::class, $user);
+
+    expect(DB::table('password_reset_users')->where('id', $user->getKey())->value('remember_token'))
+        ->toBeString()->not->toBe('synthetic-remember');
+});
+
+it('leaves the session of an operator impersonating the account to the middleware', function (array $guards, int $kept): void {
+    config(['starter-kit.security.active_status_guards' => $guards]);
+    $user = prrUser();
+    prrCredentials($user);
+    DB::table('sessions')->insert([
+        'id' => 'operator-session',
+        'user_id' => $user->getKey(),
+        'payload' => base64_encode(serialize(['impersonator_id' => 'operator'])),
+        'last_activity' => time(),
+    ]);
+
+    // The key name in flashed input does not make a session an impersonating one.
+    DB::table('sessions')->insert([
+        'id' => 'lookalike-session',
+        'user_id' => $user->getKey(),
+        'payload' => base64_encode(serialize(['_old_input' => ['impersonator_id' => 'x'], 'note' => 'impersonator_id'])),
+        'last_activity' => time(),
+    ]);
+
+    app(RevokeUserAccessAction::class)->execute($user, 'active', 'inactive');
+
+    expect(DB::table('sessions')->where('user_id', $user->getKey())->pluck('id')->all())
+        ->toBe($kept === 1 ? ['operator-session'] : []);
+})->with([
+    'web guard enforced' => [['web', 'api'], 1],
+    'nothing would cut it later' => [['api'], 0],
+]);

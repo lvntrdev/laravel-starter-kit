@@ -6,6 +6,7 @@
 |--------------------------------------------------------------------------
 */
 
+use Illuminate\Support\Facades\Schema;
 use Lvntr\StarterKit\Console\Doctor\Checks\QueueDriverCheck;
 use Lvntr\StarterKit\Console\Doctor\DoctorStatus;
 
@@ -57,4 +58,21 @@ test('redis driver başarısız bağlantıda fail döner', function () {
 test('report name doğru', function () {
     $check = new QueueDriverCheck;
     expect($check->name())->toBe('Queue Driver');
+});
+
+test('database driver reports OK only when the configured jobs table exists', function () {
+    config()->set('queue.default', 'database');
+    // A dedicated connection: the default one is not where the jobs live.
+    config()->set('database.connections.queue_db', ['driver' => 'sqlite', 'database' => ':memory:']);
+    config()->set('queue.connections.database.connection', 'queue_db');
+    config()->set('queue.connections.database.table', 'custom_jobs');
+
+    $report = (new QueueDriverCheck)->run();
+
+    expect($report->status)->toBe(DoctorStatus::Warn)
+        ->and($report->message)->toContain('custom_jobs');
+
+    Schema::connection('queue_db')->create('custom_jobs', fn ($table) => $table->id());
+
+    expect((new QueueDriverCheck)->run()->status)->toBe(DoctorStatus::Ok);
 });

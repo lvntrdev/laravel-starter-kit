@@ -7,6 +7,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Route;
 use Lvntr\StarterKit\Domain\Impersonation\Actions\StopImpersonationAction;
 use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
@@ -79,6 +80,12 @@ class PreventDuringImpersonation
         'api-clients.store',
         'api-clients.update',
         'api-clients.destroy',
+        // Passport's own routes (/oauth/*): approving an authorization or a
+        // device code as the target issues access + refresh tokens that keep
+        // working after `leave`. GET authorize is included: it approves
+        // without a prompt when the client skips authorization. The token
+        // endpoint itself is sessionless and never reaches this guard.
+        'passport.*',
         // No nested impersonation (CanImpersonateQuery refuses it too).
         'impersonation.start',
     ];
@@ -107,6 +114,10 @@ class PreventDuringImpersonation
         if ($this->impersonatorRevoked()) {
             return $this->endImpersonation($request);
         }
+
+        // Rows are written with the target as causer; the provider stamps this
+        // onto each of them. Context travels into queued listeners as well.
+        Context::add(ImpersonationSession::IMPERSONATOR_ID, ImpersonationSession::impersonatorId());
 
         if (! $request->routeIs(...self::BLOCKED_ROUTES) && ! $this->targetsImpersonatedAccount($request)) {
             return $next($request);
@@ -139,6 +150,7 @@ class PreventDuringImpersonation
 
         return ! $impersonator instanceof User
             || CanImpersonateQuery::isInactive($impersonator)
+            || ! CanImpersonateQuery::holdsAllowedRole($impersonator)
             || ! ImpersonationSession::impersonatorMatches($impersonator);
     }
 

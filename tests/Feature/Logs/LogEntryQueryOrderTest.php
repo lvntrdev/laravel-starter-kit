@@ -113,3 +113,23 @@ it('surfaces pre-header content as a raw entry at the file head', function (): v
         ->toBe(['structured', 'PHP Fatal error: something outside the formatter'])
         ->and($page['entries'][1]['is_raw'])->toBeTrue();
 });
+
+it('recognises environment names with hyphens and dots', function (string $env): void {
+    $file = writeLog('sk-order-env.log', "[2026-09-22 10:00:00] {$env}.ERROR: boom\n");
+
+    $page = app(LogEntryQuery::class)->paginate($file, LogEntryFilterDTO::fromArray([]));
+
+    expect($page['entries'][0])->toMatchArray(['env' => $env, 'level' => 'error', 'message' => 'boom', 'is_raw' => false]);
+})->with(['prod-eu', 'prod.eu']);
+
+it('finds a keyword that only appears in the context', function (string $keyword): void {
+    $file = writeLog('sk-order-context.log', implode("\n", [
+        '[2026-09-22 10:00:00] local.ERROR: Payment failed {"order_id":4711,"city":"\u0130zmir","path":"a/b","model":"App\\\\Models\\\\Order"}',
+        '[2026-09-22 11:00:00] local.ERROR: Unrelated {"order_id":1}',
+        '[2026-09-22 12:00:00] local.INFO: No context',
+    ])."\n");
+
+    $page = app(LogEntryQuery::class)->paginate($file, LogEntryFilterDTO::fromArray(['keyword' => $keyword]));
+
+    expect(array_column($page['entries'], 'message'))->toBe(['Payment failed']);
+})->with(['4711', '"order_id": 4711', 'İzmir', 'a/b', 'App\Models\Order', 'App\\\\Models\\\\Order']);

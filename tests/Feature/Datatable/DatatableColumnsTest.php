@@ -148,3 +148,16 @@ it('keeps the top-level segment for dot-notation column keys', function (): void
     expect($payload['data'][0])->toHaveKeys(['id']);
     expect($payload['data'][0])->not->toHaveKey('name');
 });
+
+it('accepts columns[] as an array', function (): void {
+    request()->merge(['columns' => ['name', ['nested' => 'junk']]]);
+
+    $payload = dtPayload(
+        DatatableQueryBuilder::for(DatatableColumnsTestUser::class)
+            ->sortable(['id'])
+            ->defaultSort('id')
+            ->columns(['name', 'email']),
+    );
+
+    expect($payload['data'][0])->toHaveKeys(['id', 'name'])->not->toHaveKey('email');
+});

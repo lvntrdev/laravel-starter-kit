@@ -233,7 +233,7 @@ return [
     'redis_connection' => [
         'name' => 'Redis Connection',
         'not_used' => 'Cache or session is not using Redis (cache=:cache, session=:session).',
-        'not_used_hint' => 'Redis is recommended in production: CACHE_STORE=redis, SESSION_DRIVER=redis.',
+        'not_used_hint' => 'Redis is recommended for the cache in production: CACHE_STORE=redis. Keep SESSION_DRIVER=database; the session list and session revocation need it.',
         'connected' => 'Redis connection successful (:host::port).',
         'connection_failed' => 'Could not connect to Redis: :error',
         'connection_failed_hint' => 'Check REDIS_HOST, REDIS_PORT, and REDIS_PASSWORD in your .env file.',

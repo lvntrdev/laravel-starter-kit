@@ -24,6 +24,13 @@
 |
 */
 
+use App\Models\SkGenSchool\Student;
+use Database\Factories\SkGenSchool\StudentFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Str;
+
 /**
  * Tüm testlerde ortak argümanlar — interactive prompt'ları bypass eden.
  * Komutun confirm() çağrısı da var; expectsConfirmation() ile handle ediyoruz.
@@ -213,6 +220,21 @@ it('--relations=belongsTo:User injects belongsTo method into model', function ()
     expect($content)->toContain('return $this->belongsTo(User::class)');
 });
 
+it('points a nested model at the top-level related model', function () {
+    if (! class_exists('App\\Models\\User')) {
+        require_once dirname(__DIR__, 3).'/stubs/app/Models/User.php';
+    }
+
+    bootGeneratorTree();
+
+    $this->artisan('make:sk-domain', array_merge(baseArgs('School/Lesson'), ['--relations' => 'belongsTo:User']))
+        ->expectsConfirmation('Proceed with this configuration?', 'yes')
+        ->assertSuccessful();
+
+    expect(file_get_contents(app_path('Models/School/Lesson.php')))
+        ->toContain('return $this->belongsTo(\\App\\Models\\User::class)');
+});
+
 // ── --relations= hasMany ───────────────────────────────────────────────────
 
 it('--relations=hasMany:Comment injects hasMany method into model', function () {
@@ -348,4 +370,98 @@ it('duplicate relations are deduplicated', function () {
     $content = file_get_contents($modelPath);
     // Sadece bir items() metodu olmalı
     expect(substr_count($content, 'public function items()'))->toBe(1);
+});
+
+// ── Generated code matches the kit's contracts ─────────────────────────────
+
+/**
+ * Point the app at a throwaway tree: the Testbench skeleton persists across
+ * runs and the generator never overwrites, so stale output would be asserted.
+ */
+function bootGeneratorTree(): string
+{
+    $dir = sys_get_temp_dir().'/sk-generator-'.bin2hex(random_bytes(6));
+    mkdir($dir.'/app/Models', 0755, true); // without it make:model writes to app/
+    mkdir($dir.'/database/migrations', 0755, true);
+    file_put_contents($dir.'/composer.json', '{"autoload":{"psr-4":{"App\\\\":"app/"}}}');
+
+    app()->setBasePath($dir);
+    test()->generatorTree = $dir;
+
+    return $dir;
+}
+
+afterEach(function () {
+    if (isset($this->generatorTree)) {
+        (new Filesystem)->deleteDirectory($this->generatorTree);
+    }
+});
+
+it('generates policy checks for the read ability the kit seeds', function () {
+    $dir = bootGeneratorTree();
+
+    $this->artisan('make:sk-domain', array_merge(baseArgs('Student'), ['--with-policy' => true]))
+        ->expectsConfirmation('Proceed with this configuration?', 'yes')
+        ->assertSuccessful();
+
+    $policy = file_get_contents($dir.'/app/Policies/StudentPolicy.php');
+
+    expect(substr_count($policy, "can('students.read')"))->toBe(2)
+        ->and($policy)->not->toContain('.view');
+});
+
+it('full Vue mode passes the edit page the id prop it declares and registers no show route', function () {
+    $dir = bootGeneratorTree();
+
+    $this->artisan('make:sk-domain', array_merge(baseArgs('BlogPost'), [
+        '--no-admin' => false,
+        '--admin' => true,
+        '--vue' => 'full',
+        '--vue-fields' => true,
+    ]))
+        ->expectsConfirmation('Proceed with this configuration?', 'yes')
+        ->assertSuccessful();
+
+    $controller = file_get_contents($dir.'/app/Http/Controllers/Admin/BlogPostController.php');
+    $edit = file_get_contents($dir.'/resources/js/pages/Admin/BlogPosts/Edit.vue');
+
+    expect($controller)->toContain("'blogPostId' => (string) \$blog_post->id,")
+        ->and($controller)->not->toContain('function show(')
+        ->and(file_get_contents($dir.'/routes/web/blog_posts-route.php'))->toContain("->except(['show']);")
+        ->and($edit)->toContain('blogPostId: string;')
+        ->and($edit)->toContain('<BlogPostForm :blog-post-id="blogPostId" />');
+});
+
+it('belongsTo picks the foreign key column type from the related model key', function (string $trait, string $method) {
+    $dir = bootGeneratorTree();
+    $related = 'SkGen'.class_basename($trait).'Owner';
+
+    if (! class_exists("App\\Models\\{$related}")) {
+        eval("namespace App\\Models; class {$related} extends \\Illuminate\\Database\\Eloquent\\Model { use \\{$trait}; }");
+    }
+
+    $this->artisan('make:sk-domain', array_merge(baseArgs('Student'), ['--relations' => "belongsTo:{$related}"]))
+        ->expectsConfirmation('Proceed with this configuration?', 'yes')
+        ->assertSuccessful();
+
+    $migration = file_get_contents(glob($dir.'/database/migrations/*_create_students_table.php')[0]);
+
+    expect($migration)->toContain("\$table->{$method}('".Str::snake($related)."_id')->constrained()");
+})->with([
+    'uuid' => [HasUuids::class, 'foreignUuid'],
+    'ulid' => [HasUlids::class, 'foreignUlid'],
+]);
+
+it('generates a resolvable factory for a nested domain', function () {
+    $dir = bootGeneratorTree();
+
+    $this->artisan('make:sk-domain', array_merge(baseArgs('SkGenSchool/Student'), ['--with' => 'factory,seeder,test']))
+        ->expectsConfirmation('Proceed with this configuration?', 'yes')
+        ->assertSuccessful();
+
+    require $dir.'/app/Models/SkGenSchool/Student.php';
+    require $dir.'/database/factories/SkGenSchool/StudentFactory.php';
+
+    expect(Student::factory())
+        ->toBeInstanceOf(StudentFactory::class);
 });

@@ -2,11 +2,14 @@
 
 namespace App\Domain\User\BulkActions;
 
+use App\Domain\User\Actions\DeleteUserAction;
 use App\Enums\RoleEnum;
 use App\Http\BulkActions\BulkDeleteAction;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * User domain bulk delete.
@@ -72,5 +75,14 @@ class BulkDeleteUserAction extends BulkDeleteAction
 
             return (int) $actorMinSortOrder <= (int) $targetMinSortOrder;
         })->values();
+    }
+
+    /**
+     * Same door as the single delete, so the audit event fires per item.
+     */
+    protected function deleteItem(Model $model): void
+    {
+        /** @var User $model */
+        app(DeleteUserAction::class)->execute($model, ($id = Auth::id()) === null ? null : (string) $id);
     }
 }

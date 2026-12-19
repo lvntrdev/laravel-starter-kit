@@ -94,6 +94,23 @@ describe('SkFormInput — forcedDisabled contract', () => {
 
         expect((wrapper.get('input').element as HTMLInputElement).disabled).toBe(false);
     });
+
+    it('componentProps.disabled also locks the password generator and the file picker', () => {
+        const password = mount(SkFormInput, {
+            props: {
+                field: FB.password().key('pw').label('Password').generator().props({ disabled: true }).build(),
+                value: '',
+            },
+            ...globalOpts,
+        });
+        expect(password.get('.sk-fb__password-generator button').attributes('disabled')).toBeDefined();
+
+        const upload = mount(SkFormInput, {
+            props: { field: FB.fileUpload().key('doc').label('Doc').props({ disabled: true }).build(), value: null },
+            ...globalOpts,
+        });
+        expect(upload.get('input[type="file"]').attributes('disabled')).toBeDefined();
+    });
 });
 
 describe('SkFormInput / SkFormFieldRenderer — control-id contract', () => {

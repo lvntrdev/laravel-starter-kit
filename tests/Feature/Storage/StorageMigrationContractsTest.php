@@ -300,12 +300,16 @@ it('keeps the settings request on the kit disk list', function (string $disk, bo
     'ftp' => ['ftp', false],
 ]);
 
-it('treats an S3 disk as configured only with a bucket and key', function (): void {
+it('treats an S3 disk as configured only with a bucket, key and secret', function (): void {
     config()->set('filesystems.disks.sk_s3', ['driver' => 's3', 'bucket' => 'media', 'key' => '']);
 
     expect(StorageDisks::isConfigured('sk_s3'))->toBeFalse();
 
     config()->set('filesystems.disks.sk_s3.key', 'AKIA');
+
+    expect(StorageDisks::isConfigured('sk_s3'))->toBeFalse();
+
+    config()->set('filesystems.disks.sk_s3.secret', 'secret');
 
     expect(StorageDisks::isConfigured('sk_s3'))->toBeTrue()
         ->and(StorageDisks::isConfigured('sk_src'))->toBeTrue()

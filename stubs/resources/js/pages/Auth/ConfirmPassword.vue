@@ -1,26 +1,27 @@
 <script setup lang="ts">
     import { useForm } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
 
     const form = useForm({
         password: '',
     });
 
     const submit = () => {
-        form.post('/user/confirm-password', {
+        form.post(withBasePath('/user/confirm-password'), {
             onFinish: () => form.reset('password'),
         });
     };
 </script>
 
 <template>
-  <AuthLayout title="Confirm Password">
+  <AuthLayout :title="$t('sk-auth.confirm_password.title')">
     <template #header>
       <h2 class="auth-title">
-        Confirm Password
+        {{ $t('sk-auth.confirm_password.heading') }}
       </h2>
       <p class="auth-subtitle">
-        This is a secure area. Please confirm your password before continuing.
+        {{ $t('sk-auth.confirm_password.subtitle') }}
       </p>
     </template>
     <form
@@ -32,7 +33,7 @@
         <label
           for="password"
           class="auth-form__label"
-        > Password </label>
+        >{{ $t('sk-auth.confirm_password.password_label') }}</label>
         <IconField>
           <InputIcon class="pi pi-lock" />
           <Password
@@ -61,7 +62,7 @@
       <!-- Submit -->
       <Button
         type="submit"
-        label="Confirm"
+        :label="$t('sk-auth.confirm_password.submit')"
         icon="pi pi-lock"
         :loading="form.processing"
         class="auth-form__submit"

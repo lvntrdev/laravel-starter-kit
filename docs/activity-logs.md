@@ -26,6 +26,8 @@ The activity log module registers three named routes:
 
 User create, update, and delete actions also dispatch dedicated domain events now. That means admin-side user management changes reliably feed the audit log flow again, including role changes and delete events, while no-op updates are skipped.
 
+Personal data in these rows can be masked automatically; see [Masking personal data](logs.md#masking-personal-data).
+
 ## UI Layer
 
 The admin panel includes:

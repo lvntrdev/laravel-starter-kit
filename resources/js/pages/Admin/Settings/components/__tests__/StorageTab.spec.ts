@@ -101,9 +101,9 @@ afterEach(() => {
     wrapper = undefined;
 });
 
-async function mountTab() {
+async function mountTab(overrides: Record<string, unknown> = {}) {
     wrapper = mount(StorageTab, {
-        props: { settings: settings as never },
+        props: { settings: { ...settings, ...overrides } as never },
         global: {
             plugins: [PrimeVue],
             mocks: { $t: (key: string) => key },
@@ -145,5 +145,35 @@ describe('StorageTab — leave guard', () => {
 
         expect(fire('/admin/users', 'get')).toBe(true);
         expect(confirm).not.toHaveBeenCalled();
+    });
+});
+
+describe('StorageTab — activation button', () => {
+    const full = (prefix: string, fields: string[]) => ({
+        [`${prefix}_secret_is_set`]: true,
+        ...Object.fromEntries(fields.map((field) => [`${prefix}_${field}`, 'x'])),
+    });
+    // Same lists as StorageDisks::requiredFields().
+    const required: Array<[string, string, string[]]> = [
+        ['do', 'spaces', ['bucket', 'key', 'region', 'endpoint']],
+        ['hetzner', 'hetzner', ['bucket', 'key', 'region', 'endpoint']],
+        ['r2', 'r2', ['bucket', 'key', 'endpoint']],
+        ['s3', 'aws', ['bucket', 'key', 'region']],
+    ];
+
+    it.each(required)('%s can be activated only with every field the server requires', async (disk, prefix, fields) => {
+        const complete = full(prefix, fields);
+        await mountTab(complete);
+        const button = () => wrapper!.get(`#storage-provider-panel-${disk} .sk-fb__secrow-control button`);
+
+        // Flip to cloud mode: the provider panels are not rendered for a local disk.
+        (wrapper!.vm as unknown as { mode: string }).mode = 'cloud';
+        await flushPromises();
+        expect(button().attributes('disabled')).toBeUndefined();
+
+        for (const missing of [...fields.map((field) => ({ [`${prefix}_${field}`]: null })), { [`${prefix}_secret_is_set`]: false }]) {
+            await wrapper!.setProps({ settings: { ...settings, ...complete, ...missing } as never });
+            expect(button().attributes('disabled')).toBeDefined();
+        }
     });
 });

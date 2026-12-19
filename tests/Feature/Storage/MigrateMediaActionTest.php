@@ -207,7 +207,7 @@ it('matches null conversions_disk and updated_at null-safely when flipping', fun
         ->and(Storage::disk('sk_dst')->get(storageMigrateKey($media, 'conversion')))->toBe($seeded[storageMigrateKey($media, 'conversion')]);
 });
 
-it('keeps the row on the source when the target stores different bytes, and the next run overwrites them', function (): void {
+it('keeps the row on the source when the target stores different bytes, and the next run does not overwrite them', function (): void {
     $media = storageMigrateMedia();
     $seeded = storageMigrateSeed($media);
     $original = storageMigrateKey($media, 'original');
@@ -226,10 +226,42 @@ it('keeps the row on the source when the target stores different bytes, and the 
         ->and(storageMigrateRow($media)->conversions_disk)->toBe('sk_src');
 
     Storage::set('sk_dst', $fake);
+    $leftover = Storage::disk('sk_dst')->get($original);
+    $rerun = app(MigrateMediaAction::class)->execute($media->fresh(), 'sk_src', 'sk_dst');
+
+    // The leftover has no owner row: it is reported, never written over.
+    expect($rerun->status)->toBe(MediaMigrationStatus::Mismatch)
+        ->and($rerun->key)->toBe($original)
+        ->and($rerun->message)->toContain('no media row owns')
+        ->and(Storage::disk('sk_dst')->get($original))->toBe($leftover)
+        ->and(storageMigrateRow($media)->disk)->toBe('sk_src');
+
+    Storage::disk('sk_dst')->delete($original);
 
     expect(app(MigrateMediaAction::class)->execute($media->fresh(), 'sk_src', 'sk_dst')->status)->toBe(MediaMigrationStatus::Migrated)
         ->and(Storage::disk('sk_dst')->get($original))->toBe($seeded[$original])
         ->and(storageMigrateRow($media)->disk)->toBe('sk_dst');
+});
+
+it('never writes over an unowned target object with different bytes', function (): void {
+    $media = storageMigrateMedia();
+    storageMigrateSeed($media);
+    $original = storageMigrateKey($media, 'original');
+    Storage::disk('sk_dst')->put($original, $stranger = random_bytes(64));
+
+    $double = StorageMigrateTargetDouble::over('sk_dst');
+    $double->refuseWrites = true;
+
+    $outcome = app(MigrateMediaAction::class)->execute($media, 'sk_src', 'sk_dst');
+
+    expect($outcome->status)->toBe(MediaMigrationStatus::Mismatch)
+        ->and($outcome->key)->toBe($original)
+        ->and($outcome->message)->toContain('no media row owns')
+        ->and($outcome->message)->toContain('[sk_dst]')
+        ->and($double->writes)->toBe(0)
+        ->and(Storage::disk('sk_dst')->get($original))->toBe($stranger)
+        ->and(storageMigrateRow($media)->disk)->toBe('sk_src')
+        ->and(storageMigrateRow($media)->conversions_disk)->toBe('sk_src');
 });
 
 it('reports a missing source object and keeps the row on the source', function (): void {
@@ -330,6 +362,37 @@ it('refuses to overwrite a target key owned by another row of a shared-directory
         ->and(storageMigrateRow($media)->disk)->toBe('sk_src');
 });
 
+it('does not point a row at a target key another row owns, even with identical bytes', function (): void {
+    $shared = ['collection_name' => 'documents', 'name' => 'doc', 'file_name' => 'doc.pdf', 'generated_conversions' => [], 'responsive_images' => []];
+    $owner = storageMigrateMedia([...$shared, 'disk' => 'sk_dst', 'conversions_disk' => 'sk_dst']);
+    $ownerKey = storageMigrateKey($owner, 'original');
+    $ownerBytes = storageMigrateSeed($owner)[$ownerKey];
+    $media = storageMigrateMedia($shared);
+    Storage::disk('sk_src')->put(storageMigrateKey($media, 'original'), $ownerBytes);
+
+    expect(storageMigrateKey($media, 'original'))->toBe($ownerKey);
+
+    $double = StorageMigrateTargetDouble::over('sk_dst');
+    $double->refuseWrites = true;
+
+    $outcome = app(MigrateMediaAction::class)->execute($media, 'sk_src', 'sk_dst');
+
+    expect($outcome->status)->toBe(MediaMigrationStatus::Mismatch)
+        ->and($outcome->key)->toBe($ownerKey)
+        ->and($outcome->message)->toContain("media row #{$owner->id}")
+        ->and($double->writes)->toBe(0)
+        ->and(storageMigrateRow($media)->disk)->toBe('sk_src');
+
+    // Deleting the owner (and its object, as the media observer would) must
+    // not take this row's file with it: the row still reads from the source.
+    $owner->forceDelete();
+    Storage::disk('sk_dst')->delete($ownerKey);
+
+    expect(DB::table('media')->where('id', $owner->id)->exists())->toBeFalse()
+        ->and(storageMigrateRow($media)->disk)->toBe('sk_src')
+        ->and(Storage::disk('sk_src')->get(storageMigrateKey($media, 'original')))->toBe($ownerBytes);
+});
+
 it('refuses to overwrite a target key across collection and model-type spellings that share its directory', function (array $neighbour): void {
     $shared = ['name' => 'doc', 'file_name' => 'doc.pdf', 'generated_conversions' => [], 'responsive_images' => []];
     $owner = storageMigrateMedia([...$shared, 'collection_name' => 'documents/contracts', ...$neighbour, 'disk' => 'sk_dst', 'conversions_disk' => 'sk_dst']);
@@ -389,7 +452,9 @@ it('migrates a soft-deleted row', function (): void {
         ->and(Storage::disk('sk_dst')->get(storageMigrateKey($media, 'original')))->toBe($seeded[storageMigrateKey($media, 'original')]);
 });
 
-it('writes nothing for objects already verified on the target and only flips the row', function (): void {
+// Resume guard: unowned objects with identical bytes are this row's own
+// earlier copy and must still migrate.
+it('resumes onto unowned identical objects already on the target, writing nothing and only flipping the row', function (): void {
     $media = storageMigrateMedia();
 
     foreach (storageMigrateSeed($media) as $key => $bytes) {

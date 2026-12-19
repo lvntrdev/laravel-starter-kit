@@ -2,6 +2,7 @@
     import { ref } from 'vue';
     import { useForm } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
     import TurnstileWidget from '@lvntr/components/ui/TurnstileWidget.vue';
 
     const turnstileRef = ref<InstanceType<typeof TurnstileWidget>>();
@@ -16,7 +17,7 @@
     });
 
     const submit = () => {
-        form.post('/register', {
+        form.post(withBasePath('/register'), {
             onFinish: () => {
                 form.reset('password', 'password_confirmation');
                 turnstileRef.value?.reset();
@@ -220,9 +221,9 @@
       <span>{{ $t('sk-auth.register.has_account') }}</span>
       {{ ' ' }}
       <a
-        href="/login"
+        :href="withBasePath('/login')"
         class="auth-link"
-        @click.prevent="$inertia.visit('/login')"
+        @click.prevent="$inertia.visit(withBasePath('/login'))"
       >
         {{ $t('sk-auth.register.sign_in') }}
       </a>

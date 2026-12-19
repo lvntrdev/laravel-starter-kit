@@ -74,7 +74,10 @@ class UpdateUserAction extends BaseAction
         // route-bound `User $user` is a separate copy) would leave the guard on
         // the old hash, and the next request would log them out. Hand the guard
         // the fresh copy; their other sessions still end on the new hash.
-        if (in_array('password', $changedFields, true) && $user->is(Auth::user())) {
+        $passwordChanged = in_array('password', $changedFields, true);
+        $editsSelf = $user->is(Auth::user());
+
+        if ($passwordChanged && $editsSelf) {
             Auth::setUser($user);
         }
 
@@ -83,7 +86,17 @@ class UpdateUserAction extends BaseAction
         // can cut. Scheduled on the commit, so a rollback (this action inside an
         // outer transaction / ActionPipeline) revokes nothing; a no-op unless
         // the status actually moved onto the deny-list.
-        $this->revokeAccess->execute($user, $previousStatus, $this->statusOf($user));
+        $revoked = $this->revokeAccess->execute($user, $previousStatus, $this->statusOf($user));
+
+        // A new password ends what the old one bought, on this door as on the
+        // reset door. Someone editing their own row keeps the session they are in.
+        if ($passwordChanged && ! $revoked) {
+            $this->revokeAccess->executeForCredentialRotation(
+                $user,
+                RevokeUserAccessAction::TRIGGER_PASSWORD_CHANGED,
+                $editsSelf && request()->hasSession() ? request()->session()->getId() : null,
+            );
+        }
 
         if (! empty($changedFields)) {
             // Snapshot the persisted role set HERE (synchronous, correct) so a

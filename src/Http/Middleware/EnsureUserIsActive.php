@@ -10,6 +10,9 @@ use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Lvntr\StarterKit\Domain\Impersonation\Actions\StopImpersonationAction;
+use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
+use Lvntr\StarterKit\Exceptions\ApiException;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -387,6 +390,10 @@ class EnsureUserIsActive
             return ApiResponse::error($message, 403)->toResponse($request);
         }
 
+        if ($request->hasSession() && ImpersonationSession::isActive() && $guard === Auth::guard(ImpersonationSession::GUARD)) {
+            return $this->endImpersonation($message);
+        }
+
         $loggedOut = false;
 
         if ($guard instanceof StatefulGuard) {
@@ -426,6 +433,26 @@ class EnsureUserIsActive
         // Authenticate middleware does; `status` is the prop Auth/Login.vue
         // already renders.
         return redirect()->guest($loginUrl)->with('status', $message);
+    }
+
+    /**
+     * The disabled account is the one being impersonated. A plain logout would
+     * drop the session without the `impersonation.stop` audit row and cycle the
+     * target's remember token; StopImpersonationAction writes the row and hands
+     * the session back to the operator (or logs out fully and throws 401).
+     * Either way the login route sends each of them to the right place.
+     */
+    private function endImpersonation(string $message): Response
+    {
+        try {
+            app(StopImpersonationAction::class)->execute();
+        } catch (ApiException) {
+            // Fully logged out, audited.
+        }
+
+        $loginUrl = $this->loginUrl();
+
+        return $loginUrl === null ? response($message, 403) : redirect()->to($loginUrl);
     }
 
     /**

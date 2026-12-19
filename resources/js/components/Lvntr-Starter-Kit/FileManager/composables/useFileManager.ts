@@ -261,6 +261,16 @@ export function useFileManager(options: Options) {
         }
     }
 
+    /** After a change to the folders themselves: the tree may differ, the user stays in their view. */
+    async function refreshTreeAndView(): Promise<void> {
+        await loadTree();
+        // The open folder went away with the change (deleted itself, or with a parent).
+        if (target.folderId !== null && !findFolder(tree.value, target.folderId)) {
+            target = { ...target, folderId: null };
+        }
+        await refreshCurrentView();
+    }
+
     // ── Mutations ────────────────────────────────────────────────
     async function createFolder(name: string, parentId: string | null = currentFolderId.value): Promise<void> {
         await api.post<FolderResponse>('/file-manager/folders', contextPayload({ name, parent_id: parentId }));
@@ -269,7 +279,7 @@ export function useFileManager(options: Options) {
 
     async function renameFolder(folderId: string, name: string): Promise<void> {
         await api.patch<FolderResponse>(`/file-manager/folders/${folderId}`, contextPayload({ name }));
-        await refresh();
+        await refreshTreeAndView();
     }
 
     async function renameFile(fileId: string | number, name: string): Promise<void> {
@@ -384,10 +394,7 @@ export function useFileManager(options: Options) {
 
     async function deleteFolder(folderId: string): Promise<void> {
         await api.delete(`/file-manager/folders/${folderId}?${contextQuery.value}`);
-        if (currentFolderId.value === folderId) {
-            currentFolderId.value = null;
-        }
-        await refresh();
+        await refreshTreeAndView();
     }
 
     async function deleteFile(mediaId: number | string): Promise<void> {
@@ -399,7 +406,7 @@ export function useFileManager(options: Options) {
         if (selectionCount.value === 0) return;
         await api.post('/file-manager/items/bulk-delete', contextPayload({ items: selectedItems.value }));
         clearSelection();
-        await refresh();
+        await refreshTreeAndView();
     }
 
     async function bulkForceDelete(): Promise<void> {
@@ -409,7 +416,7 @@ export function useFileManager(options: Options) {
             contextPayload({ items: selectedItems.value, force_delete: true }),
         );
         clearSelection();
-        await refresh();
+        await refreshTreeAndView();
     }
 
     async function emptyTrash(): Promise<void> {
@@ -430,7 +437,7 @@ export function useFileManager(options: Options) {
                 target_folder_id: targetFolderId,
             }),
         );
-        await refresh();
+        await refreshTreeAndView();
     }
 
     function updatePending(tempId: string, patch: Partial<PendingUpload>): void {

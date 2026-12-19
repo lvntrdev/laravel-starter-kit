@@ -29,7 +29,7 @@ Once enabled, users with a permitted role see a **Sign in as user** action on ea
 1. **Off means 404.** With the feature disabled, starting an impersonation looks like a missing route. Leaving is never gated on the flag, so switching the feature off mid-session cannot strand an operator inside another account.
 2. **Only configured roles, no nesting.** The actor must hold one of the `roles`. A user who is already impersonating cannot start a second impersonation.
 3. **Target rules.** You cannot impersonate yourself, a `system_admin`, or an inactive user (soft-deleted, or a status in `security.active_status_denied`). Every role of the target must rank strictly below the actor's highest role (larger `sort_order`), so an equal-rank peer is refused. `system_admin` actors skip the rank check only.
-4. **A clean session switch.** The session id and CSRF token are rotated, no "remember me" cookie is issued for the target, and the operator's recent password confirmation is dropped. Leaving restores the operator, or logs the browser out completely when the operator has since been deleted, deactivated or had their password changed (a reset or "log out other devices" from any browser). An impersonating session re-checks the operator on every request.
+4. **A clean session switch.** The session id and CSRF token are rotated, no "remember me" cookie is issued for the target, and the operator's recent password confirmation is dropped. Leaving restores the operator, or logs the browser out completely when the operator has since been deleted, deactivated, or had their password changed (a reset or "log out other devices" from any browser). An impersonating session re-checks the operator on every request, including whether they still hold one of the `roles`. If the impersonated account is deactivated, the operator gets their own session back.
 5. **Sensitive actions are blocked.** See below.
 6. **Everything is audited.** See below.
 
@@ -46,6 +46,7 @@ While impersonating, these routes are refused (matched by route name). JSON clie
 | `browser-sessions.destroy` | Ending the target's other sessions |
 | `api-tokens.store`, `api-tokens.destroy` | Personal access tokens |
 | `api-clients.store`, `api-clients.update`, `api-clients.destroy` | OAuth clients |
+| `passport.*` | Passport's own `/oauth/*` routes: an approval issues tokens that outlive the impersonation |
 | `impersonation.start` | Nested impersonation |
 | `users.update`, `users.destroy` — only when `{user}` is the impersonated account | The target's own password and email through user management (editing other users stays allowed) |
 
@@ -58,9 +59,11 @@ Two entries are written to the `audit` activity log:
 | Event | Written when | Causer | Subject |
 | --- | --- | --- | --- |
 | `impersonation.start` | Before the switch (a failed write aborts it) | The operator | The impersonated user |
-| `impersonation.stop` | On leave, or when the session is ended because the operator lost the right | The operator | The impersonated user |
+| `impersonation.stop` | On leave, or when the session is ended because the operator lost the right or the target was deactivated | The operator | The impersonated user |
 
 Properties hold the IP address and user agent only. No credentials are stored.
+
+Every other activity row written while impersonating has the impersonated user as causer, plus the operator's id in `properties.impersonator_id`. Rows written by queued listeners carry it too.
 
 ## Routes
 

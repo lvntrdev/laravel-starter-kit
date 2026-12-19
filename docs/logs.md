@@ -42,7 +42,7 @@ Filter panel + paginated viewer for a single file. Filters:
 
 - `levels[]` — multi-select from the eight Laravel/PSR-3 levels (`emergency`, `alert`, `critical`, `error`, `warning`, `notice`, `info`, `debug`)
 - `from`, `to` — ISO date range
-- `keyword` — case-insensitive substring search across message + stack trace
+- `keyword` — case-insensitive substring search across message + `context` + stack trace
 
 Entries are listed **newest first**. Filter changes call `logs.entries` via `useApi`, replace the list, and reset the cursor. **Load more** uses `next_cursor` from the previous response to append the next older page. EOF flag short-circuits the button.
 
@@ -99,6 +99,32 @@ The safe filename regex `^[A-Za-z0-9._-]+\.log$` is enforced in three places: th
 ## Activity logging
 
 When a delete batch succeeds (any `deleted[]` entries), `LogFilesDeleted` is dispatched. The listener writes one `spatie/activitylog` entry with `log_name = 'system'`, no subject, the deleted filenames in `properties.filenames`, and the current user as causer. Entries surface in the existing **Admin → Activity Logs** page automatically.
+
+## Masking personal data
+
+With `STARTER_KIT_LOG_MASKING=true` the kit masks personal data **before** it is written, in two places: every Laravel log channel and the activity log. No change in `config/logging.php` or in your `Log::` calls is needed. A new project gets `true` from `sk:install`. An app that is already installed stays as it was until you add the line to its `.env`.
+
+```php
+Log::info('Order shipped', ['customer_phone' => '+905321234567', 'address' => 'Example Street 5', 'iban' => '...', 'order_id' => 42]);
+// Order shipped {"customer_phone":"***67","address":"Ex***","iban":"***","order_id":42}
+```
+
+The key decides what happens to a value. The lists are in `config/starter-kit.php` under `log_masking`:
+
+- `partial`: a part stays readable (names, email, phone, address)
+- `full`: only `***` is written (national id, birth date, IBAN, card number, passwords and tokens)
+- `except`: never masked (`ip_address`, `mac_address`)
+
+A name in a list also matches as a suffix: `phone` covers `customer_phone` and `customerPhone`. Models, DTOs and nested arrays are walked too. A plain `name` key is **not** in the list, because roles, files and products use it as well; add it if your app needs it.
+
+If you published `config/starter-kit.php` earlier, it has no `log_masking` block; the kit's defaults apply until you add one.
+
+Limits:
+
+- Free text is only searched for email addresses. Pass personal data in the context array, not inside the message: `"Order for Jane Doe"` is written as it is.
+- The text and stack trace of an exception are written by the log formatter and are not masked. Failed SQL queries are the exception: they are logged with `?` instead of the values. The driver's own message can still name one, for example `Duplicate entry '...'`.
+- Rows and files written before the switch are not changed.
+- A masked value cannot be recovered. In the activity log you still see **which** field changed, by whom and when, but not the full old and new value.
 
 ## i18n
 

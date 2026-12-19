@@ -42,7 +42,7 @@ Admin modülü şu route'ları sunar:
 - `settings.update.general`
 - `settings.update.auth`
 - `settings.update.mail`
-- `settings.update.storage` — kısmi güncelleme: yalnız gönderilen anahtarlar yazılır (boş bir secret kayıtlı olanı korur). Depolama sekmesi her sağlayıcının bilgilerini ayrı kaydeder ve bir diski yalnız `{ media_disk }` göndererek aktif eder; kayıt, sonuçtaki değerlere (gönderilen alanlar kayıtlı olanların üzerine) göre değerlendirilir: bir bulut diski bucket ve anahtar olmadan aktif edilemez, aktif diskin bucket ya da anahtarı temizlenemez ve bir depolama taşıması aktifken kullandığı diskin bucket, endpoint, bölge ya da anahtarı değiştirilemez.
+- `settings.update.storage` — kısmi güncelleme: yalnız gönderilen anahtarlar yazılır (boş bir secret kayıtlı olanı korur). Depolama sekmesi her sağlayıcının bilgilerini ayrı kaydeder ve bir diski yalnız `{ media_disk }` göndererek aktif eder; kayıt, sonuçtaki değerlere (gönderilen alanlar kayıtlı olanların üzerine) göre değerlendirilir: bir bulut diski bucket, anahtar ve secret (artı sağlayıcısının gerektirdiği bölge ve/veya endpoint) olmadan aktif edilemez, aktif diskin bucket ya da anahtarı temizlenemez ve bir depolama taşıması aktifken kullandığı diskin bucket, endpoint, bölge ya da anahtarı değiştirilemez.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
 - `settings.update.postman` — `PUT /settings/postman`
@@ -78,6 +78,9 @@ Admin modülü şu route'ları sunar:
 - API entegrasyon ayarları Postman ve Apidog sync kimlik bilgilerini saklar; secret alanlar diğer sırlar gibi şifrelenir ve `*_is_set` bayraklarını kullanır
 - API client ve token yönetimi, Passport admin route'larıyla çalışan ayrı Settings sekmeleridir; yeni oluşturulan secret/token değerleri yalnızca bir kez gösterilir ve sonradan geri getirilemez
 - System Health bir Settings sekmesi olarak render edilir ve raporunu `sk:doctor --json` çıktısından alır
+- `config:cache` (ve `optimize`) saklanan ayarları hiç okumaz: önbellek dosyasında yalnızca `.env` kaynaklı değerler bulunur, çözülmüş hiçbir secret `bootstrap/cache/config.php` içine yazılmaz. Saklanan ayarlar her boot'ta uygulanır. Eski bir sürümün yazdığı önbellek dosyası bunları hâlâ içerir; güncellemeden sonra bir kez `php artisan config:cache` çalıştırın
+- depolama taşıması sürerken aktif depolama değiştirilemez
+- parola değişikliği (profil ekranı, yönetici düzenlemesi, API), parola sıfırlama gibi hesabın OAuth token'larını iptal eder ve diğer oturumlarını kapatır; kullanıcı silme de aynısını yapar. Kullanıcının kendi parolasını değiştirdiği oturum açık kalır
 - test-mail hataları sunucu tarafında loglanır ve ham SMTP exception detayı kullanıcıya gösterilmez
 - **Genel** sekmesindeki `welcome_message` alanı `FB.editor()` ile yazılır; içerik hem yazılırken (FormRequest `prepareForValidation` hook'u) hem okunurken (DashboardController defense-in-depth geçişi) `App\Support\HtmlSanitizer` üzerinden sanitize edilerek admin dashboard'da render edilir
 - `SettingService::setValue()` / `setGroup()` fonksiyonları `HTML_SAFE_KEYS` whitelist'indeki anahtarları `HtmlSanitizer::clean()`'den geçirir — FormRequest, tinker, scheduled command ve queue job'lar aynı sanitizer'ı kullanır, böylece normal setting API'si üzerinden sanitize edilmemiş HTML DB'ye yazılamaz

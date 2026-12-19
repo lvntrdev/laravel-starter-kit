@@ -24,6 +24,10 @@ return [
     'permission_count' => ':selected / :total permissions',
     'permission_count_selected' => ':selected / :total permissions selected.',
 
+    'errors' => [
+        'system_role_name' => 'System roles cannot be renamed. The display name can be changed.',
+    ],
+
     'resources' => [
         'users' => 'Users',
         'roles' => 'Roles',

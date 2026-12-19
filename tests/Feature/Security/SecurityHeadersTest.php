@@ -150,3 +150,23 @@ it('appends only valid http(s) extra origins from config', function (): void {
     expect($csp)->toContain('https://images.example.com')
         ->not->toContain('javascript:');
 });
+
+it('drops a storage value that would end the directive and start its own', function (): void {
+    config([
+        'media-library.disk_name' => 's3',
+        'filesystems.disks.s3' => ['driver' => 's3', 'region' => 'eu-central-1', 'bucket' => "x; script-src 'unsafe-eval' "],
+    ]);
+
+    expect(securityHeadersCsp())->not->toContain('unsafe-eval')
+        ->toContain('https://s3.eu-central-1.amazonaws.com');
+});
+
+it('resolves a scoped disk to the parent that serves its files', function (): void {
+    config([
+        'media-library.disk_name' => 'tenant',
+        'filesystems.disks.tenant' => ['driver' => 'scoped', 'disk' => 'cdn', 'prefix' => 'a'],
+        'filesystems.disks.cdn' => ['driver' => 's3', 'url' => 'https://cdn.example.com'],
+    ]);
+
+    expect(securityHeadersCsp())->toContain('https://cdn.example.com');
+});

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Role\BulkActions;
 
+use App\Domain\Role\Actions\DeleteRoleAction;
 use App\Domain\Role\Queries\CanManageRoleQuery;
 use App\Enums\RoleEnum;
 use App\Http\BulkActions\BulkDeleteAction;
@@ -9,6 +10,8 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Role domain bulk delete.
@@ -74,5 +77,14 @@ class BulkDeleteRoleAction extends BulkDeleteAction
             // sort_order → may manage no role at all).
             return $this->canManageQuery->check($user, $role);
         })->values();
+    }
+
+    /**
+     * Same door as the single delete, so the audit event fires per item.
+     */
+    protected function deleteItem(Model $model): void
+    {
+        /** @var Role $model */
+        app(DeleteRoleAction::class)->execute($model, Auth::id());
     }
 }

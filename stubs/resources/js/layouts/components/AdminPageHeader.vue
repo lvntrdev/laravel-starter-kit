@@ -15,9 +15,16 @@
 
     const showTitle = computed(() => !!props.title);
 
+    // Resolved after mount: `window` does not exist during SSR, and the server
+    // render must match the first client render.
+    const hasHistory = ref(false);
+    onMounted(() => {
+        hasHistory.value = window.history.length > 1;
+    });
+
     const resolvedBackUrl = computed(() => {
         if (props.backUrl === true) {
-            return window.history.length > 1 ? 'back' : null;
+            return hasHistory.value ? 'back' : null;
         }
         return props.backUrl || null;
     });

@@ -51,6 +51,12 @@
     const isSingle = computed(() => resolvedLocales.value.length <= 1);
     const fieldType = computed(() => props.field.type);
 
+    /**
+     * Same floor as SkFormInput: the form's `disabled` wins over `.props({ disabled: false })`.
+     * Bound AFTER the `componentProps` spread so the spread cannot override it.
+     */
+    const forcedDisabled = computed(() => props.disabled || !!props.field.componentProps?.disabled);
+
     // ── Internal reactive value ──────────────────────────────────────────────────
 
     const value = ref<Record<string, string>>({});
@@ -205,11 +211,11 @@
                     :type="asTranslatableText.inputType ?? 'text'"
                     :placeholder="asTranslatableText.placeholder"
                     :maxlength="asTranslatableText.maxLength"
-                    :disabled="disabled"
                     :invalid="!!errorFor(resolvedLocales[0].code)"
                     :autocomplete="autocomplete"
                     class="w-full"
                     v-bind="field.componentProps"
+                    :disabled="forcedDisabled"
                     @update:model-value="(v) => handleUpdate(resolvedLocales[0].code, String(v ?? ''))"
                 />
                 <Textarea
@@ -220,10 +226,10 @@
                     :placeholder="asTranslatableTextarea.placeholder"
                     :rows="asTranslatableTextarea.rows ?? 4"
                     :auto-resize="asTranslatableTextarea.autoResize ?? false"
-                    :disabled="disabled"
                     :invalid="!!errorFor(resolvedLocales[0].code)"
                     class="w-full"
                     v-bind="field.componentProps"
+                    :disabled="forcedDisabled"
                     @update:model-value="(v) => handleUpdate(resolvedLocales[0].code, String(v ?? ''))"
                 />
                 <EditorInput
@@ -234,7 +240,7 @@
                     :model-value="value[resolvedLocales[0].code] ?? ''"
                     :min-height="asTranslatableEditor.minHeight ?? '10rem'"
                     :toolbar="asTranslatableEditor.toolbar ?? 'standard'"
-                    :disabled="disabled"
+                    :disabled="forcedDisabled"
                     :invalid="!!errorFor(resolvedLocales[0].code)"
                     class="w-full"
                     @update:model-value="(v) => handleUpdate(resolvedLocales[0].code, v)"
@@ -290,11 +296,11 @@
                     :type="asTranslatableText.inputType ?? 'text'"
                     :placeholder="asTranslatableText.placeholder"
                     :maxlength="asTranslatableText.maxLength"
-                    :disabled="disabled"
                     :invalid="hasErrorInLocale(activeLocale.code)"
                     :autocomplete="autocomplete"
                     class="w-full"
                     v-bind="field.componentProps"
+                    :disabled="forcedDisabled"
                     @update:model-value="(v) => handleUpdate(activeLocale!.code, String(v ?? ''))"
                 />
                 <Textarea
@@ -305,10 +311,10 @@
                     :placeholder="asTranslatableTextarea.placeholder"
                     :rows="asTranslatableTextarea.rows ?? 4"
                     :auto-resize="asTranslatableTextarea.autoResize ?? false"
-                    :disabled="disabled"
                     :invalid="hasErrorInLocale(activeLocale.code)"
                     class="w-full"
                     v-bind="field.componentProps"
+                    :disabled="forcedDisabled"
                     @update:model-value="(v) => handleUpdate(activeLocale!.code, String(v ?? ''))"
                 />
                 <EditorInput
@@ -319,7 +325,7 @@
                     :model-value="value[activeLocale.code] ?? ''"
                     :min-height="asTranslatableEditor.minHeight ?? '10rem'"
                     :toolbar="asTranslatableEditor.toolbar ?? 'standard'"
-                    :disabled="disabled"
+                    :disabled="forcedDisabled"
                     :invalid="hasErrorInLocale(activeLocale.code)"
                     class="w-full"
                     @update:model-value="(v) => handleUpdate(activeLocale!.code, v)"

@@ -58,7 +58,7 @@ createInertiaApp({
         const appName = (usePage().props.appName as string) || 'Laravel';
         return title ? `${title} - ${appName}` : appName;
     },
-    withApp(app, { ssr }) {
+    withApp(app, { ssr, page }) {
         // i18n iki katmandan birlesir; app her zaman kazanir, eksik anahtar vendor'dan duser:
         //   1. VENDOR (fallback) — kit'in `sk-*` cevirileri, pakette onceden derlenmis JSON
         //      olarak gelir (`@lvntr/lang/php_{locale}.json` →
@@ -82,6 +82,10 @@ createInertiaApp({
             return { ...vendor, ...appLang };
         };
         app.use(i18nVue, {
+            // There is no <html lang> to read on the SSR server, so without this every
+            // server render falls back to English. The client keeps reading <html lang>,
+            // which the server sets from the same locale.
+            ...(ssr ? { lang: page.props.locale as string | undefined } : {}),
             // laravel-vue-i18n resolve donusunun .default'unu acar (avoidExceptionOnPromise),
             // bu yuzden client'ta { default: ... } ile sarmaliyoruz. SSR sync yolu duz objeyi
             // dogrudan kullandigi icin resolveLang ciktisini oylece veriyoruz.

@@ -153,13 +153,13 @@
             DB.action<Role>()
                 .icon('pi pi-pencil')
                 .severity('primary')
-                .tooltip(trans('sk-common.edit'))
+                .tooltip(trans('sk-button.edit'))
                 .visible((role) => can('roles.update') && canManageRole(role))
                 .handle((role) => router.visit(roles.edit.url(role))),
             DB.action<Role>()
                 .icon('pi pi-trash')
                 .severity('danger')
-                .tooltip(trans('sk-common.delete'))
+                .tooltip(trans('sk-button.delete'))
                 .visible(
                     (role) => can('roles.delete') && !props.protectedRoles.includes(role.name) && canManageRole(role),
                 )

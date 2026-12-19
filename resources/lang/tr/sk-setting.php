@@ -7,6 +7,7 @@ return [
     'flash' => [
         'general' => 'Genel ayarlar güncellendi.',
         'auth' => 'Güvenlik ayarları güncellendi.',
+        'auth_route_cache' => 'Rotalar önbellekte: yeni açılan özelliklerin rotaları için `php artisan route:cache` komutunu (her sunucuda) yeniden çalıştırın.',
         'mail' => 'E-posta ayarları güncellendi.',
         'storage' => 'Depolama ayarları güncellendi.',
         'file_manager' => 'Dosya yöneticisi ayarları güncellendi.',
@@ -167,9 +168,10 @@ return [
         'use_local' => 'Yerel depolamayı kullan',
         'use_provider' => 'Bu sağlayıcıyı kullan',
         'not_configured_hint' => 'Önce bir bucket ve erişim anahtarı kaydedin.',
-        'disk_not_configured' => 'Bu depolama diski henüz yapılandırılmadı. Önce bucket ve erişim anahtarını kaydedin.',
-        'active_disk_unusable' => 'Yeni yüklemeler bu diske gidiyor; bucket ve erişim anahtarı gerekli. Bunları temizlemeden önce başka bir diski etkinleştirin.',
+        'disk_not_configured' => 'Bu depolama diski henüz yapılandırılmadı. Önce bucket ve erişim anahtarını (sağlayıcının gerektirdiği bölge ve endpoint ile birlikte) kaydedin.',
+        'active_disk_unusable' => 'Yeni yüklemeler bu diske gidiyor; bucket, erişim anahtarı, bölge ve endpoint gerekli. Bunları temizlemeden önce başka bir diski etkinleştirin.',
         'disk_in_migration' => 'Bu disk bir depolama taşımasında kullanılıyor. Diskin konumunu değiştirmeden önce taşımanın bitmesini (veya başarısız olmasını) bekleyin.',
+        'media_disk_in_migration' => 'Depolama taşıması sürüyor. Aktif depolamayı değiştirmek için bitmesini (veya hata vermesini) bekleyin.',
     ],
 
     'file_manager' => [

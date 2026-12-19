@@ -129,13 +129,22 @@ class CanImpersonateQuery
             return self::DENIED_NESTED;
         }
 
-        $roles = self::allowedRoles();
-
-        if ($roles === [] || ! $actor->hasAnyRole($roles)) {
+        if (! self::holdsAllowedRole($actor)) {
             return self::DENIED_ROLE;
         }
 
         return null;
+    }
+
+    /**
+     * Public so PreventDuringImpersonation can ask it again during a running
+     * impersonation, where actorReason() would stop at "nested".
+     */
+    public static function holdsAllowedRole(User $actor): bool
+    {
+        $roles = self::allowedRoles();
+
+        return $roles !== [] && $actor->hasAnyRole($roles);
     }
 
     /**

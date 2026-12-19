@@ -113,10 +113,17 @@ class PermanentlyDeleteItemAction extends FileManagerAction
 
         $ids = [];
         $stack = [(string) $folder->getKey()];
+        $visited = [(string) $folder->getKey() => true];
 
         while ($stack !== []) {
             $parentId = array_shift($stack);
             foreach ($childrenByParent[$parentId] ?? [] as $childId) {
+                // A parent_id cycle in the data must not loop forever.
+                if (isset($visited[$childId])) {
+                    continue;
+                }
+
+                $visited[$childId] = true;
                 $ids[] = $childId;
                 $stack[] = $childId;
             }

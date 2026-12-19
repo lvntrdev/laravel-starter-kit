@@ -9,7 +9,7 @@ use Lvntr\StarterKit\Http\Controllers\NotificationController;
 |--------------------------------------------------------------------------
 |
 | Mounted by StarterKitServiceProvider::registerRoutes() via the
-| moduleRouteRegistry() descriptor under web + auth + verified. No resource
+| moduleRouteRegistry() descriptor under the panel tier. No resource
 | permission: every query is scoped to $request->user()'s own notifications
 | (see NotificationController). The four names are listed in
 | CheckResourcePermission::PACKAGE_UNRESTRICTED_ROUTES so a consumer override

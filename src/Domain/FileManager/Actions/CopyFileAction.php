@@ -4,6 +4,7 @@ namespace Lvntr\StarterKit\Domain\FileManager\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
+use Lvntr\StarterKit\Domain\Storage\Support\StorageDisks;
 use Lvntr\StarterKit\Exceptions\ApiException;
 use Lvntr\StarterKit\Exceptions\DomainRuleException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -78,7 +79,7 @@ class CopyFileAction extends FileManagerAction
 
         try {
             /** @var Media $copy */
-            $copy = $media->copy($context->owner, 'files', $media->disk);
+            $copy = $media->copy($context->owner, 'files', $this->copyDisk($media->disk));
 
             $copy->folder_id = $resolvedFolderId;
             $copy->file_name = $newName;
@@ -93,6 +94,21 @@ class CopyFileAction extends FileManagerAction
             }
             throw new DomainRuleException(__('sk-file-manager.errors.copy_failed'));
         }
+    }
+
+    /**
+     * The active media disk, like an upload — not the source's, which a
+     * storage migration may be moving away from. Except private → public:
+     * a copy never turns a private file into a publicly served one (the
+     * transition StorageMigrationPreflight refuses), it stays beside the
+     * source instead.
+     */
+    private function copyDisk(string $sourceDisk): string
+    {
+        $active = (string) config('media-library.disk_name');
+        $isPublic = static fn (string $disk): bool => (StorageDisks::resolvedConfig($disk)['visibility'] ?? null) === 'public';
+
+        return $active !== '' && ($isPublic($sourceDisk) || ! $isPublic($active)) ? $active : $sourceDisk;
     }
 
     /**

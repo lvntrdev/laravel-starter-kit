@@ -121,12 +121,12 @@
             DB.action<LogFileRow>()
                 .icon('pi pi-eye')
                 .severity('info')
-                .tooltip(trans('sk-common.view'))
+                .tooltip(trans('sk-button.view'))
                 .handle((row) => router.visit(logs.show.url({ filename: row.name }))),
             DB.action<LogFileRow>()
                 .icon('pi pi-trash')
                 .severity('danger')
-                .tooltip(trans('sk-common.delete'))
+                .tooltip(trans('sk-button.delete'))
                 .visible((row) => !row.is_active)
                 .handle((row) => onDeleteRow(row)),
         )

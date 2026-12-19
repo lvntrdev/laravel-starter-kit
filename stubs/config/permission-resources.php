@@ -60,6 +60,9 @@ return [
     | The middleware resolves these via query string: /admin/users?type=student
     | maps to "users:student.read" instead of "users.read".
     |
+    | The middleware does not filter rows: the shipped list, export and API
+    | endpoints ignore `type`. Scope their queries before enabling one.
+    |
     */
 
     'sub_resources' => [

@@ -222,12 +222,29 @@ class LogEntryQuery
         }
 
         if ($filter->keyword !== null && $filter->keyword !== '') {
-            $haystack = $entry->message.' '.($entry->stack ?? '');
+            $haystack = $entry->message.' '.($entry->stack ?? '').' '.$this->searchableContext($entry->context);
             if (stripos($haystack, $filter->keyword) === false) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Context as the viewer prints it, plus a copy with single backslashes so a
+     * class name matches whether it is typed plainly or copied from the JSON.
+     *
+     * @param  array<string, mixed>|null  $context
+     */
+    private function searchableContext(?array $context): string
+    {
+        if ($context === null) {
+            return '';
+        }
+
+        $json = (string) json_encode($context, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $json.' '.str_replace('\\\\', '\\', $json);
     }
 }

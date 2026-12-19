@@ -2,6 +2,7 @@
     import { ref } from 'vue';
     import { Link, useForm, usePage } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
     import TurnstileWidget from '@lvntr/components/ui/TurnstileWidget.vue';
 
     interface Props {
@@ -20,7 +21,7 @@
     });
 
     const submit = () => {
-        form.post('/login', {
+        form.post(withBasePath('/login'), {
             onFinish: () => {
                 form.reset('password');
                 turnstileRef.value?.reset();
@@ -91,7 +92,7 @@
           >{{ $t('sk-auth.login.password_label') }}</label>
           <Link
             v-if="page.props.features.password_reset"
-            href="/forgot-password"
+            :href="withBasePath('/forgot-password')"
             class="auth-link"
           >
             {{ $t('sk-auth.login.forgot_password_link') }}
@@ -172,7 +173,7 @@
       <span>{{ $t('sk-auth.login.no_account') }}</span>
       {{ ' ' }}
       <Link
-        href="/register"
+        :href="withBasePath('/register')"
         class="auth-link"
       >
         {{ $t('sk-auth.login.create_account') }}

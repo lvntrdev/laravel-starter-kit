@@ -28,17 +28,29 @@
 |
 */
 
+use App\Enums\RoleEnum;
 use App\Models\Role;
+use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Lvntr\StarterKit\Domain\Role\Actions\CreateRoleAction;
 use Lvntr\StarterKit\Domain\Role\Actions\UpdateRoleAction;
 use Lvntr\StarterKit\Domain\Role\DTOs\RoleDTO;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
+if (! enum_exists(RoleEnum::class)) {
+    require_once dirname(__DIR__, 3).'/stubs/app/Enums/RoleEnum.php';
+}
+
 if (! class_exists(Role::class)) {
     require_once dirname(__DIR__, 3).'/stubs/app/Models/Role.php';
+}
+
+if (! class_exists(User::class)) {
+    require_once dirname(__DIR__, 3).'/stubs/app/Models/User.php';
 }
 
 beforeEach(function (): void {
@@ -82,6 +94,7 @@ beforeEach(function (): void {
         $table->string('group')->nullable();
         $table->string('color')->nullable();
         $table->text('seeded_permissions')->nullable();
+        $table->unsignedInteger('sort_order')->default(999);
         $table->timestamps();
         $table->unique(['name', 'guard_name']);
     });
@@ -201,3 +214,30 @@ it('does not double-log when both attributes and permissions change', function (
     expect(Activity::query()->where('event', 'updated')->count())->toBe(2);
     expect(Activity::query()->where('event', 'updated')->where('log_name', 'audit')->count())->toBe(1);
 });
+
+it('refuses to rename a system role but still edits it', function (): void {
+    $role = makeRoleWithPermissions(['posts.read']);
+    $role->update(['name' => RoleEnum::Admin->value]);
+
+    $rename = new RoleDTO(name: 'boss', displayName: ['en' => 'Admin'], permissions: []);
+
+    expect(fn () => app(UpdateRoleAction::class)->execute($role, $rename))->toThrow(ValidationException::class)
+        ->and($role->fresh()->name)->toBe('admin');
+
+    app(UpdateRoleAction::class)->execute($role, new RoleDTO(name: 'admin', displayName: ['en' => 'Chief'], permissions: []));
+
+    expect($role->fresh()->display_name)->toBe(['en' => 'Chief']);
+});
+
+it('ranks a new role below a creator who already sits on the bottom rank', function (int $creatorRank, int $expected): void {
+    $creatorRole = makeRoleWithPermissions([]);
+    $creatorRole->forceFill(['sort_order' => $creatorRank])->save();
+
+    $creator = new User;
+    $creator->forceFill(['id' => '1'])->setRelation('roles', collect([$creatorRole]));
+    $this->actingAs($creator);
+
+    $role = app(CreateRoleAction::class)->execute(new RoleDTO(name: 'helper', displayName: ['en' => 'Helper']));
+
+    expect((int) $role->fresh()->sort_order)->toBe($expected);
+})->with([[999, 1000], [5, 999]]);

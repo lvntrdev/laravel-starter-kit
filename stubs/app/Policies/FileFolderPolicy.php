@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\FileFolder;
 use App\Models\User;
+use Lvntr\StarterKit\Domain\FileManager\Support\ContextRegistry;
 
 /**
  * Authorization rules for FileFolder records.
@@ -26,7 +27,7 @@ class FileFolderPolicy
 
     public function view(User $actor, FileFolder $folder): bool
     {
-        return $actor->can('files.read');
+        return $this->allows($actor, 'read', $folder);
     }
 
     public function create(User $actor): bool
@@ -36,11 +37,24 @@ class FileFolderPolicy
 
     public function update(User $actor, FileFolder $folder): bool
     {
-        return $actor->can('files.update');
+        return $this->allows($actor, 'update', $folder);
     }
 
     public function delete(User $actor, FileFolder $folder): bool
     {
-        return $actor->can('files.delete');
+        return $this->allows($actor, 'delete', $folder);
+    }
+
+    /**
+     * Ask the folder's own FileManager context. `files.*` speaks about the
+     * global bucket only; alone it would open every user's private folders.
+     */
+    private function allows(User $actor, string $ability, FileFolder $folder): bool
+    {
+        $contexts = app(ContextRegistry::class);
+        $key = $contexts->keyForModel((string) $folder->owner_type);
+        $owner = $folder->owner;
+
+        return $key !== null && $owner !== null && $contexts->get($key)->authorize($actor, $ability, $owner);
     }
 }

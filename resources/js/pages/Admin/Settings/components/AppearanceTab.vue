@@ -9,6 +9,7 @@
         useAccentColor,
         type AccentColor,
     } from '@/composables/useAccentColor';
+    import { withBasePath } from '@/composables/useBasePath';
 
     interface AppearanceSettings {
         theme: string;
@@ -104,7 +105,7 @@
 
     // ── Save ─────────────────────────────────────────────────────────────
     function save(): void {
-        router.put('/settings/appearance', { ...form }, {
+        router.put(withBasePath('/settings/appearance'), { ...form }, {
             preserveScroll: true,
             onStart: () => {
                 saving.value = true;

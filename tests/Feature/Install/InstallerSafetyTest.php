@@ -1,7 +1,9 @@
 <?php
 
+use Dotenv\Dotenv;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Lvntr\StarterKit\Console\Commands\InstallCommand;
@@ -596,6 +598,25 @@ it('merges kit keys into an existing .env instead of copying over it', function 
         ->and(substr_count($env, 'APP_KEY='))->toBe(1);
 });
 
+it('moves stock Laravel env values to the kit defaults on a first install only', function (): void {
+    // Port 1 refuses, so Redis counts as unreachable on every machine.
+    config(['database.redis.cache.host' => '127.0.0.1', 'database.redis.cache.port' => 1]);
+
+    $tree = istInstalledAppTree();
+    $tree['.env'] .= "LOG_STACK=single\nCACHE_STORE=database\nSESSION_DRIVER=database\n";
+    $dir = istBoot($tree);
+    app(Kernel::class)->registerCommand(new IstEnsureEnvRunner);
+
+    Artisan::call('sk:test-ensure-env', [], new BufferedOutput);
+    expect(file_get_contents($dir.'/.env'))->toContain("LOG_STACK=single\n");
+
+    Artisan::call('sk:test-ensure-env', ['--first-install' => true], new BufferedOutput);
+    expect(file_get_contents($dir.'/.env'))
+        ->toContain("LOG_STACK=daily\n")
+        ->toContain("CACHE_STORE=database\n")
+        ->toContain("SESSION_DRIVER=database\n");
+});
+
 it('does not seed a first-install-only key into an existing .env on a re-run', function (): void {
     // An app that has been running for two years must not acquire a stricter
     // gate from a command it ran for an unrelated reason.
@@ -634,6 +655,47 @@ it('seeds a brand new .env from the example when the application has none', func
         fn (string $entry): bool => str_starts_with($entry, '.env.sk-tmp-'),
     )))->toBe([]);
 });
+
+it('does not seed the redis cache store into a new .env when Redis is unreachable', function (): void {
+    // Port 1 refuses, so Redis counts as unreachable on every machine.
+    config(['database.redis.cache.host' => '127.0.0.1', 'database.redis.cache.port' => 1]);
+
+    $tree = istInstalledAppTree();
+    unset($tree['.env']);
+    $tree['.env.example'] .= "CACHE_STORE=redis\n";
+    $dir = istBoot($tree);
+    app(Kernel::class)->registerCommand(new IstEnsureEnvRunner);
+
+    Artisan::call('sk:test-ensure-env', ['--first-install' => true], new BufferedOutput);
+
+    expect(file_get_contents($dir.'/.env'))
+        ->toContain("CACHE_STORE=database\n")
+        ->not->toContain('CACHE_STORE=redis');
+});
+
+it('writes database values that dotenv reads back unchanged', function (string $password): void {
+    $dir = istBoot(istInstalledAppTree());
+
+    $command = new InstallCommand;
+    (new ReflectionProperty($command, 'files'))->setValue($command, new Filesystem);
+    $update = new ReflectionMethod($command, 'updateEnvFile');
+
+    // DB_PASSWORD replaces an existing line, DB_USERNAME is appended.
+    $update->invoke($command, ['DB_PASSWORD' => $password, 'DB_USERNAME' => $password]);
+
+    expect(Dotenv::parse(file_get_contents($dir.'/.env')))
+        ->toMatchArray(['APP_NAME' => 'Acme', 'DB_PASSWORD' => $password, 'DB_USERNAME' => $password]);
+})->with([
+    'plain' => ['s3cr3t'],
+    'empty' => [''],
+    'space and hash' => ['a b#c'],
+    'double quote' => ['x"y z'],
+    'single quote' => ["'it's"],
+    'backslash' => ['a\\b\\\\n'],
+    'trailing backslash' => ['ab\\'],
+    'replacement patterns' => ['p$1w\\1$0'],
+    'interpolation' => ['a${APP_NAME}$b'],
+]);
 
 /*
 |--------------------------------------------------------------------------

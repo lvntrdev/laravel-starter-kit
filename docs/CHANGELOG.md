@@ -2,6 +2,31 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-19 — v13.11.0
+
+### Added
+
+- **Personal data is masked in logs.** Names, emails, phones and addresses are shortened (`Ja***`, `***67`), and national ids, birth dates, IBANs, card numbers and passwords are replaced with `***` before they reach a log file or the activity log. On for new projects; in an existing project add `STARTER_KIT_LOG_MASKING=true` to `.env`. You can edit the field lists in `config/starter-kit.php`.
+- **Log search also looks at the context**, so you can find an entry by an order number or a class name.
+- **Impersonation is easier to audit.** Everything done while signed in as another user also records who was really behind it.
+
+### Changed
+
+- **Changing a password signs the user out everywhere else** and revokes their API tokens, personal access tokens included. Deleting a user does the same.
+- **Cached config no longer contains your stored secrets.** Run `php artisan config:cache` once after updating to replace the old file.
+- System roles can no longer be renamed.
+- The active storage disk cannot be switched while files are being moved, and a provider can only be activated when all of its fields are filled.
+
+### Fixed
+
+- The SMTP encryption choice in Settings > Mail now takes effect.
+- Apps running under a sub-path use correct URLs on every page.
+- Bulk actions, folder operations and multi-file downloads in the File Manager are more reliable.
+- Content language, translatable field, datatable date filter and form fixes.
+- `make:sk-domain`, `sk:install`, `sk:eject` and `sk:doctor` fixes.
+
+Some fixes are in files that live in your project; run `php artisan sk:update` to get them, and see the upgrade guide.
+
 ## 2026-12-13 — v13.10.0
 
 ### Added

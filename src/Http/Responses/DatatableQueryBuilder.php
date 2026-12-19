@@ -462,7 +462,7 @@ class DatatableQueryBuilder
         }
 
         if (request()->has('columns')) {
-            $requested = array_unique(array_filter(explode(',', (string) request()->input('columns', ''))));
+            $requested = $this->requestedColumns();
             $selected = array_values(array_map(
                 fn (string $key) => $declared[$key],
                 array_filter($requested, fn (string $key) => isset($declared[$key])),
@@ -522,7 +522,7 @@ class DatatableQueryBuilder
 
         // Formula-injection guard (CSV opened in a spreadsheet). Numeric values
         // such as "-5" are data, not formulas, and stay untouched.
-        if ($cell !== '' && ! is_numeric($cell) && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+        if ($cell !== '' && ! is_numeric($cell) && in_array($cell[0], ['=', '+', '-', '@', "\t", "\r", "\n"], true)) {
             $cell = "'".$cell;
         }
 
@@ -596,7 +596,7 @@ class DatatableQueryBuilder
             return $items;
         }
 
-        $requested = array_filter(explode(',', (string) request()->input('columns', '')));
+        $requested = $this->requestedColumns();
 
         $allowed = array_column($this->columns, 'key');
         $selected = array_values(array_intersect($requested, $allowed));
@@ -671,5 +671,21 @@ class DatatableQueryBuilder
         }
 
         return Carbon::parse($value, resolve_display_timezone());
+    }
+
+    /**
+     * `?columns=a,b`, and `?columns[]=a&columns[]=b` alike.
+     *
+     * @return list<string>
+     */
+    private function requestedColumns(): array
+    {
+        $columns = request()->input('columns', '');
+        $columns = is_array($columns) ? $columns : explode(',', (string) $columns);
+
+        return array_values(array_unique(array_filter(
+            $columns,
+            static fn (mixed $key): bool => is_string($key) && $key !== '',
+        )));
     }
 }

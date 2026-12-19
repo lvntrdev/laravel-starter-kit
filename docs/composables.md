@@ -358,7 +358,7 @@ Exported from `useCsrf.ts`. Single source of truth for reading the Laravel `XSRF
 
 ### withBasePath() — Internal
 
-Exported from `useBasePath.ts`. Used by vendor UI (the rich-text `EditorInput`, FileManager) for raw `fetch`/`XMLHttpRequest` calls that build their own URL and need the app's deploy sub-path prefix; Inertia navigation already honors the base automatically.
+Exported from `useBasePath.ts`. Adds the app's deploy sub-path to a hand-written root-relative URL. Use it for raw `fetch`/`XMLHttpRequest`/`axios` calls and for hand-written Inertia URLs (`router.post('/logout')`, `<Link href="/login">`), which otherwise drop the sub-path. `useApi()` already applies it. Wayfinder URLs already carry the prefix and are returned unchanged.
 
 - `withBasePath(path: string): string`
 

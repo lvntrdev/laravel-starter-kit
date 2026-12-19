@@ -24,6 +24,10 @@ return [
     'permission_count' => ':selected / :total izin',
     'permission_count_selected' => ':selected / :total izin seçili.',
 
+    'errors' => [
+        'system_role_name' => 'Sistem rollerinin adı değiştirilemez. Görünen ad değiştirilebilir.',
+    ],
+
     'resources' => [
         'users' => 'Kullanıcılar',
         'roles' => 'Roller',

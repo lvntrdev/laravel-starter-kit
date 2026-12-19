@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Passport\Passport;
+use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
 use Lvntr\StarterKit\Http\Middleware\EnsureUserIsActive;
 use Throwable;
@@ -22,8 +23,9 @@ use Throwable;
  *                                 Gated on the operator's status-enforcement
  *                                 switch and on the change actually being a
  *                                 transition (see below).
- *   executeForCredentialRotation() the user's password was just reset. NOT
- *                                 gated on status at all — see that method.
+ *   executeForCredentialRotation() the password was reset or changed, or the
+ *                                 account was deleted. NOT gated on status at
+ *                                 all — see that method.
  *
  * Both run the SAME private internals, so the set of credentials the kit
  * considers "an access path for this account" can never mean two things.
@@ -84,6 +86,12 @@ class RevokeUserAccessAction extends BaseAction
      */
     private const ID_CHUNK = 500;
 
+    public const TRIGGER_PASSWORD_RESET = 'password_reset';
+
+    public const TRIGGER_PASSWORD_CHANGED = 'password_changed';
+
+    public const TRIGGER_USER_DELETED = 'user_deleted';
+
     /**
      * Revoke the user's credentials when this status change is a transition
      * into a denied status.
@@ -130,6 +138,7 @@ class RevokeUserAccessAction extends BaseAction
                 $user,
                 'starter-kit: user status moved to a denied value; credentials revoked.',
                 ['from_status' => $from, 'to_status' => $to],
+                keepImpersonation: true,
             );
         });
 
@@ -168,16 +177,29 @@ class RevokeUserAccessAction extends BaseAction
      * always schedules, and the counts in the log line are what say whether
      * anything was actually live.
      *
+     * The same guarantee holds for a password CHANGE (profile screen, admin
+     * edit) and for a deleted account, so those callers come through here too.
+     * A user changing their own password passes their current session id as
+     * `$exceptSessionId`: every other session goes, the one they are typing in
+     * stays.
+     *
+     * @param  string  $trigger  one of the self::TRIGGER_* constants, for the log line
+     * @param  string|null  $exceptSessionId  session row to keep
      * @return bool whether revocation was scheduled
      */
-    public function executeForCredentialRotation(Authenticatable $user): bool
-    {
-        $this->afterCommit($user, function () use ($user): void {
-            $this->revoke(
-                $user,
-                'starter-kit: password was reset; credentials revoked.',
-                ['trigger' => 'password_reset'],
-            );
+    public function executeForCredentialRotation(
+        Authenticatable $user,
+        string $trigger = self::TRIGGER_PASSWORD_RESET,
+        ?string $exceptSessionId = null,
+    ): bool {
+        $message = match ($trigger) {
+            self::TRIGGER_PASSWORD_CHANGED => 'starter-kit: password was changed; credentials revoked.',
+            self::TRIGGER_USER_DELETED => 'starter-kit: user was deleted; credentials revoked.',
+            default => 'starter-kit: password was reset; credentials revoked.',
+        };
+
+        $this->afterCommit($user, function () use ($user, $message, $trigger, $exceptSessionId): void {
+            $this->revoke($user, $message, ['trigger' => $trigger], $exceptSessionId);
         });
 
         return true;
@@ -221,10 +243,15 @@ class RevokeUserAccessAction extends BaseAction
      *
      * @param  array<string, mixed>  $context
      */
-    private function revoke(Authenticatable $user, string $message, array $context): void
-    {
+    private function revoke(
+        Authenticatable $user,
+        string $message,
+        array $context,
+        ?string $exceptSessionId = null,
+        bool $keepImpersonation = false,
+    ): void {
         $counts = $this->revokePassportCredentials($user);
-        $counts['sessions'] = $this->purgeDatabaseSessions($user);
+        $counts['sessions'] = $this->purgeDatabaseSessions($user, $exceptSessionId, $keepImpersonation);
 
         Log::info($message, [
             'user_id' => $this->identifierFor($user),
@@ -458,15 +485,21 @@ class RevokeUserAccessAction extends BaseAction
      * password hash those sessions were stamped with.
      *
      * Every session of the account goes, including the one belonging to the
-     * admin performing the change when an admin disables their own account.
+     * admin performing the change when an admin disables their own account —
+     * unless the caller names one to keep (a user changing their own password).
      *
      * On the password-reset path this cannot break the reset request itself:
      * Fortify resets without logging anyone in, so the request that triggers
      * this holds a GUEST session (`user_id` null) which no `where('user_id')`
      * can match. A user who was already logged in elsewhere does lose that
      * session row — which is the entire point.
+     *
+     * On the status door a session that IMPERSONATES this user stays: it is the
+     * operator's, and EnsureUserIsActive hands it back to them on its next
+     * request, audit entry included. An encrypted session payload cannot be
+     * recognised; that operator signs in again.
      */
-    private function purgeDatabaseSessions(Authenticatable $user): ?int
+    private function purgeDatabaseSessions(Authenticatable $user, ?string $exceptSessionId = null, bool $keepImpersonation = false): ?int
     {
         if (config('session.driver') !== 'database') {
             return null;
@@ -487,10 +520,22 @@ class RevokeUserAccessAction extends BaseAction
                 return null;
             }
 
-            return DB::connection($connection)
+            $sessions = DB::connection($connection)
                 ->table($table)
                 ->where('user_id', $identifier)
-                ->delete();
+                ->when($exceptSessionId !== null, fn ($query) => $query->where('id', '!=', $exceptSessionId));
+
+            // Only where the middleware really is the next gate for that session.
+            $guards = config('starter-kit.security.active_status_guards') ?? EnsureUserIsActive::GUARDS_DEFAULT;
+
+            if ($keepImpersonation && in_array(ImpersonationSession::GUARD, (array) $guards, true)) {
+                $impersonating = (clone $sessions)->pluck('payload', 'id')
+                    ->filter(static fn (mixed $payload): bool => ImpersonationSession::isActiveInPayload((string) $payload));
+
+                $sessions->whereNotIn('id', $impersonating->keys()->map(strval(...))->all());
+            }
+
+            return $sessions->delete();
         } catch (Throwable $e) {
             Log::warning('starter-kit: database sessions could not be purged while revoking a user\'s access.', [
                 'user_id' => $this->identifierFor($user),

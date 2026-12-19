@@ -120,3 +120,27 @@ export function formatDate(value: DateTimeValue, options: DateTimeFormatOptions 
 export function formatTime(value: DateTimeValue, options: DateTimeFormatOptions = {}): string {
     return format(value, { hour: '2-digit', minute: '2-digit' }, options);
 }
+
+/** `YYYY-MM-DD` with no time component. */
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Parses a date string coming from the server, a URL or browser storage into a Date.
+ *
+ * A date-only string is built as LOCAL midnight: `new Date('2024-03-10')`
+ * follows the ISO rule and parses it as UTC midnight, which renders as the
+ * PREVIOUS day anywhere west of UTC — and the write side
+ * (`toLocalDateStr`) then serialises that shifted day back, so a form
+ * round-trip silently moved the date. Building it component-wise keeps read
+ * and write on the same calendar day in every timezone.
+ *
+ * Strings carrying a time part are unambiguous (or explicitly offset), so
+ * they keep the native parse.
+ */
+export function parseDateString(value: string): Date {
+    if (!DATE_ONLY_PATTERN.test(value)) {
+        return new Date(value);
+    }
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(year, month - 1, day);
+}

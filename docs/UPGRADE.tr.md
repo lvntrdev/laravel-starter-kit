@@ -4,6 +4,22 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ---
 
+## v13.10.0 → v13.11.0 — Kimlik bilgileri, ayar cache'i ve log maskeleme
+
+- Config cache kullanıyorsanız `php artisan config:cache` komutunu yeniden çalıştırın. Eski sürümün yazdığı dosya, çözülmüş gizli ayarları içerebilir. Bu dosya bir yedeğe veya imaja girdiyse o gizli değerleri yenileyin.
+- `php artisan sk:update` çalıştırın. `config:cache` düzeltmesinin tamamı için `app/Providers/SettingsServiceProvider.php` (stub) gerekir: özelleştirilmiş bir kopya, `SettingService::storedSettingsSuspended()` true iken erken dönmelidir. SMTP şifreleme düzeltmesi de aynı dosyadadır.
+- Parola değişikliği artık kullanıcının kişisel erişim token'ları dahil OAuth token'larını iptal eder ve diğer oturumlarını kapatır. Kişisel erişim token'ı kullanan entegrasyonlara parola değişiminden sonra yeni token verin.
+- **`app/Domain/User` veya `app/Domain/Role` size aitse** (ilk `sk:install` ikisini de varsayılan olarak eject eder) bu düzeltmelerin üçü `composer update` ile gelmez. `vendor/lvntr/laravel-starter-kit/src/Domain/` altından elle taşıyın:
+  - `User/Actions/UpdateUserAction.php`: sınıfın paketteki sürümü kullanması için `use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;` satırını ekleyin (sizdeki eski kopya yeni parametreleri bilmez ve parola kaydedildikten sonra hata verir). Ardından `$passwordChanged = …` satırından `executeForCredentialRotation()` bloğunun sonuna kadar olan kodu, `$revoked = …` ataması dahil kopyalayın. **Bu olmadan, Kullanıcılar ekranından veya API'den değiştirilen parola eski token'ları çalışır durumda bırakır.** Profil ekranını ve parola sıfırlamayı paket kendisi kapsar.
+  - `Role/Actions/UpdateRoleAction.php`: sistem rolünün adının değiştirilmesini reddeden kontrol.
+  - `Role/Actions/CreateRoleAction.php`: `rankBelowCreator()`.
+- Log maskeleme kurulu uygulamada kapalı kalır. Açmak için `.env` dosyasına `STARTER_KIT_LOG_MASKING=true` ekleyin. Maskelenen değer geri getirilemez. `log_masking` bloğu olmayan, publish edilmiş bir `config/starter-kit.php` kit'in listelerini kullanır. Bkz. `docs/logs.tr.md`.
+- Çok kelimeli bir sahip modeli (`WorkOrder`) için arayüz dışından dosya yazdıysanız context artık `workorder` değil `work_order` olur. Dosyaları taşıyın veya context'i eski adla kaydedin.
+- Bir disk yeniden yapılandırılmadan önce çalışmış bir depolama taşımasının kaynak dosyalarını silmek için önce taşımayı ve `--verify` adımını yeniden çalıştırın.
+- Değişen diğer stub'lar: `RolePolicy.php`, `FileFolderPolicy.php`, kullanıcı ve rol toplu silme action'ları, `Api/UserController.php`, `Api/Auth/RegisterRequest.php`, `resources/js/app.ts`, admin layout ve header, auth sayfaları ve `useAdminMenu.ts`. Özelleştirilmiş kopyanız korunur; elle karşılaştırın.
+
+---
+
 ## v13.9.0 → v13.10.0 — Depolama taşıma ve reCAPTCHA
 
 - `php artisan migrate` çalıştırın: paket `storage_migration_runs` tablosunu ekler.

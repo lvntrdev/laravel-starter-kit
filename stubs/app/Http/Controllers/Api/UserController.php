@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Role\Queries\RoleSelectOptionsQuery;
 use App\Domain\User\Actions\CreateUserAction;
 use App\Domain\User\Actions\DeleteUserAction;
 use App\Domain\User\Actions\UpdateUserAction;
 use App\Domain\User\DTOs\UserDTO;
 use App\Domain\User\Queries\UserDatatableQuery;
+use App\Enums\RoleEnum;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\User\StoreUserRequest;
@@ -45,9 +47,13 @@ class UserController extends Controller
      *
      * POST /api/v1/users
      */
-    public function store(StoreUserRequest $request, CreateUserAction $action): ApiResponse
+    public function store(StoreUserRequest $request, CreateUserAction $action, RoleSelectOptionsQuery $assignableRoles): ApiResponse
     {
-        $dto = UserDTO::fromArray($request->validated());
+        // The endpoint takes no role, so the account gets the default one, but
+        // only from a caller who could assign it in the admin panel.
+        $assignable = in_array(RoleEnum::User->value, array_column($assignableRoles->get($request->user()), 'value'), true);
+
+        $dto = UserDTO::fromArray(['role' => $assignable ? RoleEnum::User->value : null] + $request->validated());
         $user = $action->execute($dto);
 
         return to_api(new UserResource($user->loadMissing('roles')), 'User created successfully.', 201);

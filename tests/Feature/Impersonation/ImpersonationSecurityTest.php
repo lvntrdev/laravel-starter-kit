@@ -276,6 +276,12 @@ function impSensitiveRoutes(): array
         'api-clients.store' => ['POST', '/imp-twin/api-clients'],
         'api-clients.update' => ['PUT', '/imp-twin/api-clients/1'],
         'api-clients.destroy' => ['DELETE', '/imp-twin/api-clients/1'],
+        'passport.authorizations.authorize' => ['GET', '/imp-twin/oauth/authorize'],
+        'passport.authorizations.approve' => ['POST', '/imp-twin/oauth/authorize'],
+        'passport.device.authorizations.approve' => ['POST', '/imp-twin/oauth/device/authorize'],
+        'passport.personal.tokens.store' => ['POST', '/imp-twin/oauth/personal-access-tokens'],
+        'passport.clients.store' => ['POST', '/imp-twin/oauth/clients'],
+        'passport.token.refresh' => ['POST', '/imp-twin/oauth/token/refresh'],
     ];
 }
 
@@ -1071,4 +1077,70 @@ it('lets an impersonating session past an expired target password, and still red
     $browser = impImpersonating($this, $root, $member);
 
     $browser->get('/imp/guarded')->assertOk()->assertSee('guarded-ok');
+});
+
+it('does not let an operator with an expired password start an impersonation', function (): void {
+    impEnable();
+    config(['starter-kit.password_policy.expiry_days' => 90]);
+
+    $root = impUser('root@x.test', ['system_admin']);
+    $member = impUser('member@x.test', ['member']);
+    $root->forceFill(['password_changed_at' => now()->subYear()])->save();
+
+    $browser = impSignedIn($this, $root);
+    $browser->post('/impersonation/'.$member->getKey())->assertRedirect(route('password.expired'));
+
+    expect($browser->state()['user'])->toBe($root->getKey())
+        ->and(impAuditRows('impersonation.start'))->toHaveCount(0);
+});
+
+it('ends the impersonation once the operator loses the role that allowed it', function (): void {
+    impEnable();
+
+    $root = impUser('root@x.test', ['system_admin']);
+    $member = impUser('member@x.test', ['member']);
+    $browser = impImpersonating($this, $root, $member);
+
+    $root->syncRoles(['member']);
+
+    $browser->get('/imp/whoami')->assertRedirect('/login');
+
+    expect($browser->state()['impersonator_id'])->toBeNull()
+        ->and($browser->state()['user'])->toBe($root->getKey())
+        ->and(impAuditRows('impersonation.stop'))->toHaveCount(1);
+});
+
+it('audits the stop and restores the operator when the target is deactivated', function (): void {
+    impEnable();
+
+    $root = impUser('root@x.test', ['system_admin']);
+    $member = impUser('member@x.test', ['member']);
+    $browser = impImpersonating($this, $root, $member);
+
+    DB::table('users')->where('id', $member->getKey())->update(['status' => 'inactive']);
+
+    $browser->get('/imp/whoami')->assertRedirect('/login');
+
+    expect($browser->state()['user'])->toBe($root->getKey())
+        ->and($browser->state()['impersonator_id'])->toBeNull()
+        ->and(impAuditRows('impersonation.stop'))->toHaveCount(1);
+});
+
+it('names the operator on every activity row written while impersonating', function (): void {
+    impEnable();
+    Route::middleware('web')->get('/imp/write', function () {
+        activity('audit')->event('probe')->log('probe');
+
+        return 'ok';
+    });
+
+    $root = impUser('root@x.test', ['system_admin']);
+    $member = impUser('member@x.test', ['member']);
+
+    impImpersonating($this, $root, $member)->get('/imp/write')->assertOk();
+
+    $row = impAuditRows('probe')->sole();
+
+    expect($row->causer_id)->toBe($member->getKey())
+        ->and(json_decode($row->properties, true)['impersonator_id'])->toBe($root->getKey());
 });

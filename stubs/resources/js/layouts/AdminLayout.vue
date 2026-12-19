@@ -3,6 +3,7 @@
     import { useAccentColor } from '@/composables/useAccentColor';
     import { useAdminMenu } from '@/composables/useAdminMenu';
     import { useAppearanceDefaults } from '@/composables/useAppearanceDefaults';
+    import { withBasePath } from '@/composables/useBasePath';
     import { useCan } from '@/composables/useCan';
     import { useCommandPalette } from '@/composables/useCommandPalette';
     import type { CommandItem } from '@/composables/useCommandPalette';
@@ -244,7 +245,7 @@
             label: trans('sk-command-palette.commands.profile'),
             group: trans('sk-command-palette.groups.commands'),
             icon: 'pi pi-user',
-            href: '/profile',
+            href: withBasePath('/profile'),
         },
     ]);
 </script>

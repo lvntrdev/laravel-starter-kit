@@ -41,6 +41,9 @@
             .cardSubtitle('sk-setting.mail.subtitle')
             .initialData({
                 ...props.settings,
+                // This form only configures SMTP: saving it switches the mailer
+                // to SMTP even when the install seeded the env's mailer (e.g. log).
+                mailer: 'smtp',
                 host: props.settings.host ?? '',
                 username: props.settings.username ?? '',
                 // Never prefill the stored password — the backend preserves it

@@ -20,6 +20,7 @@ use Lvntr\StarterKit\Domain\Storage\Exceptions\StorageMigrationException;
 use Lvntr\StarterKit\Domain\Storage\Models\StorageMigrationRun;
 use Lvntr\StarterKit\Domain\Storage\StorageMigrationRunner;
 use Lvntr\StarterKit\Domain\Storage\Support\MediaManifest;
+use Lvntr\StarterKit\Domain\Storage\Support\StorageDisks;
 use Throwable;
 
 /**
@@ -27,8 +28,11 @@ use Throwable;
  * the engine's only destructive step, so it is guarded twice:
  *
  *  - Preconditions: no media row (trashed included) still references the
- *    source, no run is in flight, and the latest verify of the target is
- *    green and newer than the latest source → target migrate.
+ *    source, no run is in flight, the latest verify of the target is green
+ *    and newer than the latest source → target migrate, and the current
+ *    configuration of both disks matches the fingerprint those two runs
+ *    recorded (a changed location or access key needs a fresh migrate and
+ *    verify first).
  *  - Per object: a source key is deleted only when the target holds the same
  *    key with the same size and the same SHA-256 (both objects are streamed
  *    and hashed). Anything else — including an object that cannot be read —
@@ -226,7 +230,17 @@ final class PurgeSourceAction extends BaseAction
             && $verify->status === StorageMigrationRun::STATUS_COMPLETED
             && $verify->finished_at !== null
             && $verify->id > $migrate->id
-            && $verify->finished_at->greaterThanOrEqualTo($migrate->finished_at);
+            && $verify->finished_at->greaterThanOrEqualTo($migrate->finished_at)
+            // Both runs checked the disks as configured when they began
+            // (StorageMigrationRunner::begin(), same argument order): a disk
+            // repointed since then — root, bucket, endpoint, access key —
+            // means the verified copies may not be the ones the target
+            // serves, or the source may be another location. A run recorded
+            // before fingerprints existed proves nothing either.
+            && $migrate->disk_fingerprint !== null
+            && hash_equals($migrate->disk_fingerprint, StorageDisks::fingerprint($source, $target))
+            && $verify->disk_fingerprint !== null
+            && hash_equals($verify->disk_fingerprint, StorageDisks::fingerprint($target));
 
         if (! $verified) {
             throw StorageMigrationException::purgePrecondition();

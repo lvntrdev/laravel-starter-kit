@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Api\Auth;
 
+use App\Exceptions\ApiException;
+use App\Models\Setting;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
@@ -12,10 +14,16 @@ use Illuminate\Validation\Rules\Password;
 class RegisterRequest extends FormRequest
 {
     /**
-     * Determine if the user is authorized to make this request.
+     * Refused here as well as in RegisterUserAction: authorize() runs before
+     * the rules, so a closed registration cannot be used to ask which emails
+     * exist (`unique:users`).
      */
     public function authorize(): bool
     {
+        if ((string) Setting::getValue('auth.registration', '1') !== '1') {
+            throw ApiException::forbidden('Registration is currently disabled.');
+        }
+
         return true;
     }
 

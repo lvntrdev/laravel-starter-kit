@@ -533,3 +533,19 @@ describe('TranslatableInput — accessibility', () => {
         expect(wrapper.find('.sr-only').exists()).toBe(false);
     });
 });
+
+describe('TranslatableInput — forced disabled', () => {
+    it.each([
+        [true, false, true],
+        [false, true, true],
+        [false, false, false],
+    ])('disabled prop %s + componentProps.disabled %s → %s', (disabled, own, expected) => {
+        const field = makeTextField({ componentProps: { disabled: own } });
+        const wrapper = mount(TranslatableInput, {
+            props: { field, modelValue: { tr: '', en: '' }, disabled },
+            global: globalConfig,
+        });
+
+        expect((wrapper.get('input').element as HTMLInputElement).disabled).toBe(expected);
+    });
+});

@@ -2,9 +2,11 @@
 
 namespace Lvntr\StarterKit\Domain\Role\Actions;
 
+use App\Enums\RoleEnum;
 use App\Models\Role;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Lvntr\StarterKit\Domain\Role\DTOs\RoleDTO;
 use Lvntr\StarterKit\Domain\Role\Events\RoleUpdated;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
@@ -18,10 +20,19 @@ class UpdateRoleAction extends BaseAction
 {
     /**
      * Execute the action.
+     *
+     * @throws ValidationException When a system role would be renamed.
      */
     public function execute(Role $role, RoleDTO $dto): Role
     {
         $data = $dto->toArray();
+
+        // Code addresses system roles by name (RoleEnum, Gate::before, the
+        // seeder): a renamed one silently stops matching. DeleteRoleAction
+        // protects the same list. The edit form resubmits the unchanged name.
+        if (RoleEnum::tryFrom((string) $role->name) !== null && $dto->name !== $role->name) {
+            throw ValidationException::withMessages(['name' => __('sk-role.errors.system_role_name')]);
+        }
 
         $changedFields = array_keys(array_filter(
             $data,

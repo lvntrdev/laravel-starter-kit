@@ -46,7 +46,7 @@ class TranslatableQueryHelpers
     /**
      * Aktif locale (veya tümü) üzerinde JSON kolon LIKE search filter'ı üret.
      *
-     * `$locale` null ise tüm aktif diller (`sk_locale_keys()`) OR'lanarak aranır.
+     * `$locale` null ise tüm aktif içerik dilleri (`ContentLocales::keys()`) OR'lanarak aranır.
      * Locale belirtilirse yalnızca o dil kolonu aranır.
      *
      * LIKE escape: kullanıcı girdisindeki `%` ve `_` karakterleri escape edilir;
@@ -58,8 +58,10 @@ class TranslatableQueryHelpers
     public static function searchFilter(string $column, ?string $locale = null): AllowedFilter
     {
         return AllowedFilter::callback($column, function (Builder $query, mixed $value) use ($column, $locale): void {
-            $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], (string) $value).'%';
-            $locales = $locale !== null ? [$locale] : sk_locale_keys();
+            // Spatie splits "a,b" into an array before the callback sees it.
+            $text = is_array($value) ? implode(',', array_filter($value, 'is_scalar')) : (string) $value;
+            $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $text).'%';
+            $locales = $locale !== null ? [$locale] : ContentLocales::keys();
             /** @var Connection $connection */
             $connection = $query->getConnection();
             $driver = $connection->getDriverName();
@@ -71,7 +73,7 @@ class TranslatableQueryHelpers
                     // MySQL treats '\' as escape by default, so ESCAPE '\\' is harmless there.
                     if ($driver === 'sqlite') {
                         $q->orWhereRaw(
-                            "json_extract({$column}, '$.{$loc}') LIKE ? ESCAPE '\\'",
+                            "json_extract({$column}, '$.\"{$loc}\"') LIKE ? ESCAPE '\\'",
                             [$term]
                         );
                     } else {
@@ -119,7 +121,7 @@ class TranslatableQueryHelpers
             : (array) ($model->{$attribute} ?? []);
 
         $locale = app()->getLocale();
-        $current = $all[$locale] ?? $all[sk_default_locale()] ?? array_values($all)[0] ?? '';
+        $current = $all[$locale] ?? $all[ContentLocales::default()] ?? array_values($all)[0] ?? '';
 
         return [
             'translations' => $all,

@@ -73,6 +73,8 @@ User management is hierarchy-aware on both the admin panel and the API:
 - `UpdateUserRequest::authorize()` blocks lower-ranked users from editing higher-ranked targets even if they hold `users.update`
 - `UserDatatableQuery` (used by both the admin user listing and `GET /api/v1/users`) hides users whose minimum role `sort_order` is lower than the actor's — so a non-`system_admin` API consumer with `users.read` cannot enumerate higher-rank users
 - `Admin/RoleController::data` (the JSON sibling of `edit`) and `Admin/RoleController::edit` and `destroy` all run the same `CanManageRoleQuery` check, so a lower-rank admin cannot read higher-rank role JSON via the prefetch endpoint either
+- system roles (`RoleEnum`) can be neither deleted nor renamed; their display name, color and permissions stay editable
+- a new role gets the bottom rank, or one below its creator when the creator already sits there, so the creator can always manage it
 
 The hierarchy also bounds user impersonation (opt-in, off by default): an operator can only sign in as users ranked strictly below their highest role, and never as a `system_admin`. See `docs/impersonation.md`.
 
@@ -129,7 +131,9 @@ Example:
 - current URL: `/users?type=student`
 - resolved permission: `users:student.read`
 
-This only applies if the scoped permission exists in the database.
+This only applies if the scoped permission exists in the database. No sub-resource ships by default.
+
+> **Scope the query yourself.** The middleware only decides which permission is required; it does not filter rows. A user who holds `users:student.read` but not `users.read` is let through on `?type=student`, and the shipped list, export and API endpoints ignore `type` — they would return every user. Before you enable a sub-resource, make each endpoint under that route filter by `type`.
 
 ## Frontend Usage
 

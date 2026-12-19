@@ -46,7 +46,7 @@ class _03_SettingSeeder extends Seeder
                 'password_require_symbols' => '1',
             ],
             'mail' => [
-                'mailer' => 'smtp',
+                'mailer' => config('mail.default', 'smtp'),
                 'host' => config('mail.mailers.smtp.host', '127.0.0.1'),
                 'port' => (string) config('mail.mailers.smtp.port', 587),
                 'username' => config('mail.mailers.smtp.username'),

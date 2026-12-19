@@ -196,7 +196,7 @@ it('stores exactly one row per created link: signature hash, expiry and creator 
         ->and(json_encode($row->getAttributes()))->not->toContain($signature);
 });
 
-it('answers two identical creates in the same second with 201 and keeps a single row', function (): void {
+it('makes two links of the same file in the same second independent of each other', function (): void {
     $this->freezeTime();
     $owner = shareListActor(1);
     $media = shareListMedia('user', '1');
@@ -208,8 +208,9 @@ it('answers two identical creates in the same second with 201 and keeps a single
         ->postJson(route('file-manager.share.store'), ['media_id' => $media->getKey()])
         ->assertCreated();
 
-    expect($second->json('data.token_hash'))->toBe($first->json('data.token_hash'))
-        ->and(ShareLink::count())->toBe(1);
+    // One shared URL would mean revoking the first link also kills the second.
+    expect($second->json('data.token_hash'))->not->toBe($first->json('data.token_hash'))
+        ->and(ShareLink::count())->toBe(2);
 });
 
 it('has no column that could hold the URL or the raw signature', function (): void {

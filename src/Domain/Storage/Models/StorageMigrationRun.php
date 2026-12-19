@@ -7,6 +7,8 @@ namespace Lvntr\StarterKit\Domain\Storage\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
+use Lvntr\StarterKit\Domain\Storage\StorageMigrationRunner;
 
 /**
  * One storage-provider migration or verify run.
@@ -54,7 +56,15 @@ class StorageMigrationRun extends Model
 
     public const STATUS_FAILED = 'failed';
 
+    /** @see StorageMigrationRunner::transitionDisks() */
+    public const TRANSITION_CACHE_KEY = 'storage_migration:transition_disks';
+
     protected $table = 'storage_migration_runs';
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => Cache::forget(self::TRANSITION_CACHE_KEY));
+    }
 
     protected $fillable = [
         'mode',

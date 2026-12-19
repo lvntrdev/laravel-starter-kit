@@ -23,7 +23,7 @@ class LaravelLogParser
 {
     public const RAW_LEVEL = 'raw';
 
-    private const ENTRY_REGEX = '/^\[(?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\] (?<env>\w+)\.(?<level>\w+): (?<msg>.*)$/';
+    private const ENTRY_REGEX = '/^\[(?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\] (?<env>[\w.-]+)\.(?<level>\w+): (?<msg>.*)$/';
 
     /**
      * Try to parse a line as a new entry header.

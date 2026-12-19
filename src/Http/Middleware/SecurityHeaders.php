@@ -187,6 +187,12 @@ class SecurityHeaders
         foreach ($disks as $disk) {
             $cfg = config("filesystems.disks.{$disk}");
 
+            // A scoped disk only adds a path prefix; its parent serves the files.
+            for ($depth = 0; $depth < 5 && is_array($cfg) && ($cfg['driver'] ?? null) === 'scoped'; $depth++) {
+                $parent = $cfg['disk'] ?? null;
+                $cfg = is_string($parent) ? config("filesystems.disks.{$parent}") : $parent;
+            }
+
             if (! is_array($cfg)) {
                 continue;
             }
@@ -226,7 +232,12 @@ class SecurityHeaders
             }
         }
 
-        return array_values(array_unique(array_filter($origins)));
+        // Region, bucket and endpoint are admin input: a value carrying `;`, a
+        // comma or whitespace would end the directive and start its own.
+        return array_values(array_unique(array_filter(
+            $origins,
+            static fn (?string $origin): bool => $origin !== null && preg_match('#^https?://[^\s;,/]+$#D', $origin) === 1,
+        )));
     }
 
     /**

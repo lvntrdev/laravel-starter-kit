@@ -10,7 +10,7 @@ use Lvntr\StarterKit\Http\Controllers\ComponentShowcaseController;
 |
 | Mounted by StarterKitServiceProvider::registerRoutes() via the
 | moduleRouteRegistry() descriptor. Like file-manager.php, this file is
-| inert — the outer middleware tier (web + auth + verified) comes from the
+| inert — the outer middleware tier comes from the
 | registry; only the role gate lives here.
 |
 | Developer-only UI showcase, gated by role (like the logs page) rather

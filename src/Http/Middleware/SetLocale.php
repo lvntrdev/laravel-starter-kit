@@ -25,7 +25,7 @@ class SetLocale
     {
         $locale = $request->cookie('locale') ?? $request->session()->get('locale');
 
-        if ($locale && array_key_exists($locale, config('app.languages', []))) {
+        if (is_string($locale) && array_key_exists($locale, config('app.languages', []))) {
             app()->setLocale($locale);
         }
 

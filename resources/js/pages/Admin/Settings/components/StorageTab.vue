@@ -74,13 +74,22 @@
         { label: trans('sk-setting.storage.mode_cloud'), value: 'cloud', icon: 'pi pi-cloud' },
     ]);
 
+    // Mirrors StorageDisks::requiredFields(), keyed by settings prefix. The secret
+    // never reaches the client; the server only says whether one is set.
+    const requiredFields: Record<string, string[]> = {
+        spaces: ['bucket', 'key', 'region', 'endpoint'],
+        hetzner: ['bucket', 'key', 'region', 'endpoint'],
+        r2: ['bucket', 'key', 'endpoint'],
+        aws: ['bucket', 'key', 'region'],
+    };
+
     // Mirrors StorageDisks::isConfigured() for S3-style disks against the SAVED
     // values (the props) — unsaved input does not make a provider usable.
     function isConfigured(prefix: string): boolean {
         const values = props.settings as unknown as Record<string, unknown>;
         const filled = (key: string) => String(values[`${prefix}_${key}`] ?? '').trim() !== '';
 
-        return filled('bucket') && filled('key');
+        return values[`${prefix}_secret_is_set`] === true && requiredFields[prefix].every(filled);
     }
 
     // The migration endpoints sit behind settings.update (they expose the
@@ -504,7 +513,7 @@
                                 class="sk-fb__hint flex items-center gap-1.5"
                             >
                                 <i class="pi pi-info-circle text-xs" aria-hidden="true" />
-                                {{ $t('sk-setting.storage.not_configured_hint') }}
+                                {{ $t('sk-setting.storage.disk_not_configured') }}
                             </small>
                             <small v-if="activationError(provider.disk)" class="sk-fb__error">
                                 {{ activationError(provider.disk) }}

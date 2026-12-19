@@ -222,7 +222,7 @@ FileManager sadece `user` ve `global` ile sınırlı değil — her Eloquent mod
 
 1. **Explicit kayıt** — `ContextRegistry::register()` (en yüksek öncelik). `global` registry'nin kendi içinde built-in olarak kayıtlı; service provider'da satır yok.
 2. **Laravel morph-map alias** — anahtar `Relation::morphMap()` içindeyse, map'lenen model class'ı kullanılır.
-3. **`App\Models\{Studly(key)}` convention** — örn. `context="vehicle"` → `App\Models\Vehicle` (class varsa).
+3. **`App\Models\{Studly(key)}` convention** — örn. `context="vehicle"` → `App\Models\Vehicle` (class varsa). Çok kelimeli adları snake_case yazın: `context="work_order"` → `App\Models\WorkOrder`; dosyalar `work_order/{id}/files` altında saklanır.
 
 Built-in `user` context tamamen auto-resolution (3. adım) + paketle gelen `UserPolicy` ile çalışır (self-access + `users.read`/`users.update` admin gate).
 
@@ -360,7 +360,7 @@ Bir dosyayı soft-delete etmek (Çöp Kutusu'na taşımak) dosyayı anında eri�
 - **`true` (varsayılan)** — silme işlemi öğeyi Çöp Kutusu'na gönderir (soft-delete). Sidebar'da Çöp Kutusu girişi görünür. Geri Yükle ve Çöpü Boşalt kullanılabilir.
 - **`false`** — tüm silme işlemleri öğeyi anında kalıcı olarak siler. Sidebar'da Çöp Kutusu girişi gizlenir.
 
-Hem backend action'ları (`DeleteFileAction`, `DeleteFolderAction`) hem de Vue bileşeni bu değeri okur. Config, Inertia shared props (`fileManagerSettings.enable_trash`) aracılığıyla otomatik paylaşılır; component'in `:enable-trash` prop'una ihtiyacı yoktur — yalnızca config değerini instance bazında ezmek istediğinizde geçin.
+Hem backend action'ları (`DeleteFileAction`, `DeleteFolderAction`, `BulkDeleteAction`) hem de Vue bileşeni bu değeri okur. Config, Inertia shared props (`fileManagerSettings.enable_trash`) aracılığıyla otomatik paylaşılır; component'in `:enable-trash` prop'una ihtiyacı yoktur — yalnızca config değerini instance bazında ezmek istediğinizde geçin.
 
 > **Çöp kutusu yalnızca FileManager `files` koleksiyonunu kapsar.** Diğer tüm koleksiyonlardaki medya — avatar, logo, FormBuilder dosya ekleri, editör görselleri — `enable_trash` değerinden bağımsız olarak her zaman kalıcı silinir. Yayınlanan `App\Models\Media` stub'ı `delete()`'i override ederek bu silmeleri `forceDelete()`'e çevirir; bu, Spatie'nin kendi içinden yaptığı silmeleri de kapsar (örn. `clearMediaCollection()` ile single-file koleksiyon değişimi). Aksi hâlde bu kayıtlar görünmez soft-delete satırları olarak birikir: Çöp Kutusu UI'ında listelenmez, purge komutu onları atlar, depolama kotasını şişirmeye devam eder ve dosyaları diskte kalır. `file-manager:purge-trash` ayrıca eski kurulumlardan kalan `files` dışı trashed satırları yaş şartı olmadan süpürür.
 

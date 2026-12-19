@@ -2,6 +2,7 @@
 
 use Lvntr\StarterKit\Http\Middleware\CheckResourcePermission;
 use Lvntr\StarterKit\Http\Middleware\SecurityHeaders;
+use Lvntr\StarterKit\Support\PersonalDataMasker;
 
 return [
 
@@ -442,6 +443,35 @@ return [
         'key' => env('DATA_ENCRYPTION_KEY'),
         'previous_keys' => env('DATA_ENCRYPTION_PREVIOUS_KEYS'),
         'cipher' => env('DATA_ENCRYPTION_CIPHER'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Personal data in logs
+    |--------------------------------------------------------------------------
+    |
+    | Masks personal data before it reaches a log file or an activity-log row.
+    | Env: STARTER_KIT_LOG_MASKING. `sk:install` seeds it as true for a NEW
+    | project only; a masked value cannot be recovered, so an installed app
+    | opts in by itself.
+    |
+    |   partial  Part of the value stays: "Ay***", "***67", "a***@example.com".
+    |   full     Nothing of the value is written, only "***".
+    |   except   Never masked, although a name above matches.
+    |
+    | Names are snake_case and also match as a suffix: `phone` covers
+    | `customer_phone` and `customerPhone`. Credentials (`password`, `*_token`,
+    | `*_secret`) are always treated as `full`.
+    |
+    | Free text is only searched for email addresses. See docs/logs.md.
+    |
+    */
+
+    'log_masking' => [
+        'enabled' => (bool) env('STARTER_KIT_LOG_MASKING', PersonalDataMasker::ENABLED_DEFAULT),
+        'partial' => PersonalDataMasker::PARTIAL,
+        'full' => PersonalDataMasker::FULL,
+        'except' => PersonalDataMasker::EXCEPT,
     ],
 
 ];

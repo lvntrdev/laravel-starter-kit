@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Lvntr\StarterKit\Domain\Storage\Models\StorageMigrationRun;
 use Lvntr\StarterKit\Domain\Storage\Support\MediaManifest;
+use Lvntr\StarterKit\Domain\Storage\Support\StorageDisks;
 use Lvntr\StarterKit\Tests\Stubs\TestMedia;
 use Lvntr\StarterKit\Tests\Stubs\TestSetting;
 use Spatie\MediaLibrary\HasMedia;
@@ -101,6 +102,10 @@ function storageCmdRun(string $mode, string $finishedAt): StorageMigrationRun
         'mode' => $mode,
         'from_disk' => $mode === StorageMigrationRun::MODE_MIGRATE ? STORAGE_CMD_SRC : null,
         'to_disk' => STORAGE_CMD_DST,
+        // As StorageMigrationRunner::begin() stamps it; the purge checks it.
+        'disk_fingerprint' => $mode === StorageMigrationRun::MODE_MIGRATE
+            ? StorageDisks::fingerprint(STORAGE_CMD_SRC, STORAGE_CMD_DST)
+            : StorageDisks::fingerprint(STORAGE_CMD_DST),
         'status' => StorageMigrationRun::STATUS_COMPLETED,
         'started_at' => $finishedAt,
         'finished_at' => $finishedAt,

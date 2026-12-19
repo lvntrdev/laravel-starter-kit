@@ -157,7 +157,13 @@ class ContextRegistry
             return $modelClassOrAlias;
         }
 
-        return null;
+        // `App\Models\WorkOrder` → `work_order`, the key the convention resolves
+        // back to that class. Without this the answer would depend on whether
+        // get() had already run in this request, and a multi-word owner's files
+        // would be written to one path and read from another.
+        $key = Str::snake(class_basename($class));
+
+        return $this->autoResolve($key)?->model === $class ? $key : null;
     }
 
     public function pathFor(string $key, string $ownerId): string

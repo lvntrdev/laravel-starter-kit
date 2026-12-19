@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\ActivityLog\Queries;
 
+use Lvntr\StarterKit\Http\Resources\Admin\ActivityLog\ActivityLogResource;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
 use Lvntr\StarterKit\Http\Responses\DatatableQueryBuilder;
 use Spatie\Activitylog\Models\Activity;
@@ -15,7 +16,7 @@ class ActivityLogDatatableQuery
     public function response(): ApiResponse
     {
         return DatatableQueryBuilder::for(
-            Activity::query()->with(['subject', 'causer'])
+            Activity::query()->with('causer')
         )
             ->searchable(['description', 'subject_type', 'subject_id', 'log_name'])
             ->sortable(['id', 'log_name', 'description', 'subject_type', 'event', 'created_at'])
@@ -26,6 +27,7 @@ class ActivityLogDatatableQuery
                 ...DatatableQueryBuilder::dateRangeFilters('created_at'),
             ])
             ->defaultSort('-created_at')
+            ->resource(ActivityLogResource::class)
             ->response();
     }
 }

@@ -39,7 +39,7 @@ trait HasTranslatableRules
      */
     protected function translatableRules(string $attribute, array $rules, array $options = []): array
     {
-        $locales = sk_locale_keys();
+        $locales = ContentLocales::keys();
         $only = $options['only'] ?? null;
         $except = $options['except'] ?? [];
 
@@ -54,7 +54,7 @@ trait HasTranslatableRules
             $rules,
         );
 
-        $primaryLocale = sk_default_locale();
+        $primaryLocale = ContentLocales::default();
         $output = [];
 
         foreach ($locales as $locale) {
@@ -74,8 +74,7 @@ trait HasTranslatableRules
     {
         $output = [];
         foreach ($attributes as $field => $label) {
-            foreach (sk_locale_keys() as $locale) {
-                $localeName = config("app.available_languages.{$locale}", strtoupper($locale));
+            foreach (ContentLocales::all() as $locale => $localeName) {
                 $output["{$field}.{$locale}"] = "{$label} ({$localeName})";
             }
         }

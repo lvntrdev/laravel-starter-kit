@@ -3,6 +3,7 @@
 namespace Lvntr\StarterKit;
 
 use App\Enums\RoleEnum;
+use App\Http\Middleware\EnsurePasswordNotExpired;
 use App\Models\User;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
@@ -12,14 +13,19 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\Encrypter as EncrypterContract;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
+use Illuminate\Contracts\Log\ContextLogProcessor;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Encryption\Encrypter;
+use Illuminate\Foundation\Console\ConfigCacheCommand;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +35,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Translation\FileLoader;
 use Inertia\Inertia;
+use Laravel\Fortify\Events\PasswordUpdatedViaController;
 use Laravel\Fortify\Fortify;
 use Laravel\Passport\Passport;
 use Lvntr\ApiDock\ApiDockServiceProvider;
@@ -96,6 +103,7 @@ use Lvntr\StarterKit\Domain\Shared\Pipelines\ActionPipeline;
 use Lvntr\StarterKit\Domain\Shared\Services\DefinitionService;
 use Lvntr\StarterKit\Domain\User\Actions\CreateUserAction;
 use Lvntr\StarterKit\Domain\User\Actions\DeleteUserAction;
+use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;
 use Lvntr\StarterKit\Domain\User\Actions\UpdateUserAction;
 use Lvntr\StarterKit\Domain\User\DTOs\UserDTO;
 use Lvntr\StarterKit\Domain\User\Events\UserCreated;
@@ -104,6 +112,7 @@ use Lvntr\StarterKit\Domain\User\Events\UserUpdated;
 use Lvntr\StarterKit\Domain\User\Listeners\LogUserCreated;
 use Lvntr\StarterKit\Domain\User\Listeners\LogUserDeleted;
 use Lvntr\StarterKit\Domain\User\Listeners\LogUserUpdated;
+use Lvntr\StarterKit\Domain\User\Listeners\RevokeCredentialsOnPasswordChange;
 use Lvntr\StarterKit\Domain\User\Listeners\RevokeCredentialsOnPasswordReset;
 use Lvntr\StarterKit\Domain\User\Queries\UserBulkSelectionQuery;
 use Lvntr\StarterKit\Domain\User\Queries\UserDatatableQuery;
@@ -119,14 +128,20 @@ use Lvntr\StarterKit\Http\Middleware\SetLocale;
 use Lvntr\StarterKit\Http\Middleware\ValidateTurnstile;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
 use Lvntr\StarterKit\Support\CaptchaProvider;
+use Lvntr\StarterKit\Support\ContentLocales;
 use Lvntr\StarterKit\Support\DeferredDeleteMediaFilesystem;
 use Lvntr\StarterKit\Support\Encryption\DataEncrypterFactory;
 use Lvntr\StarterKit\Support\Encryption\EncrypterCoverage;
 use Lvntr\StarterKit\Support\Encryption\KitOwnedEncrypter;
 use Lvntr\StarterKit\Support\HtmlSanitizer;
+use Lvntr\StarterKit\Support\MaskingLogProcessor;
 use Lvntr\StarterKit\Support\MediaPathGenerator;
+use Lvntr\StarterKit\Support\PersonalDataMasker;
 use Lvntr\StarterKit\Support\Scramble\ApiResponseExtension;
 use Lvntr\StarterKit\Support\TranslatableQueryHelpers;
+use Spatie\Activitylog\Actions\LogActivityAction;
+use Spatie\Activitylog\Contracts\Activity as ActivityContract;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\MediaLibrary\MediaCollections\FileAdder;
 use Spatie\MediaLibrary\MediaCollections\Filesystem as MediaFilesystem;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -149,6 +164,8 @@ class StarterKitServiceProvider extends ServiceProvider
      * guarded by this — see applyScrambleDocumentWiring().
      */
     private static bool $scrambleTransformersRegistered = false;
+
+    private static bool $activityCallbackRegistered = false;
 
     /**
      * Register package services.
@@ -174,6 +191,12 @@ class StarterKitServiceProvider extends ServiceProvider
         require_once __DIR__.'/sk-helpers.php';
 
         $this->mergeConfigFrom(__DIR__.'/../config/starter-kit.php', 'starter-kit');
+
+        // Keeps decrypted settings out of bootstrap/cache/config.php.
+        $this->app->extend(
+            ConfigCacheCommand::class,
+            static fn (ConfigCacheCommand $command, $app): ConfigCacheCommand => new Console\Commands\ConfigCacheCommand($app->make('files')),
+        );
 
         // Task 6/7 hook: file-manager config will live at
         // config/file-manager.php in the package once that domain is moved
@@ -210,6 +233,8 @@ class StarterKitServiceProvider extends ServiceProvider
         $this->registerNamespacelessKitTranslations();
 
         $this->registerDataEncryption();
+
+        $this->registerLogMasking();
 
         $this->registerMediaFilesystem();
 
@@ -1091,6 +1116,11 @@ class StarterKitServiceProvider extends ServiceProvider
         // never null. Server-resolved (settings → config → turnstile), the same
         // decision TurnstileRule verifies against.
         Inertia::share('captchaProvider', fn () => CaptchaProvider::current());
+
+        // The deploy sub-path ('/panel', '' at the web root) for withBasePath():
+        // Inertia's page URL already contains it, so the client cannot derive
+        // it by comparing that URL with location.pathname.
+        Inertia::share('basePath', fn () => request()->getBaseUrl());
     }
 
     /**
@@ -1671,6 +1701,12 @@ class StarterKitServiceProvider extends ServiceProvider
             return true;
         }
 
+        // An Octane worker boots once, for no request in particular, and then
+        // serves the documentation routes as well.
+        if (isset($_SERVER['LARAVEL_OCTANE'])) {
+            return true;
+        }
+
         if (! $this->app->bound('request')) {
             return false;
         }
@@ -1800,6 +1836,51 @@ class StarterKitServiceProvider extends ServiceProvider
         // dormant binding on an install that never resets a password and never
         // depends on Fortify or Passport being installed.
         Event::listen(PasswordReset::class, RevokeCredentialsOnPasswordReset::class);
+        Event::listen(PasswordUpdatedViaController::class, RevokeCredentialsOnPasswordChange::class);
+
+        // ── User deleted → credential revocation ─────────────────────────────
+        // The model event, not DeleteUserAction: the bulk endpoint and any
+        // consumer code delete the model directly. Matters for a SOFT-deleted
+        // account — a later restore must not bring its old tokens back to life.
+        Event::listen('eloquent.deleted: App\\Models\\User', static function (mixed $user): void {
+            if ($user instanceof Authenticatable) {
+                app(RevokeUserAccessAction::class)->executeForCredentialRotation(
+                    $user,
+                    RevokeUserAccessAction::TRIGGER_USER_DELETED,
+                );
+
+                self::rotateRememberToken($user);
+            }
+        });
+
+        // ── Impersonation → audit attribution ────────────────────────────────
+        // Everything done while impersonating is recorded with the TARGET as
+        // causer; name the operator on the row as well.
+        // PreventDuringImpersonation fills the context.
+        // Personal data is masked in the same hook.
+        $activityModel = config('activitylog.activity_model');
+        Event::listen(
+            'eloquent.creating: '.(is_string($activityModel) ? $activityModel : Activity::class),
+            self::prepareActivity(...),
+        );
+
+        // `activitylog.buffer.enabled` inserts rows in bulk, without a model event.
+        // The callback list is static: register once per process, not per app.
+        if (! self::$activityCallbackRegistered) {
+            self::$activityCallbackRegistered = true;
+            LogActivityAction::beforeLogging(static function (ActivityContract $activity): void {
+                if ($activity instanceof Model) {
+                    self::prepareActivity($activity);
+                }
+            });
+        }
+
+        // ── Content languages → locale cache ─────────────────────────────────
+        Event::listen(
+            ['eloquent.saved: App\\Models\\ContentLanguage', 'eloquent.deleted: App\\Models\\ContentLanguage'],
+            // Not inline: a reader could re-cache the old rows before the commit.
+            static fn () => DB::afterCommit(ContentLocales::flush(...)),
+        );
 
         // ── Role audit events (vendor event + vendor listener) ───────────────
         Event::listen(RoleCreated::class, LogRoleCreated::class);
@@ -1822,6 +1903,75 @@ class StarterKitServiceProvider extends ServiceProvider
                 (string) time()
             );
         });
+    }
+
+    /**
+     * A soft-deleted row keeps its remember token, so a restore would revive
+     * every "remember me" cookie issued before the deletion.
+     */
+    private static function rotateRememberToken(Authenticatable $user): void
+    {
+        $column = $user->getRememberTokenName();
+
+        if (! $user instanceof Model || ! $user->exists || $column === '') {
+            return;
+        }
+
+        // Not loaded (a narrowed SELECT) is not the same as not there.
+        if (! array_key_exists($column, $user->getAttributes())
+            && ! $user->getConnection()->getSchemaBuilder()->hasColumn($user->getTable(), $column)) {
+            return;
+        }
+
+        $user->newQueryWithoutScopes()->whereKey($user->getKey())->toBase()->update([$column => Str::random(60)]);
+    }
+
+    /**
+     * Runs twice on an unbuffered row, so both steps must stay idempotent.
+     */
+    private static function prepareActivity(Model $activity): void
+    {
+        $operatorId = Context::get(ImpersonationSession::IMPERSONATOR_ID);
+
+        if ($operatorId !== null && (string) $activity->getAttribute('causer_id') !== (string) $operatorId) {
+            $activity->setAttribute('properties', collect($activity->getAttribute('properties'))
+                ->put(ImpersonationSession::IMPERSONATOR_ID, $operatorId));
+        }
+
+        if (! PersonalDataMasker::enabled()) {
+            return;
+        }
+
+        $activity->setAttribute('description', PersonalDataMasker::maskText((string) $activity->getAttribute('description')));
+
+        foreach (['attribute_changes', 'properties'] as $column) {
+            $payload = $activity->getAttribute($column);
+
+            if ($payload !== null) {
+                $activity->setAttribute($column, collect(PersonalDataMasker::maskArray(collect($payload)->all())));
+            }
+        }
+    }
+
+    /**
+     * Personal data in Laravel's own log channels — see config `log_masking`.
+     */
+    private function registerLogMasking(): void
+    {
+        $this->app->extend(
+            ContextLogProcessor::class,
+            static fn (ContextLogProcessor $inner): MaskingLogProcessor => new MaskingLogProcessor($inner),
+        );
+
+        if (! PersonalDataMasker::enabled()) {
+            return;
+        }
+
+        // A failed query is logged with its values inlined into the SQL text,
+        // where no key is left to recognise them by.
+        foreach (array_keys((array) config('database.connections')) as $connection) {
+            config(["database.connections.{$connection}.mask_bindings_in_exception_messages" => true]);
+        }
     }
 
     /**
@@ -1972,6 +2122,16 @@ class StarterKitServiceProvider extends ServiceProvider
      */
     protected function moduleRouteRegistry(): array
     {
+        // Same tier as the consumer's panel group (stubs/routes/web.php): an
+        // expired password locks these modules too, or its holder could still
+        // start an impersonation and leave the lock behind. The middleware is
+        // consumer-owned, so an app without it keeps the plain tier.
+        $panelMiddleware = ['web', 'auth', 'verified'];
+
+        if (class_exists(EnsurePasswordNotExpired::class)) {
+            $panelMiddleware[] = EnsurePasswordNotExpired::class;
+        }
+
         return [
             [
                 'name' => 'file-manager',
@@ -1984,7 +2144,7 @@ class StarterKitServiceProvider extends ServiceProvider
                 // itself, so anonymous signed-URL access works even though the
                 // group mounts under auth+verified here. No special handling
                 // needed at this tier — the route file is self-contained.
-                'middleware' => ['web', 'auth', 'verified'],
+                'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     FileManagerFacade::routes();
                 },
@@ -1999,7 +2159,7 @@ class StarterKitServiceProvider extends ServiceProvider
                 ],
                 // role:system_admin is applied inside the route file itself —
                 // this tier only guarantees an authenticated, verified session.
-                'middleware' => ['web', 'auth', 'verified'],
+                'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     require __DIR__.'/routes/sk-components.php';
                 },
@@ -2014,7 +2174,7 @@ class StarterKitServiceProvider extends ServiceProvider
                 'overrideStubs' => [
                     base_path('routes/web/notification-route.php'),
                 ],
-                'middleware' => ['web', 'auth', 'verified'],
+                'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     require __DIR__.'/routes/notifications.php';
                 },
@@ -2030,7 +2190,7 @@ class StarterKitServiceProvider extends ServiceProvider
                 'overrideStubs' => [
                     base_path('routes/web/impersonation-route.php'),
                 ],
-                'middleware' => ['web', 'auth', 'verified'],
+                'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     require __DIR__.'/routes/impersonation.php';
                 },
@@ -2044,7 +2204,7 @@ class StarterKitServiceProvider extends ServiceProvider
                 'overrideStubs' => [
                     base_path('routes/web/storage-migration-route.php'),
                 ],
-                'middleware' => ['web', 'auth', 'verified'],
+                'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     require __DIR__.'/routes/storage-migration.php';
                 },

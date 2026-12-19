@@ -4,26 +4,27 @@ import { usePage } from '@inertiajs/vue3';
 
 /**
  * Prefix a root-relative app path with the sub-path the app is deployed under
- * (e.g. `https://host/admin/`), derived at runtime by comparing Inertia's
- * app-relative page URL with `window.location.pathname`.
- * Absolute and document-relative URLs are returned unchanged. Root-relative
- * app paths are always prefixed when a deploy sub-path exists, so callers must
- * pass client-constructed app paths and apply this exactly once.
+ * (e.g. `https://host/panel/`). Absolute and document-relative URLs are
+ * returned unchanged, and so is a path that already carries the prefix:
+ * Wayfinder bakes the path of `APP_URL` into every `.url()` it generates, so
+ * both `/users` and `/panel/users` reach this function on the same deploy.
+ *
+ * Needed by every hand-written root-relative URL, Inertia's `router`, `form`
+ * and `<Link>` included: they resolve `/login` against the origin and drop
+ * the sub-path.
+ *
+ * ponytail: an app deployed under `/x` that also owns a route starting with
+ * `/x/` is ambiguous and stays unprefixed; use the Wayfinder URL for it.
  *
  * Deliberately NOT `import.meta.env.BASE_URL`: in a production Laravel/Vite
  * build that is the ASSET base (`/build/`, or a CDN URL), not the application
  * URL prefix — prefixing API calls with it would break every root deployment.
- *
- * For a root deploy the two paths are identical, so the path is returned
- * unchanged and there is no regression for the common case. Only needed for
- * raw `XMLHttpRequest` / `fetch` calls that build their own URL; Inertia
- * navigation already honours the base.
  */
 export function withBasePath(path: string): string {
     if (!path.startsWith('/') || path.startsWith('//')) return path;
 
     const base = appBasePath();
-    if (base === '') return path;
+    if (base === '' || path === base || path.startsWith(`${base}/`) || path.startsWith(`${base}?`)) return path;
 
     return `${base}${path}`;
 }
@@ -31,15 +32,24 @@ export function withBasePath(path: string): string {
 /**
  * The deploy sub-path (no trailing slash), or `''` for a root deploy.
  *
- * Inertia's `page.url` is app-relative (rooted at the deploy sub-path) while
- * `location.pathname` is the full browser path — the base is whatever prefix
- * remains after stripping the page's path portion off the browser path.
+ * Primary source is the server-shared `basePath` prop (Laravel's
+ * `getBaseUrl()`), which is also available during SSR: Inertia's `page.url`
+ * already includes the sub-path, so comparing it with `location.pathname`
+ * finds nothing on a real sub-directory deploy. The comparison stays as the
+ * fallback for a proxy that strips the prefix before Laravel sees it (there
+ * `page.url` lacks it and the server reports `''`).
  */
 function appBasePath(): string {
-    if (typeof window === 'undefined') return '';
-
     try {
-        const pagePath = (usePage().url ?? '/').split('?')[0] || '/';
+        const page = usePage();
+        const shared = page.props?.basePath;
+        if (typeof shared === 'string' && shared !== '') {
+            return shared.replace(/\/+$/, '');
+        }
+
+        if (typeof window === 'undefined') return '';
+
+        const pagePath = (page.url ?? '/').split('?')[0] || '/';
         const locationPath = window.location.pathname || '/';
 
         if (pagePath === '/') {

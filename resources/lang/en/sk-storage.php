@@ -8,7 +8,7 @@ return [
         'target_probe_failed' => 'The target disk could not be written to, read back and cleaned up.',
         'source_unreadable' => 'Files on the source disk could not be read.',
         'already_running' => 'Another storage migration is already running.',
-        'purge_precondition' => 'The source cannot be purged yet: every file must be migrated and a successful verify run must follow the latest migration.',
+        'purge_precondition' => 'The source cannot be purged yet: every file must be migrated, a successful verify run must follow the latest migration, and neither disk\'s configuration (location or access key) may have changed since those runs. After such a change, run the migration and the verify again.',
         'queue_sync' => 'A queue worker is required. The queue connection uses the sync driver.',
     ],
 

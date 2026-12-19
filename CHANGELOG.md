@@ -5,6 +5,44 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.11.0] - 2026-12-19
+
+### Added
+
+- **Personal data masking in logs (opt-in for installed apps).** With `STARTER_KIT_LOG_MASKING=true`, names, emails, phones, addresses, ids, card data and credentials are masked before they are written, in every Laravel log channel and in the activity log (buffered rows included). Values are recognised by key (`customer_phone`, `billingAddress`), through models, DTOs and nested arrays; free text is only searched for email addresses. Failed queries are logged without their bindings. Lists: `starter-kit.log_masking.{partial,full,except}`. `sk:install` seeds `true` for a new project only, because a masked value cannot be recovered. Exception messages and stack traces are not masked. See `docs/logs.md`.
+- **Log search covers the context.** The `keyword` filter of the log viewer also matches the JSON `context` of an entry.
+- **Impersonation audit.** Activity rows written while impersonating carry the operator as `properties.impersonator_id`, queued listeners included.
+
+### Changed
+
+- **A password change or a user deletion now revokes that user's credentials**, as a password reset already did: OAuth tokens (personal access tokens included) and other database sessions. Someone changing their own password keeps the current session. Deleting also rotates the remember token. An app that owns `app/Domain/User` ports this for the admin and API path by hand (see `docs/UPGRADE.md`).
+- **`config:cache` no longer writes stored settings into `bootstrap/cache/config.php`.** The cached file used to hold decrypted secrets. Run `php artisan config:cache` again after updating to replace an old file.
+- **System roles cannot be renamed**, and a role created by a non-`system_admin` is always ranked below its creator.
+- **Activity-log payload.** List and detail return the causer as `id`, `name`, `email` only and no longer serialize the subject model.
+- **Storage settings.** A cloud disk needs every field its provider requires (secret included) before it can be activated, and the active disk cannot be changed while a storage migration runs. `sk:storage-purge-source` refuses when either disk was reconfigured after the migrate or verify run.
+- **Multi-word FileManager owners resolve to their snake_case context.** `WorkOrder` maps to `work_order`; files stored outside the UI under `workorder/` are no longer found by that owner.
+- **Each share link is its own row**, also when two identical links are created in the same second.
+- **Datatable date filters send `YYYY-MM-DD`** in the user's local day.
+
+### Fixed
+
+- **Impersonation.** `passport.*` routes are blocked, the session ends when the operator loses the permitted role, and a deactivated target returns the operator to their own account.
+- **Password expiry** is enforced on the package's own module routes.
+- **Bulk delete.** One failing row no longer aborts the batch on PostgreSQL; user and role bulk deletes write their audit events; FileManager bulk delete honours `enable_trash=false`.
+- **FileManager.** Folder cycles no longer loop, rename/delete/move keep the current view, and bulk download starts every file.
+- **Storage migration.** An object owned by another media row, or by none, is never reused or overwritten. `sk:install` creates the storage link.
+- **Content languages.** Default-language guards run on a locked row; `fallback_code` follows a renamed code and is cleared on delete.
+- **Translatable fields** read the active content languages in validation and queries; search terms with quotes, commas or backslashes work.
+- **Mail.** The `none` / `tls` / `ssl` setting now reaches the SMTP transport (`scheme`, `auto_tls`, `require_tls`); it was ignored before.
+- **CSP** accepts only well-formed origins from settings and resolves scoped disks.
+- **Sub-path deploys.** Auth pages, header, menu, uploads, notifications, tabs and definitions use the base path, never twice.
+- **SSR.** The request locale is used, `AdminPageHeader` no longer reads `window`, and a denied `v-can` element is sent `hidden`. Its content is still in the HTML; use `v-if` for confidential data.
+- **Forms and dialogs.** Dynamic options stay in sync, disabled translatable inputs stay disabled, a stale dialog response no longer overwrites a newer one.
+- **API.** A closed registration answers 403 before validation, and a user created through the API gets the default `user` role when the caller may assign it.
+- **`make:sk-domain`** generates matching permissions, edit props, foreign key types and factory namespaces; nested domains reference the right `User` model.
+- **`sk:install`** escapes `.env` values and falls back to `CACHE_STORE=database` on a fresh install when Redis does not answer. **`sk:eject`**, the queue and Redis doctor checks and the log parser (environment names with `-` or `.`) were corrected.
+- **CSV export** applies its formula-injection guard to cells that start with a line break; `columns[]` is accepted as an array.
+
 ## [13.10.0] - 2026-12-13
 
 ### Added

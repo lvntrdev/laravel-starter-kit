@@ -273,7 +273,7 @@
         <div class="mt-4 flex justify-end gap-2">
           <Button
             type="button"
-            :label="$t('sk-common.cancel')"
+            :label="$t('sk-button.cancel')"
             severity="secondary"
             @click="showLogoutDialog = false"
           />

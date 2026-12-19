@@ -4,6 +4,22 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
+## v13.10.0 → v13.11.0 — Credentials, settings cache and log masking
+
+- Run `php artisan config:cache` again if you cache config. A file written by an older version can hold decrypted settings secrets. If that file ended up in a backup or an image, rotate those secrets.
+- Run `php artisan sk:update`. The whole `config:cache` fix needs `app/Providers/SettingsServiceProvider.php` (stub): a customised copy must return early while `SettingService::storedSettingsSuspended()` is true. The same file holds the SMTP encryption fix.
+- A password change now revokes the user's OAuth tokens, personal access tokens included, and ends their other sessions. Give integrations that use a personal access token a new one after a password change.
+- **If you own `app/Domain/User` or `app/Domain/Role`** (a first `sk:install` ejects both by default), three of these fixes do not reach you through `composer update`. Port them by hand from `vendor/lvntr/laravel-starter-kit/src/Domain/`:
+  - `User/Actions/UpdateUserAction.php`: add `use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;` so the class uses the package's version (your older copy does not know the new arguments and would throw after the password is saved). Then copy the code from `$passwordChanged = …` to the end of the `executeForCredentialRotation()` block, including the `$revoked = …` assignment. **Without it, a password changed on the Users screen or through the API leaves the old tokens working.** The profile screen and password reset are covered by the package.
+  - `Role/Actions/UpdateRoleAction.php`: the guard that refuses renaming a system role.
+  - `Role/Actions/CreateRoleAction.php`: `rankBelowCreator()`.
+- Log masking stays off in an installed app. To turn it on, add `STARTER_KIT_LOG_MASKING=true` to `.env`. Masked values cannot be recovered. A published `config/starter-kit.php` without a `log_masking` block uses the kit's lists. See `docs/logs.md`.
+- If you wrote files outside the UI for a multi-word owner model (`WorkOrder`), the context is now `work_order`, not `workorder`. Move those files or register the context under the old name.
+- To delete the source files of a storage migration that ran before a disk was reconfigured, run the migration and `--verify` again first.
+- Other changed stubs: `RolePolicy.php`, `FileFolderPolicy.php`, the user and role bulk delete actions, `Api/UserController.php`, `Api/Auth/RegisterRequest.php`, `resources/js/app.ts`, the admin layout and header, the auth pages, and `useAdminMenu.ts`. A customised copy is kept; compare it by hand.
+
+---
+
 ## v13.9.0 → v13.10.0 — Storage migration and reCAPTCHA
 
 - Run `php artisan migrate`: the package adds the `storage_migration_runs` table.

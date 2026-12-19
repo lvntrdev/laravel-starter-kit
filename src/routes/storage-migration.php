@@ -9,7 +9,7 @@ use Lvntr\StarterKit\Http\Controllers\Admin\StorageMigrationController;
 |--------------------------------------------------------------------------
 |
 | Mounted by StarterKitServiceProvider::registerRoutes() via the
-| moduleRouteRegistry() descriptor under web + auth + verified. Every route
+| moduleRouteRegistry() descriptor under the panel tier. Every route
 | carries an EXPLICIT `check.permission:settings.update` — status included,
 | it exposes the storage layout and disk names. The explicit argument is what
 | makes these names pass CheckResourcePermission's parameterless group pass

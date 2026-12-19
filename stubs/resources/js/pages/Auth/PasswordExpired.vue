@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { Link, useForm } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
+    import { withBasePath } from '@/composables/useBasePath';
     import userPassword from '@/routes/user-password';
 
     const form = useForm({
@@ -140,7 +141,7 @@
 
     <template #footer>
       <Link
-        href="/logout"
+        :href="withBasePath('/logout')"
         method="post"
         as="button"
         class="auth-link"

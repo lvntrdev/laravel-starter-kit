@@ -231,7 +231,7 @@ return [
     'redis_connection' => [
         'name' => 'Redis Bağlantısı',
         'not_used' => 'Cache veya session Redis kullanmıyor (cache=:cache, session=:session).',
-        'not_used_hint' => 'Production\'da Redis önerilir: CACHE_STORE=redis, SESSION_DRIVER=redis.',
+        'not_used_hint' => 'Production\'da cache için Redis önerilir: CACHE_STORE=redis. SESSION_DRIVER=database kalsın; oturum listesi ve oturum iptali buna bağlıdır.',
         'connected' => 'Redis bağlantısı başarılı (:host::port).',
         'connection_failed' => 'Redis\'e bağlanılamadı: :error',
         'connection_failed_hint' => '.env dosyanızda REDIS_HOST, REDIS_PORT ve REDIS_PASSWORD değerlerini kontrol edin.',

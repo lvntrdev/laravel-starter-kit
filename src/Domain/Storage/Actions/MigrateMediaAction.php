@@ -7,6 +7,7 @@ namespace Lvntr\StarterKit\Domain\Storage\Actions;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use League\Flysystem\UnableToReadFile;
 use Lvntr\StarterKit\Domain\FileManager\Concerns\ResolvesMediaModel;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
@@ -24,11 +25,14 @@ use Throwable;
  * read from the source, and only then switches the row's disk columns.
  *
  * Any problem leaves the row pointing at `$from`, where its files still
- * are; the source is never modified. A target object left behind by a
- * failed attempt is overwritten by the next run — unless another media row
- * on the target owns that key (collections outside `files` share one
- * directory per owner), which is reported instead of overwritten, or the
- * object cannot be read, which fails the row without writing.
+ * are; the source is never modified. An object that already exists on the
+ * target is never written over: if another media row on the target owns
+ * that key (collections outside `files` share one directory per owner) the
+ * row is reported even when the bytes match, so two rows never point at
+ * one object; an unowned object with identical bytes is accepted as this
+ * row's own earlier copy (resume); an unowned object with different bytes,
+ * or one that cannot be read, is reported for the operator to move or
+ * delete on disk.
  */
 final class MigrateMediaAction extends BaseAction
 {
@@ -161,30 +165,44 @@ final class MigrateMediaAction extends BaseAction
                 );
             }
 
-            // Already on the target with identical bytes (a previous run):
-            // this read is the verification, nothing is written.
             $existing = $this->open($target, $key);
 
-            if ($existing !== null && $this->digest($existing) === [$hash, $bytes]) {
-                return null;
+            if ($existing !== null) {
+                // Ownership first: a key another row already points at is
+                // never shared, identical bytes or not — flipping this row
+                // onto it would let deleting either row destroy the other's
+                // file.
+                if (($owner = $this->ownerOnTarget($media, $key, $to)) !== null) {
+                    return new MediaMigrationOutcome(
+                        $mediaId,
+                        MediaMigrationStatus::Mismatch,
+                        $key,
+                        "Target key is already used by media row #{$owner}; rename one of them and run again.",
+                    );
+                }
+
+                // Unowned with identical bytes: this row's own earlier copy
+                // (a previous run). This read is the verification, nothing
+                // is written.
+                if ($this->digest($existing) === [$hash, $bytes]) {
+                    return null;
+                }
+
+                // Unowned with different bytes: whose file it is cannot be
+                // told from the database, so it is never written over.
+                return new MediaMigrationOutcome(
+                    $mediaId,
+                    MediaMigrationStatus::Mismatch,
+                    $key,
+                    "Target key holds a different file that no media row owns; move or delete it on disk [{$to}] and run again.",
+                );
             }
 
             // An object that is there but cannot be read (a transient error,
             // a per-object permission) could be a neighbour's file whose
             // ownership is unknowable from its bytes: never written over.
-            if ($existing === null && $target->exists($key) !== false) {
+            if ($target->exists($key) !== false) {
                 throw new RuntimeException("[{$key}] exists on disk [{$to}] but could not be read; it is not overwritten.");
-            }
-
-            // Different bytes under the key: a leftover of this row's failed
-            // attempt is overwritten, a neighbour's file never is.
-            if ($existing !== null && ($owner = $this->ownerOnTarget($media, $key, $to)) !== null) {
-                return new MediaMigrationOutcome(
-                    $mediaId,
-                    MediaMigrationStatus::Mismatch,
-                    $key,
-                    "Target key already holds a different file of media row #{$owner}; rename one of them and run again.",
-                );
             }
 
             rewind($temp);
@@ -229,15 +247,29 @@ final class MigrateMediaAction extends BaseAction
      * lowercases the model basename and turns collection dots into slashes,
      * so different model types or collection names (`documents.contracts`
      * and `documents/contracts`, or `documents.conversions` and the
-     * conversions of `documents`) can share a directory. A candidate
-     * manifest that cannot be built throws, so the key is never overwritten
-     * on a guess.
+     * conversions of `documents`) can share a directory. Asked for every
+     * key that already exists on the target, before its bytes are compared.
+     * A candidate manifest that cannot be built throws, so ownership is
+     * never decided on a guess.
      */
     private function ownerOnTarget(Media $media, string $key, string $to): ?int
     {
+        // A FileManager `files` row lives under a directory named by its own
+        // uuid (or id, before uuids), so it can only own a key that contains
+        // that segment. Only such `files` rows are candidates: a large file
+        // bucket (GlobalFileBucket) never turns a rollback quadratic.
+        $segments = explode('/', $key);
+
         $neighbours = $this->mediaQueryWithTrashed()
             ->where('model_id', $media->model_id)
             ->whereKeyNot($media->getKey())
+            ->where(fn (Builder $query) => $query
+                ->where('collection_name', '!=', 'files')
+                ->orWhere(fn (Builder $files) => $files
+                    ->where('collection_name', 'files')
+                    ->where(fn (Builder $id) => $id
+                        ->whereIn('uuid', array_values(array_filter($segments, Str::isUuid(...))))
+                        ->orWhereIn($media->getKeyName(), array_values(array_filter($segments, 'ctype_digit'))))))
             ->where(fn (Builder $query) => $query->where('disk', $to)->orWhere('conversions_disk', $to))
             ->get();
 

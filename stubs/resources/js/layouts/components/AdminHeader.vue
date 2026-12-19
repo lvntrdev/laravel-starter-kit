@@ -9,6 +9,7 @@
     import locale from '@/routes/locale';
     import apiRoutes from '@/routes/api-routes';
     import { useCan } from '@/composables/useCan';
+    import { withBasePath } from '@/composables/useBasePath';
     import SkNotificationBell from '@lvntr/components/ui/SkNotificationBell.vue';
     import { useCommandPalette } from '@/composables/useCommandPalette';
 
@@ -110,7 +111,7 @@
         {
             label: trans('sk-menu.my_profile'),
             icon: 'pi pi-user',
-            command: () => router.visit('/profile'),
+            command: () => router.visit(withBasePath('/profile')),
         },
         ...(showLocaleSwitcher.value
             ? [
@@ -127,7 +128,7 @@
             label: trans('sk-menu.logout'),
             icon: 'pi pi-sign-out',
             danger: true,
-            command: () => router.post('/logout'),
+            command: () => router.post(withBasePath('/logout')),
         },
     ]);
 

@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/vue3';
 import type { MaybeRefOrGetter } from 'vue';
+import { withBasePath } from './useBasePath';
 
 export interface TabDefinition {
     key: string;
@@ -64,7 +65,7 @@ export function useUrlTab(tabs: MaybeRefOrGetter<TabDefinition[]>, queryParam = 
             }
             // `url.hash` is empty unless the current URL carries one; keep it so an
             // in-page anchor survives the switch.
-            router.visit(url.pathname + url.search + url.hash, {
+            router.visit(withBasePath(url.pathname + url.search + url.hash), {
                 preserveState: true,
                 preserveScroll: true,
                 replace: options.history !== 'push',

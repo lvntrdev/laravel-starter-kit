@@ -222,7 +222,7 @@ FileManager is not limited to `user` and `global` — any Eloquent model can be 
 
 1. **Explicit registration** via `ContextRegistry::register()` (highest priority). `global` ships as a built-in inside the registry itself — no service-provider wiring needed.
 2. **Laravel morph-map alias** — if the key appears in `Relation::morphMap()`, the mapped model class is used.
-3. **`App\Models\{Studly(key)}` convention** — e.g. `context="vehicle"` → `App\Models\Vehicle` when that class exists.
+3. **`App\Models\{Studly(key)}` convention** — e.g. `context="vehicle"` → `App\Models\Vehicle` when that class exists. Write multi-word names in snake_case: `context="work_order"` → `App\Models\WorkOrder`, stored under `work_order/{id}/files`.
 
 The built-in `user` context is served entirely by auto-resolution (step 3) plus the shipped `UserPolicy` (self-access + `users.read` / `users.update` admin gate).
 
@@ -362,7 +362,7 @@ The `enable_trash` key in `config/file-manager.php` is the single source of trut
 - **`true` (default)** — delete sends items to Trash (soft-delete). The Trash sidebar entry is visible. Restore and Empty Trash are available.
 - **`false`** — all delete operations permanently remove the item immediately. The Trash sidebar entry is hidden.
 
-Both the backend actions (`DeleteFileAction`, `DeleteFolderAction`) and the Vue component read this value. The config is shared automatically via Inertia shared props (`fileManagerSettings.enable_trash`) so the component does not need the `:enable-trash` prop unless you want to override the config value per-instance.
+Both the backend actions (`DeleteFileAction`, `DeleteFolderAction`, `BulkDeleteAction`) and the Vue component read this value. The config is shared automatically via Inertia shared props (`fileManagerSettings.enable_trash`) so the component does not need the `:enable-trash` prop unless you want to override the config value per-instance.
 
 > **Trash is scoped to the FileManager `files` collection only.** Media in any other collection — avatars, logos, FormBuilder file-upload attachments, editor images — is always permanently deleted, regardless of `enable_trash`. The published `App\Models\Media` stub overrides `delete()` to convert those deletes into `forceDelete()`, which also covers deletes issued internally by Spatie (e.g. replacing a single-file collection via `clearMediaCollection()`). Without this, such records would pile up as invisible soft-deleted rows: they never appear in the Trash UI, the purge command skips them, they keep counting toward the storage quota, and their files linger on disk. `file-manager:purge-trash` additionally sweeps any legacy non-`files` trashed rows left over from older installs (no age limit).
 

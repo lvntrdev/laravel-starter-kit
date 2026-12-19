@@ -17,7 +17,7 @@ final class StorageDisks
 
     /**
      * The disk exists in `filesystems.disks`; an S3-compatible disk also
-     * needs a non-empty bucket and access key to be usable.
+     * needs every requiredFields() value to be usable.
      */
     public static function isConfigured(string $disk): bool
     {
@@ -33,7 +33,31 @@ final class StorageDisks
             return true;
         }
 
-        return filled($config['bucket'] ?? null) && filled($config['key'] ?? null);
+        foreach (self::requiredFields($disk) as $field) {
+            if (! filled($config[$field] ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Disk config keys an S3-compatible disk cannot work without.
+     * Without a region the S3 client cannot be built; without an endpoint a
+     * non-AWS provider resolves to an amazonaws.com host (R2's region is
+     * fixed to `auto` on the disk).
+     *
+     * @return list<string>
+     */
+    public static function requiredFields(string $disk): array
+    {
+        return match ($disk) {
+            'do', 'hetzner' => ['bucket', 'key', 'secret', 'region', 'endpoint'],
+            'r2' => ['bucket', 'key', 'secret', 'endpoint'],
+            's3' => ['bucket', 'key', 'secret', 'region'],
+            default => ['bucket', 'key', 'secret'],
+        };
     }
 
     /**

@@ -6,6 +6,7 @@ use Illuminate\Routing\Controller;
 use Inertia\Inertia;
 use Inertia\Response;
 use Lvntr\StarterKit\Domain\ActivityLog\Queries\ActivityLogDatatableQuery;
+use Lvntr\StarterKit\Http\Resources\Admin\ActivityLog\ActivityLogResource;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
 use Spatie\Activitylog\Models\Activity;
 
@@ -52,8 +53,6 @@ class ActivityLogController extends Controller
      */
     public function show(Activity $activity): ApiResponse
     {
-        $activity->load(['subject', 'causer']);
-
-        return to_api($activity);
+        return to_api(new ActivityLogResource($activity->load('causer')));
     }
 }

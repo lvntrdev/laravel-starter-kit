@@ -7,6 +7,7 @@ return [
     'flash' => [
         'general' => 'General settings updated.',
         'auth' => 'Authentication settings updated.',
+        'auth_route_cache' => 'Routes are cached: run `php artisan route:cache` (on every server) so newly enabled features get their routes.',
         'mail' => 'Mail settings updated.',
         'storage' => 'Storage settings updated.',
         'file_manager' => 'File manager settings updated.',
@@ -167,9 +168,10 @@ return [
         'use_local' => 'Use local storage',
         'use_provider' => 'Use this provider',
         'not_configured_hint' => 'Save a bucket and access key first.',
-        'disk_not_configured' => 'This storage disk is not configured yet. Save its bucket and access key first.',
-        'active_disk_unusable' => 'New uploads go to this disk, so it needs a bucket and an access key. Activate another disk before clearing them.',
+        'disk_not_configured' => 'This storage disk is not configured yet. Save its bucket and access key (and the region and endpoint the provider needs) first.',
+        'active_disk_unusable' => 'New uploads go to this disk, so it needs its bucket, access key, region and endpoint. Activate another disk before clearing them.',
         'disk_in_migration' => 'A storage migration is using this disk. Wait until it finishes (or fails) before changing where the disk points.',
+        'media_disk_in_migration' => 'A storage migration is running. Wait until it finishes (or fails) before switching the active storage.',
     ],
 
     'file_manager' => [

@@ -9,7 +9,7 @@ use Lvntr\StarterKit\Http\Controllers\ImpersonationController;
 |--------------------------------------------------------------------------
 |
 | Mounted by StarterKitServiceProvider::registerRoutes() via the
-| moduleRouteRegistry() descriptor under web + auth + verified. No resource
+| moduleRouteRegistry() descriptor under the panel tier. No resource
 | permission: StartImpersonationAction authorizes through
 | CanImpersonateQuery (feature flag, actor role, hierarchy), and `leave` must
 | be reachable by whoever the session currently is — the impersonated user.

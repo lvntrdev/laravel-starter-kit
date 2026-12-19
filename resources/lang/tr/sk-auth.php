@@ -61,6 +61,34 @@ return [
         'submit' => 'Parolayı Sıfırla',
     ],
 
+    'confirm_password' => [
+        'title' => 'Parolayı Onayla',
+        'heading' => 'Parolayı Onayla',
+        'subtitle' => 'Burası güvenli bir alan. Devam etmeden önce lütfen parolanızı onaylayın.',
+        'password_label' => 'Parola',
+        'submit' => 'Onayla',
+    ],
+
+    'verify_email' => [
+        'title' => 'E-posta Doğrulama',
+        'heading' => 'E-posta Doğrulama',
+        'subtitle' => 'Lütfen size gönderdiğimiz bağlantıya tıklayarak e-posta adresinizi doğrulayın.',
+        'link_sent' => 'E-posta adresinize yeni bir doğrulama bağlantısı gönderildi.',
+        'submit' => 'Doğrulama E-postasını Yeniden Gönder',
+        'logout' => 'Çıkış Yap',
+    ],
+
+    'two_factor' => [
+        'title' => 'İki Adımlı Doğrulama',
+        'heading' => 'İki Adımlı Doğrulama',
+        'subtitle' => 'Lütfen kimlik doğrulama uygulamanızdaki doğrulama kodunu girin.',
+        'recovery_subtitle' => 'Lütfen acil durum kurtarma kodlarınızdan birini girin.',
+        'recovery_code_label' => 'Kurtarma Kodu',
+        'submit' => 'Doğrula',
+        'use_code' => 'Doğrulama kodu kullan',
+        'use_recovery_code' => 'Kurtarma kodu kullan',
+    ],
+
     'password_expired_page' => [
         'title' => 'Parola Süresi Doldu',
         'heading' => 'Parola Süresi Doldu',

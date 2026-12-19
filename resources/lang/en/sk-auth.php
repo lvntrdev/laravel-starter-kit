@@ -61,6 +61,34 @@ return [
         'submit' => 'Reset Password',
     ],
 
+    'confirm_password' => [
+        'title' => 'Confirm Password',
+        'heading' => 'Confirm Password',
+        'subtitle' => 'This is a secure area. Please confirm your password before continuing.',
+        'password_label' => 'Password',
+        'submit' => 'Confirm',
+    ],
+
+    'verify_email' => [
+        'title' => 'Email Verification',
+        'heading' => 'Email Verification',
+        'subtitle' => 'Please verify your email address by clicking the link we sent to you.',
+        'link_sent' => 'A new verification link has been sent to your email address.',
+        'submit' => 'Resend Verification Email',
+        'logout' => 'Log Out',
+    ],
+
+    'two_factor' => [
+        'title' => 'Two-Factor Authentication',
+        'heading' => 'Two-Factor Authentication',
+        'subtitle' => 'Please enter the authentication code from your authenticator app.',
+        'recovery_subtitle' => 'Please enter one of your emergency recovery codes.',
+        'recovery_code_label' => 'Recovery Code',
+        'submit' => 'Verify',
+        'use_code' => 'Use authentication code',
+        'use_recovery_code' => 'Use a recovery code',
+    ],
+
     'password_expired_page' => [
         'title' => 'Password Expired',
         'heading' => 'Password Expired',

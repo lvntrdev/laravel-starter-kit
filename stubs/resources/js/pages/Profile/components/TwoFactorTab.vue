@@ -3,6 +3,7 @@
     import { formatDate } from '@lvntr/components/utils/datetime';
     import axios, { type AxiosError } from 'axios';
     import SkCard from '@lvntr/components/ui/SkCard.vue';
+    import { withBasePath } from '@/composables/useBasePath';
 
     interface Props {
         twoFactorEnabled: boolean;
@@ -116,7 +117,7 @@
         passwordConfirmError.value = '';
 
         try {
-            await axios.post('/user/confirm-password', {
+            await axios.post(withBasePath('/user/confirm-password'), {
                 password: passwordConfirmForm.password,
             });
 
@@ -149,7 +150,7 @@
 
         try {
             if (!props.twoFactorEnabled) {
-                await axios.post('/user/two-factor-authentication');
+                await axios.post(withBasePath('/user/two-factor-authentication'));
                 // Wait for the new props to land before hitting the QR endpoint
                 // — otherwise Fortify may still report "not enabled" when we ask
                 // for the QR / secret key.
@@ -169,15 +170,15 @@
 
     async function loadQrAndSetupKey() {
         const [qrResponse, keyResponse] = await Promise.all([
-            axios.get('/user/two-factor-qr-code'),
-            axios.get('/user/two-factor-secret-key'),
+            axios.get(withBasePath('/user/two-factor-qr-code')),
+            axios.get(withBasePath('/user/two-factor-secret-key')),
         ]);
         qrCodeSvg.value = qrResponse.data.svg;
         setupKey.value = keyResponse.data.secretKey;
     }
 
     async function confirmTwoFactor() {
-        confirmForm.post('/user/confirmed-two-factor-authentication', {
+        confirmForm.post(withBasePath('/user/confirmed-two-factor-authentication'), {
             preserveScroll: true,
             onSuccess: async () => {
                 confirmForm.reset();
@@ -194,7 +195,7 @@
         twoFactorProcessing.value = true;
 
         try {
-            await axios.delete('/user/two-factor-authentication');
+            await axios.delete(withBasePath('/user/two-factor-authentication'));
 
             qrCodeSvg.value = '';
             setupKey.value = '';
@@ -208,12 +209,12 @@
     }
 
     async function fetchRecoveryCodes() {
-        const response = await axios.get('/user/two-factor-recovery-codes');
+        const response = await axios.get(withBasePath('/user/two-factor-recovery-codes'));
         recoveryCodes.value = response.data;
     }
 
     async function regenerateRecoveryCodes() {
-        await axios.post('/user/two-factor-recovery-codes');
+        await axios.post(withBasePath('/user/two-factor-recovery-codes'));
         await fetchRecoveryCodes();
     }
 

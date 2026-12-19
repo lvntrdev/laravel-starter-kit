@@ -274,3 +274,18 @@ describe('useActiveTab — list tracking', () => {
         expect(isActive('a')).toBe(false);
     });
 });
+
+describe('useActiveTab — deploy sub-path', () => {
+    it('keeps the prefix a proxy stripped from page.url, in every URL mode', () => {
+        window.history.replaceState({}, '', '/panel/settings');
+        try {
+            useActiveTab(tabs('a', 'b'), serverOptions()).select('b');
+            useActiveTab(tabs('a', 'b'), serverOptions({ urlMode: 'client' })).select('b');
+        } finally {
+            window.history.replaceState({}, '', '/');
+        }
+
+        expect(routerVisit.mock.calls[0][0]).toBe('/panel/settings?tab=b');
+        expect(routerReplace.mock.calls[0][0].url).toBe('/panel/settings?tab=b');
+    });
+});

@@ -17,6 +17,7 @@ use Lvntr\StarterKit\Console\Commands\Concerns\ComparesPublishedStubs;
 use Lvntr\StarterKit\Console\Commands\Concerns\MirrorsAiSkills;
 use Lvntr\StarterKit\Console\Commands\Concerns\RefusesPackageSourceTree;
 use Lvntr\StarterKit\Console\Commands\Concerns\WritesFilesAtomically;
+use Lvntr\StarterKit\Console\Doctor\Checks\RedisConnectionCheck;
 use Lvntr\StarterKit\Console\Support\RecipeRegistry;
 use Lvntr\StarterKit\StarterKitServiceProvider;
 use Lvntr\StarterKit\Support\DocsLink;
@@ -753,6 +754,20 @@ class InstallCommand extends Command
                 $this->components->warn('Database is not reachable — skipping migrations, seeders, permission seeding, the Passport client, and the admin user.');
                 $this->line('  <fg=gray>Create/fix the database connection, then run: php artisan sk:install --resume</>');
                 $this->newLine();
+            }
+
+            // Logo/favicon (and any local public-disk media) are served through
+            // public/storage; a fresh app has no link yet.
+            if (! file_exists(public_path('storage'))) {
+                $this->step('Linking public storage', function () {
+                    // Hosts that forbid symlinks make storage:link throw
+                    // rather than fail: best effort, never fatal.
+                    try {
+                        return $this->runArtisan('storage:link');
+                    } catch (\Throwable) {
+                        return false;
+                    }
+                }, mandatory: false);
             }
 
             // 10. Passport keys + personal access client
@@ -1805,10 +1820,12 @@ class InstallCommand extends Command
         $content = $this->files->get($envPath);
 
         foreach ($values as $key => $value) {
-            // Wrap value in quotes if it contains spaces or is empty
+            // Quote a value that is empty or holds a character dotenv treats
+            // specially, escaping what stays special inside double quotes. An
+            // unescaped `${NAME}` would be interpolated on the next boot.
             $escapedValue = $value;
-            if ($value === '' || str_contains($value, ' ') || str_contains($value, '#')) {
-                $escapedValue = "\"{$value}\"";
+            if ($value === '' || preg_match('/[\s#"\'\\\\$]/', $value) === 1) {
+                $escapedValue = '"'.addcslashes($value, '"\\$').'"';
             }
 
             if (preg_match("/^{$key}=.*/m", $content)) {
@@ -1847,7 +1864,9 @@ class InstallCommand extends Command
      * The first-install intent survives without the overwrite: $isFirstInstall
      * is handed to the merge, which seeds the FIRST_INSTALL_ONLY_ENV_KEYS a
      * brand-new project is supposed to start with — but only where the key is
-     * absent. No existing key's value is ever rewritten on either path.
+     * absent. The one exception to "no existing value is rewritten" is
+     * applyFirstInstallDefaults(): on a first install, two lines still holding
+     * Laravel's untouched default move to the kit's default.
      *
      * Finally APP_KEY is generated when blank so the app boots.
      *
@@ -1868,12 +1887,23 @@ class InstallCommand extends Command
 
         if ($this->files->exists($envPath)) {
             $this->mergeMissingEnvKeys($envPath, $examplePath, $isFirstInstall);
+
+            if ($isFirstInstall) {
+                $this->applyFirstInstallDefaults($envPath);
+            }
         } else {
             // Seeded atomically as well: a half-written .env left behind by an
             // interrupted run would count as "present" on the next attempt and
             // never be re-seeded, which is the same dead end from the other
             // direction.
-            $this->putEnvAtomically($envPath, $this->files->get($examplePath));
+            $content = $this->files->get($examplePath);
+
+            // The kit's example ships CACHE_STORE=redis; same rule as below.
+            if (preg_match('/^CACHE_STORE=redis[ \t]*\r?$/m', $content) === 1 && ! $this->redisAnswers()) {
+                $content = preg_replace('/^CACHE_STORE=redis(?=[ \t]*\r?$)/m', 'CACHE_STORE=database', $content) ?? $content;
+            }
+
+            $this->putEnvAtomically($envPath, $content);
         }
 
         if (! $this->ensureAppKey($envPath)) {
@@ -1973,6 +2003,69 @@ class InstallCommand extends Command
                 $this->files->delete($temp);
             }
         }
+    }
+
+    /**
+     * Move Laravel's untouched defaults to the kit's on a first install.
+     *
+     * `laravel new` writes its own .env before the kit arrives, so the merge
+     * finds LOG_STACK and CACHE_STORE already present and the values shipped in
+     * .env.example never land. The redis cache is only chosen when Redis
+     * answers, since a cache store that cannot connect breaks every request.
+     */
+    private function applyFirstInstallDefaults(string $envPath): void
+    {
+        $current = $this->files->get($envPath);
+
+        $redisReachable = preg_match('/^CACHE_STORE=database[ \t]*\r?$/m', $current) === 1
+            && $this->redisAnswers();
+
+        $updated = $this->upgradeStockEnvValues($current, $redisReachable);
+
+        if ($updated === $current) {
+            return;
+        }
+
+        $this->putEnvAtomically($envPath, $updated);
+
+        $changed = array_diff(explode("\n", $updated), explode("\n", $current));
+
+        $this->components->info('Laravel defaults in .env replaced with the kit defaults: '.implode(', ', array_map(trim(...), $changed)));
+    }
+
+    private function redisAnswers(): bool
+    {
+        try {
+            foreach (RedisConnectionCheck::connectionsInUse(cache: true, session: false) as $connection) {
+                RedisConnectionCheck::probe($connection);
+            }
+
+            return true;
+        } catch (\Throwable) {
+            $this->components->warn('Redis did not answer: CACHE_STORE is left on database. Set CACHE_STORE=redis in .env once Redis is available.');
+
+            return false;
+        }
+    }
+
+    /**
+     * Only a line holding exactly the stock value is replaced; anything else is
+     * the operator's choice. SESSION_DRIVER is left out on purpose: the browser
+     * session list and session revocation work on the database driver only.
+     */
+    private function upgradeStockEnvValues(string $content, bool $redisReachable): string
+    {
+        $defaults = ['LOG_STACK' => ['single', 'daily']];
+
+        if ($redisReachable) {
+            $defaults['CACHE_STORE'] = ['database', 'redis'];
+        }
+
+        foreach ($defaults as $key => [$stock, $kit]) {
+            $content = preg_replace("/^{$key}={$stock}(?=[ \t]*\r?$)/m", "{$key}={$kit}", $content) ?? $content;
+        }
+
+        return $content;
     }
 
     /**
@@ -2090,11 +2183,15 @@ class InstallCommand extends Command
      * the theme script with no error anywhere, so the key must never arrive by
      * merge — it opts in after adding the attribute.
      *
+     * STARTER_KIT_LOG_MASKING discards data for good: a masked value cannot be
+     * recovered from the log, so an app with an audit trail decides for itself.
+     *
      * @var list<string>
      */
     private const FIRST_INSTALL_ONLY_ENV_KEYS = [
         'STARTER_KIT_ALLOW_UNRESOLVED_ROUTES',
         'STARTER_KIT_CSP_NONCE',
+        'STARTER_KIT_LOG_MASKING',
         DataEncrypterFactory::PRIMARY_ENV_KEY,
         DataEncrypterFactory::PREVIOUS_ENV_KEY,
     ];

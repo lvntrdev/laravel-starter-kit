@@ -9,7 +9,7 @@
 | (`media_disk`) as a separate action, both through the same PUT endpoint.
 | A tab save must not wipe another provider's credentials or move the active
 | disk; activating a cloud disk is refused until it is configured (saved
-| bucket + key, StorageDisks::isConfigured).
+| every StorageDisks::requiredFields() value, StorageDisks::isConfigured).
 |
 | Exercised the way the controller does (SettingsController::updateStorage):
 | prepareForValidation → rules → validated() → StorageSettingsDTO →
@@ -20,6 +20,7 @@
 
 use App\Models\Setting;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Lvntr\StarterKit\Domain\Setting\Actions\UpdateSettingsAction;
 use Lvntr\StarterKit\Domain\Setting\DTOs\StorageSettingsDTO;
 use Lvntr\StarterKit\Domain\Storage\Models\StorageMigrationRun;
@@ -187,10 +188,28 @@ it('refuses an activation that clears the disk\'s credentials in the same reques
 });
 
 it('activates a disk whose credentials arrive in the same request', function (): void {
-    spsSubmit(['media_disk' => 'do', 'spaces_key' => 'do-key', 'spaces_bucket' => 'do-bucket']);
+    spsSubmit([
+        'media_disk' => 'do',
+        'spaces_key' => 'do-key',
+        'spaces_secret' => 'do-secret',
+        'spaces_bucket' => 'do-bucket',
+        'spaces_region' => 'fra1',
+        'spaces_endpoint' => 'fra1.digitaloceanspaces.com',
+    ]);
 
     expect(Setting::getGroup('storage')['media_disk'])->toBe('do');
 });
+
+it('refuses to activate a provider missing the region or endpoint its S3 client needs', function (array $payload): void {
+    $validator = spsValidator($payload);
+
+    expect($validator->fails())->toBeTrue()
+        ->and($validator->errors()->keys())->toBe(['media_disk']);
+})->with([
+    'spaces without region' => [['media_disk' => 'do', 'spaces_key' => 'k', 'spaces_secret' => 's', 'spaces_bucket' => 'b', 'spaces_endpoint' => 'fra1.digitaloceanspaces.com']],
+    'spaces without endpoint' => [['media_disk' => 'do', 'spaces_key' => 'k', 'spaces_secret' => 's', 'spaces_bucket' => 'b', 'spaces_region' => 'fra1']],
+    'r2 without endpoint' => [['media_disk' => 'r2', 'r2_endpoint' => '']],
+]);
 
 it('lets an inactive provider be cleared while another disk is active', function (): void {
     spsSubmit(['r2_bucket' => '', 'r2_key' => '']);
@@ -227,4 +246,33 @@ it('refuses moving a disk an active migration uses, and allows everything else',
     $run->update(['status' => StorageMigrationRun::STATUS_COMPLETED]);
 
     expect(spsValidator(['r2_key' => 'r2-key', 'r2_bucket' => 'other-bucket'])->fails())->toBeFalse();
+});
+
+it('requires a secret to activate a provider, stored or submitted', function (): void {
+    $payload = ['media_disk' => 's3', 'aws_key' => 'k', 'aws_bucket' => 'b', 'aws_region' => 'eu-central-1'];
+
+    expect(fn () => spsSubmit([...$payload, 'aws_secret' => '']))->toThrow(ValidationException::class);
+
+    spsSubmit([...$payload, 'aws_secret' => 'aws-secret']);
+    // Saving again with the never-prefilled secret left blank keeps the stored one.
+    spsSubmit([...$payload, 'aws_secret' => '']);
+
+    expect(Setting::getGroup('storage')['aws_secret'])->toBe('aws-secret');
+});
+
+it('refuses to switch the active disk while a migration runs', function (): void {
+    spsActivateR2();
+    $run = StorageMigrationRun::query()->create([
+        'mode' => StorageMigrationRun::MODE_MIGRATE,
+        'from_disk' => 'local',
+        'to_disk' => 'r2',
+        'status' => StorageMigrationRun::STATUS_RUNNING,
+    ]);
+
+    expect(spsValidator(['media_disk' => 'local'])->errors()->keys())->toBe(['media_disk'])
+        ->and(spsValidator(['media_disk' => 'r2'])->fails())->toBeFalse();
+
+    $run->update(['status' => StorageMigrationRun::STATUS_COMPLETED]);
+
+    expect(spsValidator(['media_disk' => 'local'])->fails())->toBeFalse();
 });

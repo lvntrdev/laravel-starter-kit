@@ -15,6 +15,7 @@
     import { trans } from 'laravel-vue-i18n';
     import Button from 'primevue/button';
     import { computed, onBeforeUnmount, ref, watch } from 'vue';
+    import { withBasePath } from '@/composables/useBasePath';
 
     defineOptions({ name: 'SkImpersonationBanner' });
 
@@ -52,7 +53,7 @@
     function leave(): void {
         if (leaving.value) return;
         leaving.value = true;
-        router.post(LEAVE_URL, {}, { onFinish: () => (leaving.value = false) });
+        router.post(withBasePath(LEAVE_URL), {}, { onFinish: () => (leaving.value = false) });
     }
 
     // ── Height publishing ──

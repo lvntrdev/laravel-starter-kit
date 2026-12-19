@@ -91,7 +91,7 @@
                 .label(trans('sk-activity-log.model'))
                 .key('subject_type')
                 .sortable(false)
-                .render((row) => modelShortName(row.subject_type)),
+                .render((row, escapeHtml) => escapeHtml(modelShortName(row.subject_type))),
             DB.column<ActivityLog>()
                 .label(trans('sk-activity-log.causer'))
                 .key('causer')

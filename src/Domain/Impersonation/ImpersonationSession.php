@@ -63,6 +63,24 @@ class ImpersonationSession
         return self::impersonatorId() !== null;
     }
 
+    /**
+     * Whether a stored `sessions.payload` is an impersonating session. Reads
+     * the top-level key only: the same name inside flashed input or a string
+     * proves nothing. An unreadable (encrypted) payload is not recognised.
+     */
+    public static function isActiveInPayload(string $payload): bool
+    {
+        $raw = (string) base64_decode($payload, true);
+
+        $data = config('session.serialization', 'php') === 'json'
+            ? json_decode($raw, true)
+            : @unserialize($raw, ['allowed_classes' => false]);
+
+        $id = is_array($data) ? ($data[self::IMPERSONATOR_ID] ?? null) : null;
+
+        return is_int($id) || (is_string($id) && $id !== '');
+    }
+
     public static function impersonatorId(): int|string|null
     {
         return self::identifier(self::IMPERSONATOR_ID);
