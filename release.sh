@@ -14,8 +14,9 @@
 #
 # Gereksinimler (kapı --skip-checks olmadan çalıştığında):
 #   - php + composer      → composer lint / test / analyse / security
-#   - node + npm          → stubs frontend kapısı (ci · build · typecheck ·
-#                           lint:ci · test); Wayfinder route stub'ları PHP
+#   - node + npm          → stubs frontend kapısı (ci · build · bundle bütçesi ·
+#                           typecheck · typecheck:lib · lint:ci · lint:lib ·
+#                           test); Wayfinder route stub'ları PHP
 #                           olmadan scripts/ci/generate-route-stubs.mjs ile üretilir
 #   - gh (GitHub CLI) + AĞ ERİŞİMİ + 'gh auth login'
 #                         → etiketlenecek TAM commit'in GitHub Actions sonucu
@@ -213,14 +214,20 @@ run_frontend_gate() {
 
     npm --prefix "${stubs}" run build \
         || error "npm run build (stubs) başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
+    node "${DIR}/scripts/ci/check-bundle-budget.mjs" \
+        || error "Bundle bütçesi kontrolü başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
     npm --prefix "${stubs}" run typecheck \
         || error "npm run typecheck (stubs) başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
+    npm --prefix "${DIR}" run typecheck:lib \
+        || error "npm run typecheck:lib başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
     npm --prefix "${stubs}" run lint:ci \
         || error "npm run lint:ci (stubs) başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
+    npm --prefix "${DIR}" run lint:lib \
+        || error "npm run lint:lib başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
     npm --prefix "${stubs}" run test \
         || error "npm run test (stubs) başarısız. Düzelt ve tekrar dene (ya da --skip-checks ile atla)."
 
-    detail "Frontend kapısı" "${GREEN}GEÇTİ${NC} ${GRAY}(build · typecheck · lint · test)${NC}"
+    detail "Frontend kapısı" "${GREEN}GEÇTİ${NC} ${GRAY}(build · bundle · typecheck · lint · test)${NC}"
 }
 
 # Etiketlenecek TAM commit'in (HEAD) uzak CI sonucunu doğrular.
