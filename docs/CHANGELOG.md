@@ -2,6 +2,12 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-19 — v13.11.1
+
+### Security
+
+- **File uploads are safer.** The kit now requires `spatie/laravel-medialibrary` 11.23.15 or later, which rejects fake uploads that could copy or delete a file on your server. Update with `php artisan sk:update` or `composer sk-update`. Then run `composer audit`: Symfony and Guzzle have their own security fixes, and the kit update does not install those. See [UPGRADE.md](UPGRADE.md).
+
 ## 2026-12-19 — v13.11.0
 
 ### Added

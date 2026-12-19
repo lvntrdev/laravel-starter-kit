@@ -2,6 +2,12 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-19 — v13.11.1
+
+### Güvenlik
+
+- **Dosya yüklemeleri daha güvenli.** Kit artık `spatie/laravel-medialibrary` 11.23.15 veya üstünü istiyor; bu sürüm, sunucunuzdaki bir dosyayı kopyalayabilen veya silebilen sahte yüklemeleri reddeder. `php artisan sk:update` veya `composer sk-update` ile güncelleyin. Ardından `composer audit` çalıştırın: Symfony ve Guzzle'ın kendi güvenlik düzeltmeleri var ve kit güncellemesi bunları kurmaz. Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+
 ## 2026-12-19 — v13.11.0
 
 ### Eklendi

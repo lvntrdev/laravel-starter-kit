@@ -4,6 +4,15 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ---
 
+## v13.11.0 → v13.11.1 — Media Library güvenlik alt sınırı
+
+Publish edilmiş hiçbir dosya değişmedi. Adımlar yalnızca Composer paketleriyle ilgilidir:
+
+1. Kit'i `php artisan sk:update`, `composer sk-update` veya `composer update lvntr/laravel-starter-kit -W` ile güncelleyin. `-W` olmadan Composer sizi 13.11.0'da bırakabilir, çünkü `spatie/laravel-medialibrary` artık 11.23.15 veya üstü olmak zorunda.
+2. `composer audit` çalıştırın. Kit güncellemesi Symfony ve Guzzle'ı kilitli sürümlerinde bırakır. Listede çıkarlarsa `composer update "symfony/*" "guzzlehttp/*"` çalıştırın. Yükleme saldırısını asıl kapatan `symfony/http-foundation` 7.4.27, 8.1.15 veya 8.2.2'dir (CVE-2026-149603); Media Library 11.23.15 buna kendi kontrolünü ekler.
+
+---
+
 ## v13.10.0 → v13.11.0 — Kimlik bilgileri, ayar cache'i ve log maskeleme
 
 - Config cache kullanıyorsanız `php artisan config:cache` komutunu yeniden çalıştırın. Eski sürümün yazdığı dosya, çözülmüş gizli ayarları içerebilir. Bu dosya bir yedeğe veya imaja girdiyse o gizli değerleri yenileyin.
