@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Console\Commands\Concerns\Install;
 
+use Lvntr\StarterKit\Console\Commands\Concerns\ComparesPublishedStubs;
 use Lvntr\StarterKit\Console\Commands\InstallCommand;
 use Lvntr\StarterKit\StarterKitServiceProvider;
 
