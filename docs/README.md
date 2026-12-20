@@ -45,7 +45,7 @@ All documentation lives in this `docs/` directory. Each topic has an English fil
 | [file-manager.md](./file-manager.md) | Reusable file manager UI — folder trees, pluggable contexts, signed share links |
 | [notifications.md](./notifications.md) | Admin topbar notification bell for database notifications: migration, endpoints, `data` convention |
 | [impersonation.md](./impersonation.md) | Opt-in "sign in as user": config, security rules, blocked actions, audit entries |
-| [storage-migration.md](./storage-migration.md) | Move Media Library files between storage providers with SHA-256 verification, runbook, rollback |
+| [storage-migration.md](./storage-migration.md) | Move Media Library files between storage providers with hash verification, runbook, rollback |
 | [files.md](./files.md) | Global Files admin module that mounts the file manager for system-wide files |
 | [auth.md](./auth.md) | Fortify web auth + Passport OAuth2; 2FA, email verification, Turnstile |
 | [roles-permissions.md](./roles-permissions.md) | Spatie permission layer driven by `config/permission-resources.php` |

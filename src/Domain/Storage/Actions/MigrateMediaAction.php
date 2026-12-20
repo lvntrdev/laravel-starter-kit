@@ -33,6 +33,9 @@ use Throwable;
  * row's own earlier copy (resume); an unowned object with different bytes,
  * or one that cannot be read, is reported for the operator to move or
  * delete on disk.
+ *
+ * Keys in `$proven` were already copied and verified by RcloneTransfer;
+ * they skip the copy and read-back here, not the ownership check.
  */
 final class MigrateMediaAction extends BaseAction
 {
@@ -40,7 +43,10 @@ final class MigrateMediaAction extends BaseAction
 
     private const CHUNK_BYTES = 1048576;
 
-    public function execute(Media $media, string $from, string $to): MediaMigrationOutcome
+    /**
+     * @param  array<string, bool>  $proven  key => the target already held it before rclone ran
+     */
+    public function execute(Media $media, string $from, string $to, array $proven = []): MediaMigrationOutcome
     {
         $mediaId = (int) $media->getKey();
 
@@ -79,7 +85,7 @@ final class MigrateMediaAction extends BaseAction
                 }
 
                 $key = $entry['key'];
-                $problem = $this->copy($media, $entry['key'], $entry['role'] === 'original', $from, $to);
+                $problem = $this->copy($media, $entry['key'], $entry['role'] === 'original', $from, $to, $proven[$entry['key']] ?? null);
 
                 if ($problem !== null) {
                     return $problem;
@@ -127,11 +133,16 @@ final class MigrateMediaAction extends BaseAction
      * that keeps the row on the source, or null when the key is verified
      * on the target. I/O errors are thrown and become `failed`.
      */
-    private function copy(Media $media, string $key, bool $isOriginal, string $from, string $to): ?MediaMigrationOutcome
+    private function copy(Media $media, string $key, bool $isOriginal, string $from, string $to, ?bool $proven): ?MediaMigrationOutcome
     {
         $mediaId = (int) $media->getKey();
         $source = Storage::disk($from);
         $target = Storage::disk($to);
+
+        // An object rclone has just created has no other owner.
+        if ($proven !== null) {
+            return $proven ? $this->ownedByAnother($media, $key, $to) : null;
+        }
 
         $stream = $this->open($source, $key);
 
@@ -172,13 +183,8 @@ final class MigrateMediaAction extends BaseAction
                 // never shared, identical bytes or not — flipping this row
                 // onto it would let deleting either row destroy the other's
                 // file.
-                if (($owner = $this->ownerOnTarget($media, $key, $to)) !== null) {
-                    return new MediaMigrationOutcome(
-                        $mediaId,
-                        MediaMigrationStatus::Mismatch,
-                        $key,
-                        "Target key is already used by media row #{$owner}; rename one of them and run again.",
-                    );
+                if (($owned = $this->ownedByAnother($media, $key, $to)) !== null) {
+                    return $owned;
                 }
 
                 // Unowned with identical bytes: this row's own earlier copy
@@ -237,6 +243,18 @@ final class MigrateMediaAction extends BaseAction
                 }
             }
         }
+    }
+
+    private function ownedByAnother(Media $media, string $key, string $to): ?MediaMigrationOutcome
+    {
+        $owner = $this->ownerOnTarget($media, $key, $to);
+
+        return $owner === null ? null : new MediaMigrationOutcome(
+            (int) $media->getKey(),
+            MediaMigrationStatus::Mismatch,
+            $key,
+            "Target key is already used by media row #{$owner}; rename one of them and run again.",
+        );
     }
 
     /**

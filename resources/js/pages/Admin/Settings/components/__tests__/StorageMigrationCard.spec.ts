@@ -72,6 +72,7 @@ const payload = (overrides: Record<string, unknown> = {}) => ({
         { value: 'r2', configured: false },
     ],
     queue_sync: false,
+    rclone: true,
     ...overrides,
 });
 
@@ -96,6 +97,24 @@ describe('StorageMigrationCard', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    it('names the copy engine: rclone for a bucket target, the built-in copy otherwise', async () => {
+        get.mockResolvedValue(payload());
+        const wrapper = mountCard('do');
+        await flushPromises();
+        const hint = () => wrapper.find('[data-test="engine-hint"]').text();
+
+        expect(hint()).toBe('sk-storage.ui.rclone_ready');
+
+        selects(wrapper)[1].vm.$emit('update:modelValue', 'local');
+        await flushPromises();
+        expect(hint()).toBe('sk-storage.ui.rclone_local_target');
+
+        get.mockResolvedValue(payload({ rclone: false }));
+        const without = mountCard();
+        await flushPromises();
+        expect(without.find('[data-test="engine-hint"]').text()).toBe('sk-storage.ui.rclone_missing');
     });
 
     it('renders the idle state and the last run report from the status payload', async () => {

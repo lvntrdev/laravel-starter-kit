@@ -22,6 +22,8 @@ use Lvntr\StarterKit\Domain\Storage\DTOs\MediaMigrationOutcome;
 use Lvntr\StarterKit\Domain\Storage\Enums\MediaMigrationStatus;
 use Lvntr\StarterKit\Domain\Storage\Exceptions\StorageMigrationException;
 use Lvntr\StarterKit\Domain\Storage\Models\StorageMigrationRun;
+use Lvntr\StarterKit\Domain\Storage\Support\MediaManifest;
+use Lvntr\StarterKit\Domain\Storage\Support\RcloneTransfer;
 use Lvntr\StarterKit\Domain\Storage\Support\StorageDisks;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Throwable;
@@ -49,10 +51,15 @@ final class StorageMigrationRunner
 
     private const MESSAGE_LIMIT = 500;
 
+    /** Original bytes per rclone batch (conversions come on top). */
+    private const BATCH_BYTES = 250 * 1024 * 1024;
+
+    private const BATCH_ROWS = 200;
+
     /** Shared with PurgeSourceAction: no run is created while it is held. */
     public const BEGIN_LOCK_KEY = 'sk:storage-migration:begin';
 
-    /** Serialises the drivers of one run (CLI + queue worker), row by row. */
+    /** Serialises the drivers of one run (CLI + queue worker). */
     private const ROW_LOCK_KEY = 'sk:storage-migration:run:';
 
     /** Outlives one row's copy; bounds a lock left by a killed driver. */
@@ -68,6 +75,7 @@ final class StorageMigrationRunner
         private readonly MigrateMediaAction $migrate,
         private readonly VerifyMediaAction $verify,
         private readonly SettingService $settings,
+        private readonly RcloneTransfer $rclone,
     ) {}
 
     /**
@@ -191,8 +199,11 @@ final class StorageMigrationRunner
      * cursor. Returns true once the run is finished — including a run that
      * was already completed or failed, which is left untouched. Returns
      * false without progress while another driver of the run holds a row.
+     *
+     * `$seconds` is the time a queue job can spend here: no new batch starts
+     * after a quarter of it, and rclone and the batch stop when it runs out.
      */
-    public function runChunk(StorageMigrationRun $run, ?int $limit = null): bool
+    public function runChunk(StorageMigrationRun $run, ?int $limit = null, ?int $seconds = null): bool
     {
         $run->refresh();
 
@@ -220,40 +231,97 @@ final class StorageMigrationRunner
             $media = $media->take($limit);
         }
 
-        foreach ($media as $row) {
-            // Another driver of this run has already recorded this row.
-            if ($run->cursor_media_id !== null && (int) $row->getKey() <= $run->cursor_media_id) {
-                continue;
-            }
+        $started = microtime(true);
+        $first = true;
 
-            // One driver at a time copies and records a row: two drivers
-            // copying the same row race on the target object, and the one
-            // losing the flip would record `changed_concurrently` over the
-            // winner's `migrated`.
-            try {
-                $lock = $this->rowLock($run);
-            } catch (LockTimeoutException) {
+        $bulk = $run->mode === StorageMigrationRun::MODE_MIGRATE
+            && RcloneTransfer::supports((string) $run->from_disk, $run->to_disk);
+
+        foreach ($this->batches($media, $bulk) as $batch) {
+            $elapsed = microtime(true) - $started;
+
+            // Stop early enough that the next batch still fits; the first
+            // one always runs, so every call makes progress.
+            if (! $first && $seconds !== null && $elapsed > $seconds / 4) {
                 return false;
             }
 
-            try {
-                $run->refresh();
+            $first = false;
+
+            // One driver at a time copies: the other waits here and then
+            // finds the cursor moved on.
+            $proven = [];
+
+            if ($bulk) {
+                try {
+                    $lock = $this->rowLock($run);
+                } catch (LockTimeoutException) {
+                    return false;
+                }
+
+                try {
+                    $run->refresh();
+
+                    if (! $this->isActive($run)) {
+                        return true;
+                    }
+
+                    $proven = $this->transfer(
+                        $run,
+                        array_filter($batch, fn (Media $row): bool => ! $this->isRecorded($run, $row)),
+                        $seconds === null ? null : $seconds - $elapsed,
+                    );
+                } finally {
+                    $lock?->release();
+                }
+            }
+
+            foreach ($batch as $index => $row) {
+                // Rows rclone left to the built-in copy are slow.
+                if ($index > 0 && $seconds !== null && microtime(true) - $started > $seconds) {
+                    return false;
+                }
+
+                // Another driver of this run has already recorded this row. It
+                // may also have moved a row onto a key proven here, so from
+                // now on every proof has its owner checked.
+                if ($this->isRecorded($run, $row)) {
+                    $proven = array_fill_keys(array_keys($proven), true);
+
+                    continue;
+                }
+
+                // Taken per row, so its lease never has to outlast more than
+                // one copy. Two drivers copying the same row race on the
+                // target object, and the one losing the flip would record
+                // `changed_concurrently` over the winner's `migrated`.
+                try {
+                    $lock = $this->rowLock($run);
+                } catch (LockTimeoutException) {
+                    return false;
+                }
+
+                try {
+                    $run->refresh();
+
+                    if (! $this->isActive($run)) {
+                        return true;
+                    }
+
+                    if ($this->isRecorded($run, $row)) {
+                        $proven = array_fill_keys(array_keys($proven), true);
+
+                        continue;
+                    }
+
+                    $this->record($run, $this->process($run, $row, $proven));
+                } finally {
+                    $lock?->release();
+                }
 
                 if (! $this->isActive($run)) {
                     return true;
                 }
-
-                if ($run->cursor_media_id !== null && (int) $row->getKey() <= $run->cursor_media_id) {
-                    continue;
-                }
-
-                $this->record($run, $this->process($run, $row));
-            } finally {
-                $lock?->release();
-            }
-
-            if (! $this->isActive($run)) {
-                return true;
             }
         }
 
@@ -298,14 +366,92 @@ final class StorageMigrationRunner
         return false;
     }
 
-    private function process(StorageMigrationRun $run, Media $media): MediaMigrationOutcome
+    /**
+     * Rows handled together: a single row for the built-in copy; with
+     * rclone, as many as it should transfer in parallel, capped in bytes so
+     * a batch of large files still fits a queue job. A larger file goes alone.
+     *
+     * @param  iterable<Media>  $media
+     * @return iterable<list<Media>>
+     */
+    private function batches(iterable $media, bool $bulk): iterable
+    {
+        $batch = [];
+        $bytes = 0;
+
+        foreach ($media as $row) {
+            $size = (int) $row->size;
+
+            if ($batch !== [] && (! $bulk || count($batch) >= self::BATCH_ROWS || $bytes + $size > self::BATCH_BYTES)) {
+                yield $batch;
+                $batch = [];
+                $bytes = 0;
+            }
+
+            $batch[] = $row;
+            $bytes += $size;
+        }
+
+        if ($batch !== []) {
+            yield $batch;
+        }
+    }
+
+    private function isRecorded(StorageMigrationRun $run, Media $row): bool
+    {
+        return $run->cursor_media_id !== null && (int) $row->getKey() <= $run->cursor_media_id;
+    }
+
+    /**
+     * Copies the batch's objects with rclone and returns the proven keys. An
+     * original whose size is not `media.size` is not copied, so a broken
+     * file never reaches the target, and neither is a key two rows of the
+     * batch share, since a proof belongs to one row; MigrateMediaAction
+     * handles both.
+     *
+     * @param  array<int, Media>  $batch
+     * @return array<string, bool>
+     */
+    private function transfer(StorageMigrationRun $run, array $batch, ?float $seconds): array
+    {
+        $objects = [];
+        $shared = [];
+
+        foreach ($batch as $row) {
+            try {
+                $manifest = MediaManifest::for($row);
+            } catch (Throwable) {
+                continue;
+            }
+
+            $mine = [];
+
+            foreach ($manifest as $entry) {
+                if ($entry['disk'] === $run->from_disk) {
+                    $mine[$entry['key']] = $entry['role'] === 'original' ? (int) $row->size : null;
+                }
+            }
+
+            $shared += array_intersect_key($mine, $objects);
+            $objects += $mine;
+        }
+
+        $objects = array_diff_key($objects, $shared);
+
+        return $this->rclone->copy((string) $run->from_disk, $run->to_disk, $objects, $seconds);
+    }
+
+    /**
+     * @param  array<string, bool>  $proven
+     */
+    private function process(StorageMigrationRun $run, Media $media, array $proven): MediaMigrationOutcome
     {
         // The actions report I/O problems as outcomes; this catch only keeps
         // an unexpected throw from aborting the chunk and replaying the row.
         try {
             return $run->mode === StorageMigrationRun::MODE_VERIFY
                 ? $this->verify->execute($media, $run->to_disk)
-                : $this->migrate->execute($media, (string) $run->from_disk, $run->to_disk);
+                : $this->migrate->execute($media, (string) $run->from_disk, $run->to_disk, $proven);
         } catch (Throwable $e) {
             return new MediaMigrationOutcome((int) $media->getKey(), MediaMigrationStatus::Failed, null, $e->getMessage());
         }

@@ -27,12 +27,16 @@ final class RunStorageMigrationJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public const CHUNK = 25;
+    /** Upper bound; WORK_SECONDS ends a slower chunk earlier. */
+    public const CHUNK = 200;
 
     /** One attempt: a crashed chunk fails the run instead of replaying it. */
     public int $tries = 1;
 
     public int $timeout = 300;
+
+    /** Below $timeout, so rclone is stopped before the worker is killed. */
+    private const WORK_SECONDS = 240;
 
     /** Bounds the unique lock if a payload is lost without finishing or failing. */
     public int $uniqueFor = 360;
@@ -48,7 +52,7 @@ final class RunStorageMigrationJob implements ShouldBeUnique, ShouldQueue
     {
         $run = StorageMigrationRun::query()->find($this->runId);
 
-        if ($run === null || $runner->runChunk($run, self::CHUNK)) {
+        if ($run === null || $runner->runChunk($run, self::CHUNK, self::WORK_SECONDS)) {
             return;
         }
 

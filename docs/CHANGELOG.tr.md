@@ -2,6 +2,12 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-20 — v13.11.3
+
+### Değişti
+
+- **Depolama sağlayıcıları arasında dosya taşımak çok daha hızlı.** Kuyruk worker'ınızın çalıştığı sunucuya [rclone](https://rclone.org/install/) kurun; Ayarlar > Depolama içindeki taşıma onu kendiliğinden kullanır ve birçok dosyayı aynı anda kopyalar. Her dosya eski sağlayıcıdan yalnız bir kez indirilir. rclone yoksa her şey eskisi gibi çalışır. Bkz. [storage-migration.tr.md](storage-migration.tr.md).
+
 ## 2026-12-19 — v13.11.2
 
 ### Değişti

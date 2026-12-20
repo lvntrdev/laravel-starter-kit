@@ -2,6 +2,12 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-20 — v13.11.3
+
+### Changed
+
+- **Moving files between storage providers is much faster.** Install [rclone](https://rclone.org/install/) on the server that runs your queue worker and the migration in Settings > Storage uses it by itself to copy many files at once. Each file is downloaded from the old provider only once. Without rclone everything works as before. See [storage-migration.md](storage-migration.md).
+
 ## 2026-12-19 — v13.11.2
 
 ### Changed

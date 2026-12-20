@@ -45,7 +45,7 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | [file-manager.tr.md](./file-manager.tr.md) | Yeniden kullanılabilir dosya yöneticisi arayüzü — klasör ağaçları, context'ler, imzalı paylaşım linkleri |
 | [notifications.tr.md](./notifications.tr.md) | Veritabanı bildirimleri için admin üst çubuk zili: migration, endpoint'ler, `data` sözleşmesi |
 | [impersonation.tr.md](./impersonation.tr.md) | Opt-in "kullanıcı olarak giriş yap": config, güvenlik kuralları, engellenen işlemler, denetim kayıtları |
-| [storage-migration.tr.md](./storage-migration.tr.md) | Media Library dosyalarını depolama sağlayıcıları arasında SHA-256 doğrulamasıyla taşıma, runbook, geri alma |
+| [storage-migration.tr.md](./storage-migration.tr.md) | Media Library dosyalarını depolama sağlayıcıları arasında hash doğrulamasıyla taşıma, runbook, geri alma |
 | [files.tr.md](./files.tr.md) | Sistem geneli dosyalar için dosya yöneticisini bağlayan Global Files admin modülü |
 | [auth.tr.md](./auth.tr.md) | Fortify web kimlik doğrulama + Passport OAuth2; 2FA, e-posta doğrulama, Turnstile |
 | [roles-permissions.tr.md](./roles-permissions.tr.md) | `config/permission-resources.php` ile yönetilen Spatie yetki katmanı |

@@ -10,6 +10,7 @@ use Lvntr\StarterKit\Domain\Storage\Exceptions\StorageMigrationException;
 use Lvntr\StarterKit\Domain\Storage\Jobs\RunStorageMigrationJob;
 use Lvntr\StarterKit\Domain\Storage\Models\StorageMigrationRun;
 use Lvntr\StarterKit\Domain\Storage\StorageMigrationRunner;
+use Lvntr\StarterKit\Domain\Storage\Support\RcloneTransfer;
 use Lvntr\StarterKit\Domain\Storage\Support\StorageDisks;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\StorageMigrationRequest;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
@@ -55,6 +56,7 @@ class StorageMigrationController extends Controller
                 'configured' => StorageDisks::isConfigured($disk),
             ], StorageDisks::KIT),
             'queue_sync' => $this->queueIsSync(),
+            'rclone' => RcloneTransfer::binary() !== null,
         ]);
     }
 

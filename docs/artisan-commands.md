@@ -524,7 +524,8 @@ php artisan sk:storage-migrate --verify=do
 
 - Pass exactly one of `--from` + `--to`, or `--verify`. Any other combination exits `1`.
 - `--from=<disk>` / `--to=<disk>` are the source and target disks (any disk in `config('filesystems.disks')`).
-- `--verify=<disk>` checks that every object of every media row on that disk exists and that each original's size matches `media.size`; it copies and changes nothing. (The copy itself was hash-verified during migration.)
+- `--verify=<disk>` checks that every object of every media row on that disk exists and that each original's size matches `media.size`; it copies and changes nothing. (The copy itself was verified against the source during migration.)
+- With rclone installed, files going to a bucket are copied in parallel; see [Copying with rclone](./storage-migration.md#copying-with-rclone).
 - `--chunk=<n>` (default 100) is the number of media rows processed per round.
 - An active run for the same pair is resumed (and says so); a run for a different pair is refused.
 - Prints the counters and up to 20 problem rows. Exits `0` only when the run status is `completed`, otherwise `1`. Rerun until `remaining_on_source` is `0`.

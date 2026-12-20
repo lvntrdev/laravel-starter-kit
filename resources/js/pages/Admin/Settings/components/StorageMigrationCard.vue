@@ -43,6 +43,8 @@
         last_verify: StorageMigrationRun | null;
         disks: { value: string; configured: boolean }[];
         queue_sync: boolean;
+        /** rclone is installed on the server. */
+        rclone: boolean;
     }
 
     interface Props {
@@ -124,6 +126,11 @@
     const toOptions = computed(() => diskOptions(fromDisk.value));
     const hasUnconfigured = computed(() => !!status.value?.disks.some((disk) => !disk.configured));
     const queueSync = computed(() => status.value?.queue_sync === true);
+
+    const engineHint = computed(() => {
+        if (!status.value?.rclone) return 'sk-storage.ui.rclone_missing';
+        return toDisk.value === 'local' ? 'sk-storage.ui.rclone_local_target' : 'sk-storage.ui.rclone_ready';
+    });
 
     const canStart = computed(
         () =>
@@ -454,6 +461,14 @@
                             @click="runVerify"
                         />
                     </div>
+
+                    <small
+                        class="flex items-start gap-1.5 text-xs leading-snug text-surface-500 dark:text-surface-400"
+                        data-test="engine-hint"
+                    >
+                        <i class="pi pi-bolt mt-0.5 text-xs" />
+                        <span>{{ trans(engineHint) }}</span>
+                    </small>
 
                     <small
                         v-if="queueSync"

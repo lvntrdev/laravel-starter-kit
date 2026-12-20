@@ -22,19 +22,30 @@ Changing `media_disk` in Settings > Storage only affects new uploads. Existing f
 
 ## The guarantee
 
-- Each object is read from the source and hashed with SHA-256. The copy written to the target is **read back** and hashed again; the sizes are also compared with `media.size`. The S3 ETag is never trusted.
+- Every copy is compared with the source. The built-in copy reads the target back in full and compares SHA-256. With rclone, the target checks each upload by MD5 as it arrives, and the size and MD5 both buckets keep for the object are compared afterwards; an object that was already on the target is accepted only with a matching MD5. Some objects have no MD5 in the bucket (typically large files uploaded in parts); a fresh copy of those is proven by its size and rclone's own upload check. `sk:storage-purge-source` still compares both copies in full before it deletes anything. The original's size is also compared with `media.size`.
 - A row's `disk` / `conversions_disk` is flipped only after **all** of its objects verified. One problem leaves that row on the source and the run continues.
 - The source is **never** deleted by a migration run. Deleting it is a separate, explicit CLI step (see below).
 
 ## Requirements
 
 - **Queue (UI only).** The Settings screen runs the migration as a queued job, so the default queue connection must not be `sync`; the screen refuses to start otherwise. Run a worker. The CLI needs no queue.
-- **Temp disk space.** Objects are streamed through a temporary file during copy and verification; keep free space for your largest file.
+- **Temp disk space (built-in copy).** Objects are streamed through a temporary file during copy and verification; keep free space for your largest file.
 - **Target credentials.** Configure the target in Settings > Storage first. A missing bucket or key, or a failed write probe, stops the run before anything is copied.
 - **Private to public is refused.** When the source disk is not public and the target disk is public, the run is refused before it starts: moving would publish private files.
 - **Queue `retry_after` above 300.** A migration job may run for up to 300 seconds. Keep the queue connection's `retry_after` above that, otherwise a long chunk is handed to a second worker and the run is marked `failed` (rerunning resumes it).
 - **Restart long-running workers.** Starting a migration switches `media_disk` to the target. Queue workers that were already running keep the old value until `php artisan queue:restart`; anything they upload meanwhile shows up in `remaining_on_source`. A run also records where its disks pointed when it started: if a disk's bucket, endpoint, region, access key or public/private visibility differs afterwards (a worker still holding the old values), the run is marked `failed` instead of copying to the old location. Restart the workers and start it again. While a run is active, Settings > Storage refuses to change the bucket, endpoint, region or access key of a disk the run uses.
-- Only one run is active at a time. Starting the same pair again resumes the active run; a different pair is refused until the active one ends. The CLI and a queue worker driving the same run take turns row by row; a CLI interrupted mid-row (Ctrl-C) can make the next resume wait up to 10 minutes.
+- Only one run is active at a time. Starting the same pair again resumes the active run; a different pair is refused until the active one ends. The CLI and a queue worker driving the same run take turns row by row; a CLI interrupted in the middle (Ctrl-C) can make the next resume wait up to 10 minutes.
+
+## Copying with rclone
+
+When [rclone](https://rclone.org/install/) is installed on the server, both the Settings screen and the CLI use it automatically to copy several files in parallel. There is nothing to configure: the disks' own credentials are handed to rclone for the duration of the copy, and the server's `rclone.conf` is not read. The migration card shows whether rclone was found.
+
+- rclone is used when the **target is a bucket**; the source may be a bucket or `local`. A `local` target, and a bucket disk with custom `options`, use the built-in copy.
+- Install it on the machine that runs the **queue worker**. The card reports what the web server sees.
+- rclone never overwrites an object on the target, and a row is switched only for files rclone proved identical. Any file it could not copy or prove is copied by the built-in engine in the same run; if rclone itself reported an error, a warning is written to the log.
+- Each file is downloaded from the source once, and the copy is not downloaded again.
+- From the panel, a batch that does not finish within 4 minutes (a very large file, a slow connection) ends the run as `failed`. Finished copies are kept; start again, or use the CLI, which has no time limit.
+- `STARTER_KIT_RCLONE_BINARY` sets another binary path; `false` turns rclone off. Use a current rclone release (tested with 1.75).
 
 ## Runbook
 

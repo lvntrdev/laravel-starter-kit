@@ -132,7 +132,7 @@ A built-in page documents the kit's PrimeVue + SK components in every variant �
     - Datatable bulk actions with cross-page selection
     - Safe upgrade flow via `sk:update` (hash-tracked, preserves your edits)
     - System health check via `sk:doctor`
-    - Storage provider migration between `local`, `do`, `hetzner`, `r2` and `s3` with SHA-256 read-back verification — `sk:storage-migrate`, `sk:storage-purge-source` ([guide](./docs/storage-migration.md))
+    - Storage provider migration between `local`, `do`, `hetzner`, `r2` and `s3` with hash verification — `sk:storage-migrate`, `sk:storage-purge-source` ([guide](./docs/storage-migration.md))
     - Dedicated data-encryption key for sensitive settings & 2FA secrets, independent of `APP_KEY` — generate/rotate/verify with `encryption:key`, `encryption:rekey`, `encryption:health`
     - Light & Dark themes with instant-switch built-in `main` and `aura` kit themes (no rebuild)
 

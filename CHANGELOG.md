@@ -5,6 +5,13 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.11.3] - 2026-12-20
+
+### Changed
+
+- **Storage migration copies with rclone when it is installed.** Settings > Storage and `sk:storage-migrate` detect `rclone` on the server and use it to copy files to a bucket in parallel, with the credentials the disks already have. Each file is downloaded from the source once; a copy is accepted by size and MD5 (an object without an MD5 only when this run created it), and existing objects are never overwritten. Files rclone cannot copy or prove, `local` targets and servers without rclone use the built-in copy. The migration card shows whether rclone was found. `STARTER_KIT_RCLONE_BINARY` sets the binary path, `false` turns it off. See `docs/storage-migration.md`.
+- **A queued migration chunk is bounded by time** instead of 25 rows: up to 200 rows, and no new batch after one minute.
+
 ## [13.11.2] - 2026-12-19
 
 ### Changed

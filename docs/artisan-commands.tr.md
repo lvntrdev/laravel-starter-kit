@@ -524,7 +524,8 @@ php artisan sk:storage-migrate --verify=do
 
 - Ya `--from` + `--to` ya da `--verify` verin, ikisinden tam biri. Başka her kombinasyon `1` ile çıkar.
 - `--from=<disk>` / `--to=<disk>` kaynak ve hedef disklerdir (`config('filesystems.disks')` içindeki her disk).
-- `--verify=<disk>` o diskteki her media satırının her nesnesinin var olduğunu ve her orijinalin boyutunun `media.size` ile eşleştiğini kontrol eder; hiçbir şey kopyalamaz ya da değiştirmez. (Kopyanın kendisi taşıma sırasında hash ile doğrulanmıştır.)
+- `--verify=<disk>` o diskteki her media satırının her nesnesinin var olduğunu ve her orijinalin boyutunun `media.size` ile eşleştiğini kontrol eder; hiçbir şey kopyalamaz ya da değiştirmez. (Kopyanın kendisi taşıma sırasında kaynakla karşılaştırılıp doğrulanmıştır.)
+- rclone kuruluysa bucket'a giden dosyalar paralel kopyalanır; bkz. [rclone ile kopyalama](./storage-migration.tr.md#rclone-ile-kopyalama).
 - `--chunk=<n>` (varsayılan 100) her turda işlenen media satırı sayısıdır.
 - Aynı çift için aktif bir çalışma sürdürülür (ve bunu söyler); farklı bir çift için çalışma reddedilir.
 - Sayaçları ve en fazla 20 sorunlu satırı yazdırır. Yalnız çalışma durumu `completed` ise `0`, aksi halde `1` ile çıkar. `remaining_on_source` `0` olana kadar yeniden çalıştırın.

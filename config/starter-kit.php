@@ -474,4 +474,19 @@ return [
         'except' => PersonalDataMasker::EXCEPT,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Storage migration
+    |--------------------------------------------------------------------------
+    |
+    | `rclone` is the rclone binary (a name or an absolute path) used to copy
+    | files to a bucket in parallel. When it is not installed, or this is
+    | false, the built-in copy is used. See docs/storage-migration.md.
+    |
+    */
+
+    'storage_migration' => [
+        'rclone' => env('STARTER_KIT_RCLONE_BINARY', 'rclone'),
+    ],
+
 ];

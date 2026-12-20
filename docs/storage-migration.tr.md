@@ -22,19 +22,30 @@ Settings > Storage içinde `media_disk` değiştirmek yalnız yeni yüklemeleri 
 
 ## Garanti
 
-- Her nesne kaynaktan okunurken SHA-256 ile hash'lenir. Hedefe yazılan kopya **geri okunup** tekrar hash'lenir; boyut ayrıca `media.size` ile karşılaştırılır. S3 ETag'ine asla güvenilmez.
+- Her kopya kaynakla karşılaştırılır. Yerleşik kopyalama hedefi baştan sona geri okuyup SHA-256 karşılaştırır. rclone ile hedef, gelen her yüklemeyi MD5 ile denetler; ardından iki bucket'ın nesne için tuttuğu boyut ve MD5 karşılaştırılır. Hedefte zaten duran bir nesne yalnız MD5'i eşleşirse kabul edilir. Bazı nesnelerin bucket'ta MD5'i yoktur (genelde parçalar hâlinde yüklenmiş büyük dosyalar); bunların yeni kopyası boyutla ve rclone'un yükleme denetimiyle doğrulanır. `sk:storage-purge-source` bir şey silmeden önce iki kopyayı yine baştan sona karşılaştırır. Orijinalin boyutu ayrıca `media.size` ile karşılaştırılır.
 - Satırın `disk` / `conversions_disk` değeri yalnız **tüm** nesneleri doğrulandıktan sonra çevrilir. Tek bir sorunda o satır kaynakta kalır, çalışma devam eder.
 - Kaynak, bir taşıma çalışmasında **asla** silinmez. Silme ayrı ve açık bir CLI adımıdır (aşağıya bakın).
 
 ## Gereksinimler
 
 - **Kuyruk (yalnız arayüz).** Ayarlar ekranı taşımayı kuyruğa atılan bir iş olarak çalıştırır; varsayılan kuyruk bağlantısı `sync` olmamalıdır, aksi halde ekran başlatmayı reddeder. Bir worker çalıştırın. CLI kuyruk gerektirmez.
-- **Geçici disk alanı.** Nesneler kopyalama ve doğrulama sırasında geçici bir dosya üzerinden akar; en büyük dosyanız kadar boş alan bırakın.
+- **Geçici disk alanı (yerleşik kopyalama).** Nesneler kopyalama ve doğrulama sırasında geçici bir dosya üzerinden akar; en büyük dosyanız kadar boş alan bırakın.
 - **Hedef kimlik bilgileri.** Önce hedefi Settings > Storage içinde yapılandırın. Eksik bucket/anahtar ya da başarısız yazma sınaması, hiçbir şey kopyalanmadan çalışmayı durdurur.
 - **Private'tan public'e taşıma reddedilir.** Kaynak disk public değilse ve hedef disk public ise çalışma başlamadan reddedilir: taşımak private dosyaları herkese açardı.
 - **Kuyruk `retry_after` 300'ün üzerinde olmalı.** Bir taşıma işi 300 saniyeye kadar sürebilir. Kuyruk bağlantısının `retry_after` değeri bunun üzerinde olmalı; aksi halde uzun bir parça ikinci bir worker'a verilir ve çalışma `failed` işaretlenir (yeniden çalıştırmak kaldığı yerden devam ettirir).
 - **Uzun süre çalışan worker'ları yeniden başlatın.** Taşımayı başlatmak `media_disk` ayarını hedefe çeker. Zaten çalışan kuyruk worker'ları `php artisan queue:restart` çalıştırılana kadar eski değeri kullanır; bu sürede yükledikleri dosyalar `remaining_on_source` içinde görünür. Çalışma başladığı anda disklerinin nereyi gösterdiğini de kaydeder: bir diskin bucket, endpoint, bölge, erişim anahtarı ya da public/private görünürlüğü sonradan farklıysa (bir worker hâlâ eski değerleri tutuyorsa) çalışma eski konuma kopyalamak yerine `failed` işaretlenir. Worker'ları yeniden başlatıp taşımayı tekrar başlatın. Bir çalışma aktifken Settings > Storage, çalışmanın kullandığı bir diskin bucket, endpoint, bölge ya da erişim anahtarını değiştirmeyi reddeder.
-- Aynı anda tek çalışma aktiftir. Aynı çifti yeniden başlatmak aktif çalışmayı sürdürür; farklı bir çift, aktif olan bitene kadar reddedilir. Aynı çalışmayı süren CLI ve kuyruk worker'ı satır satır sırayla çalışır; bir satırın ortasında kesilen (Ctrl-C) CLI, bir sonraki devamı 10 dakikaya kadar bekletebilir.
+- Aynı anda tek çalışma aktiftir. Aynı çifti yeniden başlatmak aktif çalışmayı sürdürür; farklı bir çift, aktif olan bitene kadar reddedilir. Aynı çalışmayı süren CLI ve kuyruk worker'ı satır satır sırayla çalışır; ortasında kesilen (Ctrl-C) CLI, bir sonraki devamı 10 dakikaya kadar bekletebilir.
+
+## rclone ile kopyalama
+
+Sunucuda [rclone](https://rclone.org/install/) kuruluysa hem Ayarlar ekranı hem CLI onu kendiliğinden kullanır ve birden çok dosyayı paralel kopyalar. Ayar gerekmez: disklerin kendi kimlik bilgileri yalnız kopyalama süresince rclone'a verilir, sunucudaki `rclone.conf` okunmaz. Taşıma kartı rclone'un bulunup bulunmadığını gösterir.
+
+- rclone, **hedef bir bucket olduğunda** kullanılır; kaynak bir bucket ya da `local` olabilir. `local` hedef ve özel `options` tanımlı bucket diskleri yerleşik kopyalamayı kullanır.
+- rclone'u **kuyruk worker'ının** çalıştığı makineye kurun. Kart, web sunucusunun gördüğünü bildirir.
+- rclone hedefteki bir nesnenin üzerine asla yazmaz ve satır yalnız rclone'un birebir aynı olduğunu kanıtladığı dosyalar için çevrilir. Kopyalayamadığı ya da kanıtlayamadığı her dosyayı aynı çalışmada yerleşik motor kopyalar; rclone'un kendisi hata verdiyse log'a uyarı yazılır.
+- Her dosya kaynaktan bir kez indirilir, kopya yeniden indirilmez.
+- Panelden başlatılan taşımada 4 dakikada bitmeyen bir grup (çok büyük dosya, yavaş bağlantı) çalışmayı `failed` olarak bitirir. Biten kopyalar durur; yeniden başlatın ya da süre sınırı olmayan CLI'ı kullanın.
+- `STARTER_KIT_RCLONE_BINARY` başka bir binary yolu verir; `false` rclone'u kapatır. Güncel bir rclone sürümü kullanın (1.75 ile test edildi).
 
 ## Runbook
 

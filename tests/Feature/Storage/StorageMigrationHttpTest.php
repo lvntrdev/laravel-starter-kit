@@ -350,7 +350,7 @@ it('returns the I10 status payload', function (): void {
 
     $runKeys = ['id', 'mode', 'from_disk', 'to_disk', 'status', 'total', 'processed', 'migrated', 'skipped', 'missing', 'mismatched', 'failed', 'remaining_on_source', 'report', 'error', 'started_at', 'finished_at'];
 
-    expect(array_keys($data))->toBe(['active', 'last', 'last_verify', 'disks', 'queue_sync'])
+    expect(array_keys($data))->toBe(['active', 'last', 'last_verify', 'disks', 'queue_sync', 'rclone'])
         ->and(array_keys($data['active']))->toBe($runKeys)
         ->and(array_keys($data['last']))->toBe($runKeys)
         ->and(array_keys($data['last_verify']))->toBe($runKeys)
@@ -364,6 +364,7 @@ it('returns the I10 status payload', function (): void {
         ->and($data['last_verify']['finished_at'])->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/')
         ->and($data['last']['finished_at'])->toBeNull()
         ->and($data['queue_sync'])->toBeFalse()
+        ->and($data['rclone'])->toBeBool()
         ->and(array_column($data['disks'], 'value'))->toBe(['local', 'do', 's3', 'hetzner', 'r2'])
         ->and(collect($data['disks'])->pluck('configured', 'value')->all())->toMatchArray(['local' => true, 'do' => true, 'r2' => true]);
 
