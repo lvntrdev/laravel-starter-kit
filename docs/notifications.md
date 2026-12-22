@@ -10,11 +10,11 @@ Everything is scoped to the caller. Authorization is ownership, not a permission
 php artisan migrate
 ```
 
-The package ships the migration (`create_notifications_table`); it is loaded from `vendor/` and needs no publish step.
+The package ships the migrations (`create_notifications_table`, `create_notification_opt_outs_table`); they are loaded from `vendor/` and need no publish step.
 
 - If your app already has a `notifications` table (for example from `php artisan notifications:table`), the migration **skips** and leaves that table untouched.
 - `notifiable_id` is a string, not an integer: kit users have UUID keys.
-- `down()` is intentionally empty. `up()` may have skipped an app-owned table, so a rollback never drops `notifications`.
+- `down()` of the `notifications` migration is intentionally empty. `up()` may have skipped an app-owned table, so a rollback never drops `notifications`.
 
 Fresh installs get the bell through `AdminHeader.vue`. An app that customised that file adds one line by hand, see `docs/UPGRADE.md`.
 
@@ -61,6 +61,54 @@ class InvoicePaid extends Notification
 $user->notify(new InvoicePaid('INV-1042', url('/admin/invoices/1042')));
 ```
 
+## Live Updates (Reverb)
+
+With Laravel Echo connected, a new notification shows a toast and updates the badge at once; an open list refreshes too. Without Echo nothing changes: the bell refreshes on page load and window focus.
+
+1. Install Reverb. `php artisan sk:install --modules=reverb` also connects the bell. In an app that already has Reverb, add this to `resources/js/app.ts`:
+
+   ```ts
+   import { configureEcho, echo } from '@laravel/echo-vue';
+   import { connectNotifications } from '@/composables/useNotifications';
+
+   configureEcho({ broadcaster: 'reverb' });
+
+   connectNotifications(() => echo());
+   ```
+
+2. Add `broadcast` to the notification, after `database`:
+
+   ```php
+   public function via(object $notifiable): array
+   {
+       return ['database', 'broadcast'];
+   }
+   ```
+
+3. Run `php artisan reverb:start` and a queue worker (Laravel queues broadcasts).
+
+The bell listens on Laravel's default private channel, `App.Models.User.{id}`. The module writes the matching callback to `routes/channels.php`; if you keep your own file, compare the ids as strings, because kit users have UUID keys. The toast reads the same `title`, `body`, `url`, `icon` and `severity` keys as the list.
+
+The kit's `Content-Security-Policy` allows the socket at `REVERB_HOST:REVERB_PORT` while `BROADCAST_CONNECTION=reverb`. If browsers use another address (`VITE_REVERB_HOST` differs), add it to `starter-kit.security.csp_extra_origins`, for example `wss://ws.example.com`.
+
+## User Preferences
+
+Users can choose, per notification type, whether they get it in the panel and by e-mail. Register the types in a service provider's `boot()`:
+
+```php
+use Lvntr\StarterKit\Facades\NotificationTypes;
+
+NotificationTypes::register('invoices', [InvoicePaid::class, InvoiceOverdue::class], 'Invoices', 'Paid and overdue invoices');
+NotificationTypes::register('reports', WeeklyReport::class, 'notifications.weekly_report', channels: ['mail']);
+```
+
+- Arguments: a stable key (letters, digits, `-`, `_`), one or more notification classes, a label and a description (translation key or plain text), and the channels the user may switch off (`database`, `mail`; both by default).
+- The **Profile → Notifications** tab appears once a type is registered. The kit registers none itself.
+- **Only registered types can be switched off.** Leave password resets and other required mail unregistered: they are always sent.
+- A type is on until the user switches it off. `broadcast` follows the panel choice.
+- The choice is applied when Laravel sends each channel (`NotificationSending`), so `via()` needs no change and queued notifications are covered. It applies to Eloquent recipients, not to `Notification::route(...)`.
+- `SkNotificationPreferences` (`@lvntr/components/ui/SkNotificationPreferences.vue`) is the matrix itself; use it on any page.
+
 ## Endpoints
 
 All routes live under `/notifications`, in the `web` + `auth` + `verified` tier. They are not behind `check.permission`. Responses use the standard `ApiResponse` envelope; the shapes below are the `data` part.
@@ -71,11 +119,13 @@ All routes live under `/notifications`, in the `web` + `auth` + `verified` tier.
 | GET    | `/notifications/unread-count`  | `notifications.unread-count`     | `{ unread_count }`                                                                         |
 | POST   | `/notifications/{id}/read`     | `notifications.mark-read`        | `{ unread_count }`                                                                         |
 | POST   | `/notifications/read-all`      | `notifications.mark-all-read`    | `{ unread_count: 0 }`                                                                      |
+| GET    | `/notifications/preferences`   | `notifications.preferences`      | `[{ key, label, description, channels: { database?, mail? } }]`                            |
+| PUT    | `/notifications/preferences`   | `notifications.preferences.save` | the same list; body `{ preferences: { invoices: { mail: false } } }`, omitted choices stay |
 
 - `GET /notifications` accepts `page` and `per_page` (default 15, capped at 50), newest first.
 - `items[].data` is whatever your notification returned; `read_at` and `created_at` are API-formatted dates.
-- The two POST routes are throttled to 60 requests per minute.
-- The list route is named `list`, not `index`, on purpose: `index` would derive the permission `notifications.read`, which is never seeded, and production would deny it. The four names are in `CheckResourcePermission::PACKAGE_UNRESTRICTED_ROUTES`.
+- The writing routes are throttled to 60 requests per minute.
+- The list route is named `list`, not `index`, on purpose: `index` would derive the permission `notifications.read`, which is never seeded, and production would deny it. The route names are in `CheckResourcePermission::PACKAGE_UNRESTRICTED_ROUTES`.
 
 ## The Bell
 
@@ -83,7 +133,7 @@ All routes live under `/notifications`, in the `web` + `auth` + `verified` tier.
 
 - **Silent count failure.** The unread count refreshes on every admin page and fails quietly: a 500 (table not migrated yet), a redirect for an unverified user or a network error keeps the last known count. No toast, no retry.
 - **Refresh on focus.** The count is read on every bell mount and again when the window regains focus or becomes visible, throttled to once per 30 seconds.
-- **No realtime yet.** There is no polling interval and no push. The `reverb` install module exists, but notification push is not wired to it: a new notification shows up on the next page load or window focus.
+- **No polling.** Without [live updates](#live-updates-reverb) a new notification shows up on the next page load or window focus.
 - Opening a row marks it read and follows its `url`; opening the list itself does not mark anything read.
 - The state is reset when the signed-in user changes.
 
@@ -91,7 +141,7 @@ All routes live under `/notifications`, in the `web` + `auth` + `verified` tier.
 
 The vendor routes (`src/routes/notifications.php`) are mounted automatically. To replace them, create `routes/web/notification-route.php` in your app: when that file exists the kit does not mount its own routes and your `routes/web.php` orchestrator loads yours. The file is not shipped by default.
 
-Keep the four route names and the ownership scoping. If the override is loaded under `check.permission`, the names above are still treated as permission-free; an override that drops the per-user scoping drops that guard with it.
+Keep the route names and the ownership scoping. If the override is loaded under `check.permission`, the names above are still treated as permission-free; an override that drops the per-user scoping drops that guard with it.
 
 ## Related
 

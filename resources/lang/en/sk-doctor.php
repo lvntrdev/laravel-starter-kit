@@ -297,6 +297,14 @@ return [
         'found_hint' => 'They will be DENIED once starter-kit.permissions.allow_unresolved defaults to false. Give each route a "<resource>.<action>" name with a mapped action, gate it with an explicit permission argument, or declare it under starter-kit.permissions.unrestricted_routes.',
     ],
 
+    // DefinitionSeederCheck
+    'definition_seeder' => [
+        'name' => 'Definition Seeder',
+        'ok' => 'The definition seeder leaves entries added in Settings > Definitions alone.',
+        'outdated' => ':file predates Settings > Definitions: the next db:seed would delete the entries added in the panel.',
+        'outdated_hint' => 'Replace its run() and cleanRemovedRows() with a call to SyncDefinitionsAction, as shown in docs/definitions.md.',
+    ],
+
     // WritableDirectoriesCheck
     'writable_directories' => [
         'name' => 'Writable Directories',

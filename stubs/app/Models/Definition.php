@@ -18,6 +18,8 @@ use Lvntr\StarterKit\Domain\Shared\Services\DefinitionService;
  * @property bool $is_active
  * @property int $order
  * @property bool $visibility
+ * @property bool $is_system
+ * @property Carbon|null $customized_at
  * @property string $lang
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -48,6 +50,8 @@ class Definition extends Model
         return [
             'is_active' => 'boolean',
             'visibility' => 'boolean',
+            'is_system' => 'boolean',
+            'customized_at' => 'datetime',
             'order' => 'integer',
         ];
     }

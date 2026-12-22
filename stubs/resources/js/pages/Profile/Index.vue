@@ -2,6 +2,7 @@
     import { TB } from '@lvntr/components/TabBuilder/core';
     import AdminLayout from '@/layouts/AdminLayout.vue';
     import { usePage } from '@inertiajs/vue3';
+    import SkNotificationPreferences from '@lvntr/components/ui/SkNotificationPreferences.vue';
     import PasswordTab from './components/PasswordTab.vue';
     import ProfileInfoTab from './components/ProfileInfoTab.vue';
     import SessionsTab from './components/SessionsTab.vue';
@@ -15,7 +16,7 @@
 
     const props = defineProps<Props>();
 
-    const page = usePage<{ features: { two_factor: boolean } }>();
+    const page = usePage<{ features: { two_factor: boolean }; hasNotificationPreferences?: boolean }>();
 
     const tabConfig = TB.tabs()
         .vertical()
@@ -45,6 +46,14 @@
                 .description('sk-profile.tab_descriptions.sessions')
                 .icon('pi pi-desktop')
                 .iconColor('purple'),
+            // Hidden until the app registers a type with the NotificationTypes facade.
+            TB.item()
+                .key('notifications')
+                .label('sk-profile.tabs.notifications')
+                .description('sk-profile.tab_descriptions.notifications')
+                .icon('pi pi-bell')
+                .iconColor('cyan')
+                .visible(page.props.hasNotificationPreferences === true),
         )
         .build();
 </script>
@@ -73,6 +82,10 @@
 
       <template #sessions>
         <SessionsTab />
+      </template>
+
+      <template #notifications>
+        <SkNotificationPreferences />
       </template>
     </SkTabs>
   </AdminLayout>

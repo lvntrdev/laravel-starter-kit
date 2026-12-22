@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Routing\Controller;
+use Lvntr\StarterKit\Domain\Notification\NotificationPreferences;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
 
 /**
@@ -21,6 +22,7 @@ use Lvntr\StarterKit\Http\Responses\ApiResponse;
  *   unreadCount  { unread_count }
  *   markRead     { unread_count }
  *   markAllRead  { unread_count }
+ *   preferences  [{ key, label, description, channels: { database?, mail? } }]
  *
  * `data` is whatever the notification's toArray()/toDatabase() returned; the
  * bell reads { title, body?, url?, icon?, severity? }.
@@ -75,6 +77,25 @@ class NotificationController extends Controller
         $user->unreadNotifications()->update(['read_at' => now()]);
 
         return ApiResponse::success(['unread_count' => 0]);
+    }
+
+    public function preferences(Request $request, NotificationPreferences $preferences): ApiResponse
+    {
+        return ApiResponse::success($preferences->for($this->user($request)));
+    }
+
+    public function savePreferences(Request $request, NotificationPreferences $preferences): ApiResponse
+    {
+        $choices = $request->validate([
+            'preferences' => ['required', 'array'],
+            'preferences.*' => ['array'],
+            'preferences.*.*' => ['boolean'],
+        ])['preferences'];
+
+        $user = $this->user($request);
+        $preferences->save($user, $choices);
+
+        return ApiResponse::success($preferences->for($user), __('sk-message.saved'));
     }
 
     /**

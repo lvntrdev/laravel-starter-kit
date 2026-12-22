@@ -6,13 +6,11 @@
      * open, so nothing here ships in the static bundle. The bell owns the trigger
      * button and drives the popover through the exposed `toggle(anchor)`.
      */
-    import { router } from '@inertiajs/vue3';
     import { getActiveLanguage, trans } from 'laravel-vue-i18n';
     import Button from 'primevue/button';
     import Popover from 'primevue/popover';
     import { ref } from 'vue';
-    import { withBasePath } from '@/composables/useBasePath';
-    import { useNotifications } from '@/composables/useNotifications';
+    import { openNotificationUrl, useNotifications } from '@/composables/useNotifications';
     import type { SkNotificationItem } from '@/composables/useNotifications';
     import { formatDateTime } from '../utils/datetime';
 
@@ -83,27 +81,9 @@
         return formatDateTime(value);
     }
 
-    /** Only http(s) targets are followed; same-origin goes through Inertia. */
-    function follow(url: string): void {
-        let target: URL;
-        try {
-            target = new URL(url, window.location.origin);
-        } catch {
-            return;
-        }
-        if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
-
-        popoverRef.value?.hide();
-        if (target.origin === window.location.origin) {
-            router.visit(withBasePath(target.pathname + target.search + target.hash));
-        } else {
-            window.location.assign(target.href);
-        }
-    }
-
     async function open(item: SkNotificationItem): Promise<void> {
         if (!item.read_at) await markRead(item.id);
-        if (item.data.url) follow(item.data.url);
+        if (item.data.url && openNotificationUrl(item.data.url)) popoverRef.value?.hide();
     }
 
     async function handleMarkAll(): Promise<void> {

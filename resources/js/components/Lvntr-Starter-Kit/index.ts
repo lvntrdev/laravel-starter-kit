@@ -11,6 +11,8 @@ export * from './FormBuilder/core';
 
 // FormBuilder inputs (sub-components)
 export { default as EditorInput } from './FormBuilder/inputs/EditorInput.vue';
+export { default as FileManagerPicker } from './FileManager/components/FileManagerPicker.vue';
+/** @deprecated Use `FileManagerPicker`. */
 export { default as EditorImagePicker } from './FormBuilder/inputs/EditorImagePicker.vue';
 export { default as EditorColorPalette } from './FormBuilder/inputs/EditorColorPalette.vue';
 export { default as TranslatableInput } from './FormBuilder/inputs/TranslatableInput.vue';
@@ -44,6 +46,7 @@ export { default as SkCard } from './ui/SkCard.vue';
 export { default as SkPageLoader } from './ui/SkPageLoader.vue';
 export { default as TurnstileWidget } from './ui/TurnstileWidget.vue';
 export { default as SkNotificationBell } from './ui/SkNotificationBell.vue';
+export { default as SkNotificationPreferences } from './ui/SkNotificationPreferences.vue';
 export { default as SkCommandPalette } from './ui/SkCommandPalette.vue';
 export { default as SkImpersonationBanner } from './ui/SkImpersonationBanner.vue';
 

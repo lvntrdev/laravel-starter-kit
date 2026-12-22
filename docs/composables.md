@@ -171,6 +171,29 @@ const { isOpen } = useCommandPalette({ shortcut: true }); // AdminLayout
 const { openPalette } = useCommandPalette();              // a trigger button
 ```
 
+#### Record search
+
+From two characters on, the palette also asks `GET /admin/search?q=` (250 ms debounce) and lists matching records. The kit searches users and roles; add your own record types in a service provider's `boot()`:
+
+```php
+use Lvntr\StarterKit\Facades\GlobalSearch;
+
+GlobalSearch::register('orders', 'orders.read', fn (string $term, User $user) => Order::query()
+    ->where('number', 'like', "%{$term}%")
+    ->limit(5)->get()
+    ->map(fn (Order $order) => [
+        'title' => $order->number,
+        'subtitle' => $order->customer_name,
+        'url' => route('orders.show', $order),
+    ]), label: 'menu.orders', icon: 'pi pi-shopping-cart');
+```
+
+- A provider runs only for users who have its permission; `null` opens it to every signed-in user.
+- **The permission covers the type, not the row.** If a user may see only some records, scope the query with the `$user` you receive.
+- At most five rows per provider are shown. A provider that throws is reported and skipped; the others still answer.
+- Registering `users` or `roles` again replaces the kit's provider; `GlobalSearch::forget('roles')` removes it.
+- To replace the route, create `routes/web/global-search-route.php`.
+
 ### useNotifications()
 
 Database notifications of the signed-in user, behind the topbar bell (`SkNotificationBell` / `SkNotificationPanel`). Returns `{ unreadCount, items, loading, loadError, hasMore, refreshCount, load, loadMore, markRead, markAllRead }` (state is read-only refs).
@@ -179,7 +202,8 @@ Database notifications of the signed-in user, behind the topbar bell (`SkNotific
 - `useNotifications({ autoRefresh: true })` (the bell) refreshes the count on mount and when the window regains focus or becomes visible, throttled to once per 30 seconds. There is no polling.
 - The count refresh fails **silently**: any error keeps the last known count, with no toast and no retry. `load()` sets `loadError` instead of toasting.
 - `load(page = 1)` replaces the list on page 1 and appends later pages; `loadMore()` loads the next page. `markRead(id)` and `markAllRead()` return `false` when the request failed (the error toast is shown).
-- Endpoints, `data` convention and sending notifications: `docs/notifications.md`.
+- `connectNotifications(() => echo())`, called once in `resources/js/app.ts`, adds live updates over Laravel Echo: a toast and a fresh count for every pushed notification. `openNotificationUrl(url)` follows a notification link the way the bell does.
+- Endpoints, `data` convention, live updates and user preferences: `docs/notifications.md`.
 
 ```ts
 const { unreadCount } = useNotifications({ autoRefresh: true });    // the bell

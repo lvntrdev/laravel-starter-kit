@@ -56,6 +56,12 @@ export const settingsTabConfig = TB.tabs()
             .icon('pi pi-language')
             .iconColor('green'),
         TB.item()
+            .key('definitions')
+            .label('sk-setting.tabs.definitions')
+            .description('sk-setting.tab_descriptions.definitions')
+            .icon('pi pi-list')
+            .iconColor('indigo'),
+        TB.item()
             .key('api_clients')
             .label('sk-setting.tabs.api_clients')
             .description('sk-setting.tab_descriptions.api_clients')

@@ -51,7 +51,10 @@ the vendor package; take project ownership of one with `sk:eject {Domain}`.
   `DB.column().tag('definition').tagKey('key')`
 - Fetched once via `useDefinition()` and cached client-side; the server cache
   invalidates immediately on definition save/delete/restore
-- Add new definitions via the seeder or the Definitions admin page
+- Two kinds: system lists (`definitions()` in `_02_DefinitionSeeder`, `is_system`;
+  the panel edits only label/color/icon) and customer lists (Settings →
+  Definitions, or `starters()` in the seeder). Values the code compares belong in
+  `definitions()`. See `docs/definitions.md`
 
 ### OAuth2 API (Laravel Passport)
 
@@ -68,12 +71,18 @@ the vendor package; take project ownership of one with `sk:eject {Domain}`.
   bell reads `data` keys `title`, `body?`, `url?`, `icon?`, `severity?`
 - Vendor routes `notifications.list` / `unread-count` / `mark-read` /
   `mark-all-read`; client state via `useNotifications()`. See `docs/notifications.md`
+- Live toast + badge: `connectNotifications(() => echo())` in `app.ts` and
+  `broadcast` in the notification's `via()`
+- Let users switch a type off (panel/mail) with `NotificationTypes::register(...)`
+  in a provider's `boot()`; never register mandatory mail
 
 ### Command Palette
 
 - Cmd/Ctrl+K (or the header search button) searches the admin menu, the
   Settings tabs the user may see and quick commands; lazy-loaded
 - Extend it with `useCommandPalette()`. See `docs/composables.md`
+- Record search: `GlobalSearch::register(key, permission, fn ($term, $user) => rows)`
+  in a provider's `boot()`; the permission covers the type, so scope rows with `$user`
 
 ### User Impersonation (opt-in)
 

@@ -251,6 +251,10 @@ return [
     |
     |   'csp_extra_origins' => ['https://cdn.example.com'],
     |
+    | ws:// and wss:// origins are accepted too. The Reverb socket is added on
+    | its own while broadcasting uses Reverb; list it here only when browsers
+    | reach it on another address than REVERB_HOST:REVERB_PORT.
+    |
     | csp_nonce (SecurityHeaders middleware, env: STARTER_KIT_CSP_NONCE)
     | ------------------------------------------------------------------
     | Switches script-src from `'unsafe-inline'` to a per-request

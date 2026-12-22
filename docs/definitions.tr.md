@@ -4,10 +4,36 @@ Definitions, form, filtre ve tag alanlarında kullanılan label/value çiftleri 
 
 ## Saklama ve Yönetim
 
-Definitions kayıtları veritabanında tutulur. Admin arayüzünden CRUD işlemi yapılamaz; yönetim seeder ve migration aracılığıyla gerçekleştirilir.
+Definitions kayıtları veritabanında tutulur. Bir liste (aynı `key` değerine sahip tüm satırlar) iki türden biridir:
+
+| | Sistem listesi | Müşteri listesi |
+|---|---|---|
+| Kaynağı | seeder'daki `definitions()` | **Ayarlar → Tanımlar** ya da seeder'daki `starters()` |
+| Etiket, renk, ikon | panelden düzenlenir | panelden düzenlenir |
+| Kayıt ekleme, silme, sıralama, pasife alma | yalnızca seeder'da | panelden |
+| `is_system` | `true` | `false` |
+
+Kod bir listenin değerlerini karşılaştırıyorsa (`$user->status === 'active'`) listeyi `definitions()` içinde tutun. Departman, etiket, iptal nedeni gibi sözlükler için müşteri listesi kullanın. `key` ve `value` oluşturulduktan sonra değişmez, çünkü kayıtlar bu değeri saklar.
 
 - Migration: `database/migrations/2026_03_12_001950_create_definitions_table.php`
 - Seeder: `database/seeders/_02_DefinitionSeeder.php`
+
+## Ayarlar → Tanımlar
+
+Görüntülemek için `settings.read`, değişiklik için `settings.update` gerekir. Her içerik dilinin kendi etiketi vardır; kayıt ekleme, düzenleme ve silme denetim kaydına yazılır, her değişiklik definitions cache'ini temizler.
+
+- Pasif kayıt tüm listelerden kalkar; onu kullanan mevcut kayıtlar da artık etiketini göstermez.
+- Ayarlar sayfasını eject etmiş bir uygulama sekmeyi kendiliğinden almaz. Kendi kopyanızda `@lvntr/pages/Admin/Settings/components/DefinitionsTab.vue` içindeki `DefinitionsTab`'ı render edin.
+
+## Seed Etmek
+
+`_02_DefinitionSeeder`, iki dizisini `SyncDefinitionsAction`'a verir:
+
+- `definitions()`: sistem listeleri. Her çalıştırma bunları ekler, günceller, geri getirir; diziden çıkardığınız kayıtları soft-delete eder. Panelden düzenlenmiş bir kaydın etiketi, rengi ve ikonu korunur.
+- `starters()`: ilk kayıtlarıyla gelen müşteri listeleri. Yalnızca anahtarın hiç satırı yokken eklenir; sonrasında panele aittir. Bir anahtarı `definitions()`'tan `starters()`'a taşımak, var olan listeyi panele açar.
+- Panelden oluşturulan listelere hiç dokunulmaz. `definitions()` içine müşterinin zaten kullandığı bir anahtar eklenirse seeder listeyi devralmaz, hata vererek durur.
+
+> **Eski sürümden kalan seeder müşteri listelerini siler.** Eski `cleanRemovedRows()`, kendi dizisinde olmayan her anahtarı soft-delete eder. `sk:doctor` bu konuda uyarır (`definition-seeder`); bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 
 ## Veritabanı Kolonları
 
@@ -24,6 +50,8 @@ Definitions kayıtları veritabanında tutulur. Admin arayüzünden CRUD işlemi
 | `is_active` | boolean | varsayılan `true` |
 | `order` | integer | varsayılan `0`; sıralamayı belirler |
 | `visibility` | boolean | varsayılan `true` |
+| `is_system` | boolean | varsayılan `true`; listeyi panelde kilitler |
+| `customized_at` | timestamp | nullable; panelin bir sistem kaydını son düzenlediği an |
 | `lang` | string(35) | varsayılan `en`; i18n desteği sağlar |
 
 `(key, value, lang)` üçlüsü üzerinde tekil kısıt uygulanır.

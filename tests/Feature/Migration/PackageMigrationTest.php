@@ -62,6 +62,7 @@ it('applies the whole package migration chain on the target driver', function ()
         'file_manager_share_revocations',
         'file_manager_share_links',
         'storage_migration_runs',
+        'notification_opt_outs',
     ];
 
     foreach ($kitTables as $table) {
@@ -116,6 +117,9 @@ it('creates every declared index on the target driver', function () {
         ],
         'storage_migration_runs' => [
             'idx_smr_status' => false,
+        ],
+        'notification_opt_outs' => [
+            'notification_opt_outs_unique' => true,
         ],
         'media' => [
             'media_folder_id_index' => false,
@@ -249,6 +253,7 @@ it('rolls the full migration batch back', function () {
         'file_favorites',
         'file_manager_share_revocations',
         'file_manager_share_links',
+        'notification_opt_outs',
         // Previously the KNOWN GAP of this file: create_media_table shipped
         // without a down(), so the migrator skipped it and `media` survived a
         // full rollback. It now declares one, so the batch unwinds completely.

@@ -171,6 +171,29 @@ const { isOpen } = useCommandPalette({ shortcut: true }); // AdminLayout
 const { openPalette } = useCommandPalette();              // tetikleyici düğme
 ```
 
+#### Kayıt araması
+
+Palet, iki karakterden itibaren `GET /admin/search?q=` adresine de sorar (250 ms debounce) ve eşleşen kayıtları listeler. Kit kullanıcıları ve rolleri arar; kendi kayıt türlerinizi bir service provider'ın `boot()` metodunda ekleyin:
+
+```php
+use Lvntr\StarterKit\Facades\GlobalSearch;
+
+GlobalSearch::register('orders', 'orders.read', fn (string $term, User $user) => Order::query()
+    ->where('number', 'like', "%{$term}%")
+    ->limit(5)->get()
+    ->map(fn (Order $order) => [
+        'title' => $order->number,
+        'subtitle' => $order->customer_name,
+        'url' => route('orders.show', $order),
+    ]), label: 'menu.orders', icon: 'pi pi-shopping-cart');
+```
+
+- Bir sağlayıcı yalnızca izni olan kullanıcı için çalışır; `null`, oturum açmış herkese açar.
+- **İzin kayıt türünü kapsar, tek tek satırları değil.** Kullanıcı yalnızca bazı kayıtları görebiliyorsa sorguyu size verilen `$user` ile daraltın.
+- Sağlayıcı başına en fazla beş satır gösterilir. Hata fırlatan sağlayıcı raporlanır ve atlanır; diğerleri yine yanıt verir.
+- `users` ya da `roles` anahtarını yeniden kaydetmek kit'in sağlayıcısının yerine geçer; `GlobalSearch::forget('roles')` kaldırır.
+- Rotayı değiştirmek için `routes/web/global-search-route.php` oluşturun.
+
 ### useNotifications()
 
 Oturum açmış kullanıcının veritabanı bildirimleri; üst çubuktaki zilin (`SkNotificationBell` / `SkNotificationPanel`) arkasındadır. `{ unreadCount, items, loading, loadError, hasMore, refreshCount, load, loadMore, markRead, markAllRead }` döndürür (durum salt okunur ref'lerdir).
@@ -179,7 +202,8 @@ Oturum açmış kullanıcının veritabanı bildirimleri; üst çubuktaki zilin 
 - `useNotifications({ autoRefresh: true })` (zil), sayıyı mount'ta ve pencere yeniden odak aldığında ya da görünür olduğunda yeniler; 30 saniyede en fazla bir kez. Polling yoktur.
 - Sayı yenilemesi **sessizce** başarısız olur: herhangi bir hata son bilinen sayıyı korur; toast ve yeniden deneme yoktur. `load()` toast yerine `loadError` ayarlar.
 - `load(page = 1)` 1. sayfada listeyi değiştirir, sonraki sayfaları ekler; `loadMore()` sonraki sayfayı yükler. `markRead(id)` ve `markAllRead()` istek başarısız olursa `false` döndürür (hata toast'ı gösterilir).
-- Endpoint'ler, `data` sözleşmesi ve bildirim gönderme: `docs/notifications.tr.md`.
+- `resources/js/app.ts` içinde bir kez çağrılan `connectNotifications(() => echo())`, Laravel Echo üzerinden canlı güncelleme ekler: gelen her bildirim için toast ve güncel sayı. `openNotificationUrl(url)`, bir bildirim bağlantısını zilin yaptığı gibi izler.
+- Endpoint'ler, `data` sözleşmesi, canlı güncelleme ve kullanıcı tercihleri: `docs/notifications.tr.md`.
 
 ```ts
 const { unreadCount } = useNotifications({ autoRefresh: true });    // zil

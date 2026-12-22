@@ -16,14 +16,21 @@
  * on a polling interval. The state is reset when the signed-in user changes, as
  * logout/login are Inertia visits and the module outlives them.
  *
+ * With Laravel Echo the bell also listens for pushes. The kit does not depend
+ * on Echo; an app that uses it connects it once in resources/js/app.ts:
+ *   connectNotifications(() => echo());
+ *
  * Usage:
  *   const { unreadCount } = useNotifications({ autoRefresh: true }); // the bell
  *   const { items, load, markRead, markAllRead } = useNotifications(); // the panel
  */
 
-import { usePage } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
+import { useToast } from 'primevue/usetoast';
 import { onBeforeUnmount, onMounted, readonly, ref } from 'vue';
 import { useApi } from '@/composables/useApi';
+import { withBasePath } from '@/composables/useBasePath';
 
 /** Notification `data` convention — every key optional, extra keys allowed. */
 export interface SkNotificationData {
@@ -48,7 +55,21 @@ export interface UseNotificationsOptions {
     autoRefresh?: boolean;
 }
 
+type PushListener = (notification: SkNotificationData) => void;
+
+/** The part of Laravel Echo the bell uses; `echo()` of @laravel/echo-vue fits. */
+export interface NotificationEcho {
+    private(channel: string): {
+        notification(callback: PushListener): unknown;
+        stopListeningForNotification(callback: PushListener): unknown;
+    };
+    leave(channel: string): void;
+}
+
 const PER_PAGE = 15;
+
+/** Notification severities PrimeVue's toast names differently. */
+const TOAST_SEVERITY: Record<string, string> = { danger: 'error', warning: 'warn' };
 const REFRESH_THROTTLE_MS = 30_000;
 
 const unreadCount = ref(0);
@@ -67,6 +88,10 @@ let ownerGeneration = 0;
 let mutationSeq = 0;
 let autoRefreshSubscribers = 0;
 let ownerId: unknown = undefined;
+
+let resolveEcho: (() => NotificationEcho) | null = null;
+let pushChannel: string | null = null;
+let toaster: ReturnType<typeof useToast> | null = null;
 
 function readCount(payload: unknown): number | null {
     if (payload && typeof payload === 'object' && 'unread_count' in payload) {
@@ -139,41 +164,135 @@ async function refreshCount(force = false): Promise<void> {
     return request;
 }
 
-export function useNotifications(options: UseNotificationsOptions = {}) {
-    const silentApi = useApi({ toast: false });
-    const api = useApi();
+/** Load a page of notifications; page 1 replaces the list, later pages append. */
+async function load(page = 1): Promise<void> {
+    const seq = ++loadSeq;
+    const mut = mutationSeq;
+    loading.value = true;
+    loadError.value = false;
 
-    /** Load a page of notifications; page 1 replaces the list, later pages append. */
-    async function load(page = 1): Promise<void> {
-        const seq = ++loadSeq;
-        const mut = mutationSeq;
-        loading.value = true;
-        loadError.value = false;
+    try {
+        const result = normalizePage(
+            await useApi({ toast: false }).get(`/notifications?page=${page}&per_page=${PER_PAGE}`),
+        );
+        if (seq !== loadSeq) return;
+        // A mark-read finished while this page was in flight: its read state is stale — fetch again.
+        if (mut !== mutationSeq) return load(page);
 
-        try {
-            const result = normalizePage(
-                await silentApi.get(`/notifications?page=${page}&per_page=${PER_PAGE}`),
-            );
-            if (seq !== loadSeq) return;
-            // A mark-read finished while this page was in flight: its read state is stale — fetch again.
-            if (mut !== mutationSeq) return load(page);
-
-            if (page <= 1) {
-                items.value = result.list;
-            } else {
-                const known = new Set(items.value.map((item) => item.id));
-                items.value = [...items.value, ...result.list.filter((item) => !known.has(item.id))];
-            }
-
-            currentPage.value = page;
-            hasMore.value = result.more ?? result.list.length === PER_PAGE;
-            if (result.count !== null) unreadCount.value = result.count;
-        } catch {
-            if (seq === loadSeq) loadError.value = true;
-        } finally {
-            if (seq === loadSeq) loading.value = false;
+        if (page <= 1) {
+            items.value = result.list;
+        } else {
+            const known = new Set(items.value.map((item) => item.id));
+            items.value = [...items.value, ...result.list.filter((item) => !known.has(item.id))];
         }
+
+        currentPage.value = page;
+        hasMore.value = result.more ?? result.list.length === PER_PAGE;
+        if (result.count !== null) unreadCount.value = result.count;
+    } catch {
+        if (seq === loadSeq) loadError.value = true;
+    } finally {
+        if (seq === loadSeq) loading.value = false;
     }
+}
+
+/**
+ * Follow a notification's link. Only http(s) targets; same-origin goes through
+ * Inertia. Returns false when the link was refused.
+ */
+export function openNotificationUrl(url: string): boolean {
+    let target: URL;
+    try {
+        target = new URL(url, window.location.origin);
+    } catch {
+        return false;
+    }
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
+
+    if (target.origin === window.location.origin) {
+        router.visit(withBasePath(target.pathname + target.search + target.hash));
+    } else {
+        window.location.assign(target.href);
+    }
+
+    return true;
+}
+
+/**
+ * Show new notifications the moment they are sent. Call once in
+ * resources/js/app.ts, after configureEcho(). The callback runs in the browser
+ * only, when the bell mounts, so an SSR render never opens a socket.
+ */
+export function connectNotifications(resolve: () => NotificationEcho): void {
+    resolveEcho = resolve;
+}
+
+const onPush: PushListener = (notification) => {
+    const { title, body, url, icon, severity } = notification;
+
+    toaster?.add({
+        severity: TOAST_SEVERITY[severity ?? ''] ?? severity ?? 'info',
+        summary: title || trans('sk-notification.new'),
+        detail: body,
+        icon,
+        group: 'bc',
+        life: 6000,
+        ...(url
+            ? { actions: [{ label: trans('sk-notification.open'), command: () => openNotificationUrl(url) }] }
+            : {}),
+    } as Parameters<NonNullable<typeof toaster>['add']>[0]);
+
+    void refreshAfterPush();
+};
+
+async function refreshAfterPush(): Promise<void> {
+    // A count already on its way may have been read before this notification.
+    if (countRequest) await countRequest;
+    await refreshCount(true);
+
+    // Keep an open list current, but never fold up pages the user scrolled to.
+    if (currentPage.value === 1) await load(1);
+}
+
+function startPush(userId: unknown): void {
+    if (!resolveEcho || userId === null || userId === undefined) return;
+
+    // Laravel's default broadcast channel of the notifiable user.
+    const channel = `App.Models.User.${String(userId)}`;
+
+    try {
+        const echo = resolveEcho();
+        if (pushChannel !== null && pushChannel !== channel) echo.leave(pushChannel);
+        pushChannel = channel;
+        echo.private(channel).notification(onPush);
+    } catch (error) {
+        // The bell still refreshes on page load and focus.
+        console.warn('[useNotifications] live updates are off:', error);
+    }
+}
+
+/**
+ * Drops this listener only, as the app may listen on the same channel. Once the
+ * user is gone (logout is an Inertia visit, so the socket outlives it) the
+ * channel itself is left.
+ */
+function stopPush(userChanged: boolean): void {
+    if (!resolveEcho || pushChannel === null) return;
+
+    try {
+        const echo = resolveEcho();
+        echo.private(pushChannel).stopListeningForNotification(onPush);
+        if (userChanged) {
+            echo.leave(pushChannel);
+            pushChannel = null;
+        }
+    } catch {
+        // startPush() already reported why Echo is unavailable.
+    }
+}
+
+export function useNotifications(options: UseNotificationsOptions = {}) {
+    const api = useApi();
 
     function loadMore(): Promise<void> {
         return load(currentPage.value + 1);
@@ -217,9 +336,12 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
 
     if (options.autoRefresh) {
         const page = usePage();
+        const toast = useToast();
+        const currentUserId = (): unknown => (page.props.auth as { user?: { id?: unknown } } | undefined)?.user?.id;
 
         onMounted(() => {
-            const userId = (page.props.auth as { user?: { id?: unknown } } | undefined)?.user?.id;
+            toaster = toast;
+            const userId = currentUserId();
             if (userId !== ownerId) {
                 ownerId = userId;
                 ownerGeneration++;
@@ -238,6 +360,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
             if (autoRefreshSubscribers++ === 0) {
                 window.addEventListener('focus', onWindowFocus);
                 document.addEventListener('visibilitychange', onVisibilityChange);
+                startPush(userId);
             }
         });
 
@@ -245,6 +368,8 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
             if (--autoRefreshSubscribers === 0) {
                 window.removeEventListener('focus', onWindowFocus);
                 document.removeEventListener('visibilitychange', onVisibilityChange);
+                // Inertia sets the next page's props before it unmounts this one.
+                stopPush(currentUserId() !== ownerId);
             }
         });
     }

@@ -78,6 +78,9 @@ class SecurityHeaders
      * origins (e.g. remote images embedded in the welcome message) can be
      * allowed via `starter-kit.security.csp_extra_origins`.
      *
+     * While broadcasting runs on Reverb, its socket joins connect-src: on
+     * another host or port `'self'` does not cover it.
+     *
      * @param  string|null  $nonce  Per-request script nonce, or null when
      *                              `starter-kit.security.csp_nonce` is off — in
      *                              which case script-src keeps `'unsafe-inline'`
@@ -88,7 +91,7 @@ class SecurityHeaders
     {
         $extra = array_values(array_filter(
             (array) config('starter-kit.security.csp_extra_origins', []),
-            static fn ($origin): bool => is_string($origin) && preg_match('#^https?://[^\s;]+$#', $origin) === 1,
+            static fn ($origin): bool => is_string($origin) && preg_match('#^(https?|wss?)://[^\s;]+$#', $origin) === 1,
         ));
 
         $origins = implode(' ', array_unique([...$this->storageOrigins(), ...$extra]));
@@ -108,7 +111,7 @@ class SecurityHeaders
         // The trailing slashes are path-prefix sources — keep them.
         $recaptcha = $this->recaptchaActive();
         $scriptSrc .= $recaptcha ? ' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/' : '';
-        $connectExtra = $recaptcha ? ' https://www.google.com/recaptcha/' : '';
+        $connectExtra = ($recaptcha ? ' https://www.google.com/recaptcha/' : '').$this->reverbSource();
         $frameExtra = $recaptcha ? ' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/' : '';
 
         return implode('; ', [
@@ -140,6 +143,27 @@ class SecurityHeaders
     {
         return (bool) config('services.turnstile.enabled')
             && CaptchaProvider::current() === CaptchaProvider::RECAPTCHA;
+    }
+
+    /**
+     * The Reverb socket as a connect-src source with a leading space, or ''
+     * when broadcasting does not use Reverb. Laravel hands the browser the same
+     * host, port and scheme (VITE_REVERB_* mirror REVERB_*); an app that gives
+     * it another address lists that one in csp_extra_origins.
+     */
+    private function reverbSource(): string
+    {
+        $connection = config('broadcasting.connections.'.config('broadcasting.default'));
+        $options = is_array($connection) && ($connection['driver'] ?? null) === 'reverb' ? ($connection['options'] ?? []) : [];
+        $host = $options['host'] ?? null;
+
+        if (! is_string($host) || preg_match('/^[A-Za-z0-9.\-]+$/', $host) !== 1) {
+            return '';
+        }
+
+        $scheme = ($options['scheme'] ?? 'https') === 'https' ? 'wss' : 'ws';
+
+        return " {$scheme}://{$host}:".(int) ($options['port'] ?? 443);
     }
 
     /**

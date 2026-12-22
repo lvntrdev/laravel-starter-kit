@@ -327,6 +327,13 @@ class CheckResourcePermission
         'notifications.unread-count',
         'notifications.mark-read',
         'notifications.mark-all-read',
+        'notifications.preferences',
+        'notifications.preferences.save',
+
+        // Cmd+K record search (src/routes/global-search.php). Declared, not
+        // gated: each provider carries its own permission and
+        // GlobalSearchRegistry skips the ones the caller does not hold.
+        'global-search.query',
 
         // Impersonation (src/routes/impersonation.php). Declared, not gated:
         // StartImpersonationAction authorizes through CanImpersonateQuery

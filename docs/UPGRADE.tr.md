@@ -4,6 +4,39 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ---
 
+## v13.11.3 → v13.12.0 — Kayıt araması, canlı bildirimler, panelden yönetilen tanımlar
+
+`php artisan migrate` çalıştırın: `definitions` tablosuna iki kolon ve `notification_opt_outs` tablosu eklenir.
+
+**`database/seeders/_02_DefinitionSeeder.php` (stub) — Ayarlar → Tanımlar kullanılmadan önce düzeltin.** Eski seeder, kendi dizisinde olmayan her anahtarı soft-delete eder; bir sonraki `db:seed`, müşterinin panelden oluşturduğu listeleri siler. Bu dosyayı büyük ihtimalle düzenlediniz; bu yüzden `sk:update` kopyanızı korur, `sk:doctor` ise uyarır. `definitions()` dizinizi koruyun, `cleanRemovedRows()` metodunu silin ve `run()` metodunu değiştirin:
+
+```php
+use Lvntr\StarterKit\Domain\Definition\Actions\SyncDefinitionsAction;
+
+public function run(): void
+{
+    app(SyncDefinitionsAction::class)->execute($this->definitions(), $this->starters());
+}
+
+/** Müşterinin panelden yönettiği listeler; bir kez eklenir. */
+private function starters(): array
+{
+    return [];
+}
+```
+
+Mevcut tüm listeler sistem listesi olarak başlar. Birini müşteriye açmak için anahtarını `definitions()`'tan `starters()`'a taşıyıp seeder'ı çalıştırın.
+
+Kalanı isteğe bağlıdır:
+
+- **Canlı bildirimler.** Reverb'i zaten olan bir uygulama, `resources/js/app.ts` dosyasına `connectNotifications(() => echo())`, bildirimin `via()` metoduna `broadcast` ekler; bkz. `docs/notifications.tr.md`.
+- **Tercihler sekmesi.** `resources/js/pages/Profile/Index.vue` (stub) yeni bir `notifications` sekmesi içerir. Özelleştirilmiş bir kopyada sekmeyi ve `<SkNotificationPreferences />` bileşenini ekleyin. Sekme, `NotificationTypes::register()` ile bir tür kaydedince görünür.
+- **Cmd+K kayıt araması** değişiklik gerektirmez. Kendi kayıt türlerinizi `GlobalSearch::register()` ile ekleyin; bkz. `docs/composables.tr.md`.
+- **Editör görselleri.** Ortak `global` dosya yöneticisinden eklenen yeni görseller `/file-manager/embed/{uuid}` olarak kaydedilir; adreste alan adı yoktur ve görsel giriş yapmadan görülebilir. Editör içeriğini e-postayla gönderdiğiniz veya başka bir sunucuda gösterdiğiniz yerde uygulama URL'nizi başa ekleyin. Eski davranış için `file-manager.embed.enabled` değerini `false` yapın; bkz. `docs/file-manager.tr.md`.
+- Bildirim rotalarını değiştirmiş bir uygulama (`routes/web/notification-route.php`) iki `preferences` rotasını ekler.
+
+---
+
 ## v13.11.0 → v13.11.1 — Sahte yükleme kontrolü
 
 Publish edilmiş hiçbir dosya değişmedi; kontrol kit güncellemesiyle gelir. Kit'in kendi yükleme yollarını kapsar, kodunuzdaki `addMedia()` çağrılarını kapsamaz.

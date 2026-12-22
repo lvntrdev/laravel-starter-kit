@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Lvntr\StarterKit\Console\Commands\DoctorCommand;
 use Lvntr\StarterKit\Console\Doctor\Checks\DataEncryptionKeyCheck;
+use Lvntr\StarterKit\Console\Doctor\Checks\DefinitionSeederCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\LogStackCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\MissingKitDependenciesCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\NodeVersionCheck;
@@ -584,3 +585,27 @@ test('MissingKitDependenciesCheck sk:doctor kayıtlı check kümesinde yer alır
     expect($decoded['checks'])->toHaveCount(1)
         ->and($decoded['checks'][0]['status'])->toBe('ok');
 });
+
+/*
+| DefinitionSeederCheck
+*/
+
+test('DefinitionSeederCheck warns only about a seeder that deletes panel lists', function (string $source, DoctorStatus $expected) {
+    $original = app()->databasePath();
+    $dir = sys_get_temp_dir().'/sk-definition-seeder-'.uniqid();
+    mkdir($dir.'/seeders', 0700, true);
+    file_put_contents($dir.'/seeders/_02_DefinitionSeeder.php', $source);
+    app()->useDatabasePath($dir);
+
+    try {
+        expect((new DefinitionSeederCheck)->run()->status)->toBe($expected);
+    } finally {
+        app()->useDatabasePath($original);
+        unlink($dir.'/seeders/_02_DefinitionSeeder.php');
+        rmdir($dir.'/seeders');
+        rmdir($dir);
+    }
+})->with([
+    'older kit seeder' => ['<?php $this->cleanRemovedRows($d); Definition::query()->delete();', DoctorStatus::Warn],
+    'current kit seeder' => [(string) file_get_contents(__DIR__.'/../../../stubs/database/seeders/_02_DefinitionSeeder.php'), DoctorStatus::Ok],
+]);

@@ -9,8 +9,17 @@ const toastAdd = vi.fn();
 vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: toastAdd }) }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
 const pageState = vi.hoisted(() => ({ userId: 1 as unknown }));
+const routerVisit = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/vue3', () => ({
-    usePage: () => ({ url: '/admin', props: { auth: { user: { id: pageState.userId } } } }),
+    router: { visit: routerVisit },
+    usePage: () => ({
+        url: '/admin',
+        props: {
+            get auth() {
+                return { user: pageState.userId === null ? null : { id: pageState.userId } };
+            },
+        },
+    }),
 }));
 
 const THROTTLE_MS = 30_000;
@@ -18,6 +27,7 @@ const fetchMock = vi.fn();
 
 type Api = Awaited<typeof import('../useNotifications')>['useNotifications'];
 let useNotifications: Api;
+let connectNotifications: Awaited<typeof import('../useNotifications')>['connectNotifications'];
 
 function ok(data: unknown) {
     return { ok: true, status: 200, json: async () => ({ success: true, status: 200, message: '', data }) };
@@ -58,7 +68,7 @@ beforeEach(async () => {
     vi.stubGlobal('fetch', fetchMock);
     // Module-level state: a fresh module per test.
     vi.resetModules();
-    ({ useNotifications } = await import('../useNotifications'));
+    ({ useNotifications, connectNotifications } = await import('../useNotifications'));
 });
 
 afterEach(() => {
@@ -249,5 +259,111 @@ describe('useNotifications — silent count failure', () => {
         expect(api.unreadCount.value).toBe(0);
         expect(api.items.value[0].read_at).not.toBeNull();
         wrapper.unmount();
+    });
+});
+
+describe('useNotifications — live updates over Echo', () => {
+    /** Listeners per channel, like Echo keeps them. */
+    function fakeEcho() {
+        const channels = new Map<string, Set<(notification: object) => void>>();
+        const echo = {
+            private: (name: string) => {
+                if (!channels.has(name)) channels.set(name, new Set());
+                const listeners = channels.get(name)!;
+                return {
+                    notification: (callback: (notification: object) => void) => listeners.add(callback),
+                    stopListeningForNotification: (callback: (notification: object) => void) => listeners.delete(callback),
+                };
+            },
+            leave: vi.fn((name: string) => channels.delete(name)),
+        };
+        const push = (name: string, notification: object) =>
+            channels.get(name)?.forEach((listener) => listener(notification));
+        return { echo, channels, push };
+    }
+
+    it('shows a toast and re-reads the count when a notification is pushed', async () => {
+        const { echo, push } = fakeEcho();
+        connectNotifications(() => echo);
+        fetchMock.mockResolvedValueOnce(ok({ unread_count: 0 }));
+        const { wrapper, api } = mountBell();
+        await flushPromises();
+
+        fetchMock.mockResolvedValueOnce(ok({ unread_count: 1 }));
+        push('App.Models.User.1', { title: 'New order', body: '#42', url: '/orders/42', severity: 'danger' });
+        await flushPromises();
+
+        expect(api.unreadCount.value).toBe(1);
+        const message = toastAdd.mock.calls[0][0];
+        expect(message).toMatchObject({ summary: 'New order', detail: '#42', severity: 'error', group: 'bc' });
+        message.actions[0].command();
+        expect(routerVisit).toHaveBeenCalledWith('/orders/42');
+        wrapper.unmount();
+    });
+
+    it('does not trust a count that was requested before the push', async () => {
+        const { echo, push } = fakeEcho();
+        connectNotifications(() => echo);
+        let releaseOld!: (value: unknown) => void;
+        fetchMock.mockImplementationOnce(() => new Promise((resolve) => (releaseOld = resolve)));
+        const { wrapper, api } = mountBell();
+
+        fetchMock.mockResolvedValueOnce(ok({ unread_count: 1 }));
+        push('App.Models.User.1', {});
+        releaseOld(ok({ unread_count: 0 }));
+        await flushPromises();
+
+        expect(countCalls()).toBe(2);
+        expect(api.unreadCount.value).toBe(1);
+        expect(toastAdd.mock.calls[0][0]).toMatchObject({ summary: 'sk-notification.new', severity: 'info' });
+        wrapper.unmount();
+    });
+
+    it('stops listening with the last bell and leaves the channel of the previous user', async () => {
+        const { echo, channels } = fakeEcho();
+        connectNotifications(() => echo);
+        fetchMock.mockResolvedValue(ok({ unread_count: 0 }));
+
+        const first = mountBell();
+        await flushPromises();
+        expect(channels.get('App.Models.User.1')?.size).toBe(1);
+        first.wrapper.unmount();
+        expect(channels.get('App.Models.User.1')?.size).toBe(0);
+        expect(echo.leave).not.toHaveBeenCalled();
+
+        pageState.userId = 2;
+        const second = mountBell();
+        await flushPromises();
+        expect(echo.leave).toHaveBeenCalledWith('App.Models.User.1');
+        expect(channels.get('App.Models.User.2')?.size).toBe(1);
+        second.wrapper.unmount();
+    });
+
+    it('leaves the private channel when the user signs out', async () => {
+        const { echo } = fakeEcho();
+        connectNotifications(() => echo);
+        fetchMock.mockResolvedValue(ok({ unread_count: 0 }));
+        const { wrapper } = mountBell();
+        await flushPromises();
+
+        pageState.userId = null;
+        wrapper.unmount();
+
+        expect(echo.leave).toHaveBeenCalledExactlyOnceWith('App.Models.User.1');
+    });
+
+    it('keeps the bell working when Echo is not configured', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        connectNotifications(() => {
+            throw new Error('Echo has not been configured');
+        });
+        fetchMock.mockResolvedValue(ok({ unread_count: 3 }));
+        const { wrapper, api } = mountBell();
+        await flushPromises();
+
+        expect(api.unreadCount.value).toBe(3);
+        expect(warn).toHaveBeenCalledOnce();
+        expect(() => wrapper.unmount()).not.toThrow();
+        warn.mockRestore();
     });
 });

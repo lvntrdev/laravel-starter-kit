@@ -2,6 +2,23 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-22 — v13.12.0
+
+### Eklendi
+
+- **Cmd+K ile kayıt arama.** Bir ad yazıp doğrudan kullanıcıya veya role gidin. Sipariş gibi kendi kayıtlarınızı da ekleyebilirsiniz. Bkz. [composables.tr.md](composables.tr.md).
+- **Canlı bildirimler.** Reverb kuruluysa yeni bildirim, sayfa yenilenmeden ekranda belirir ve zil sayısı güncellenir. Bkz. [notifications.tr.md](notifications.tr.md).
+- **Bildirim tercihleri.** Kullanıcılar hangi bildirimi panelden, hangisini e-postayla alacağını profilinden seçer. Sekme, siz bir bildirim türü kaydedince görünür.
+- **Listeleri Ayarlar > Tanımlar'dan yönetme.** Müşteriler departman, etiket veya iptal nedeni gibi listeleri ekleyip sıralayabilir. Uygulamanın dayandığı listeler kilitlidir. **Önce `_02_DefinitionSeeder.php` dosyasını güncelleyin**, yoksa bir sonraki `db:seed` panelden eklenen listeleri siler: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Formlarda dosya yöneticisinden dosya seçme.** `FB.fileUpload().fileManager({ context: 'global' })` forma dosya yöneticisini açan bir seçme butonu ekler. Editöre de oradan görsel ve dosya eklenebilir. Bkz. [formbuilder.tr.md](formbuilder.tr.md).
+- **Editördeki görseller artık kırılmıyor.** Ortak dosya yöneticisindeki görseller kalıcı bir adres alır. Adresi bilen herkes görseli giriş yapmadan görebilir. Kapatmak için bkz. [file-manager.tr.md](file-manager.tr.md).
+
+### Değişti
+
+- Editör araç çubuğu sadeleşti: metin stili, yazı tipi, boyut ve hizalama artık geçerli seçimi gösteren açılır menüler.
+- Yeni editör görsellerinin adresinde alan adınız yer almaz. Editör içeriğini e-postayla gönderiyor veya başka bir alan adında gösteriyorsanız adresin başına uygulama URL'nizi ekleyin.
+- Güvenlik başlıkları artık tarayıcının Reverb sunucunuza bağlanmasına izin veriyor.
+
 ## 2026-12-20 — v13.11.3
 
 ### Değişti

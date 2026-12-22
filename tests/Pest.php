@@ -72,6 +72,9 @@ uses(DatabaseTestCase::class)->in('Feature/Definition');
 // migration (run inside the test).
 uses(DatabaseTestCase::class)->in('Feature/Notifications');
 
+// Cmd+K record search: the endpoint signs a user in from the users table.
+uses(DatabaseTestCase::class)->in('Feature/GlobalSearch');
+
 // Storage provider migration engine: media rows on the inline media table.
 uses(DatabaseTestCase::class)->in('Feature/Storage');
 

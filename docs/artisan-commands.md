@@ -74,6 +74,9 @@ Checks (name → `--only` selector):
 | Data Encryption Key    | `data-encryption-key`    |
 | Missing Kit Dependencies | `missing-kit-dependencies` |
 | Backup Status          | `backup-status`          |
+| Definition Seeder      | `definition-seeder`      |
+
+`DefinitionSeederCheck` warns when a seeder still has the older `cleanRemovedRows()`, which would delete the lists customers created in Settings → Definitions on the next `db:seed`. See [definitions.md](definitions.md#seeding).
 
 `BackupStatusCheck` (`backup-status`) reports the age of the newest `spatie/laravel-backup` archive across `backup.backup.destination.disks`. It is OK when the package is not installed or the newest archive is fresh, and WARN when no `.zip` exists, the newest one is older than the maximum age, or a disk cannot be listed; it never fails.
 

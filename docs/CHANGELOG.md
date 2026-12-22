@@ -2,6 +2,23 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-22 — v13.12.0
+
+### Added
+
+- **Search records with Cmd+K.** Type a name to jump straight to a user or a role. You can add your own records, such as orders. See [composables.md](composables.md).
+- **Live notifications.** With Reverb installed, a new notification shows a toast and updates the bell without a page reload. See [notifications.md](notifications.md).
+- **Notification preferences.** Users choose in their profile which notifications they get in the panel and by email. The tab appears once you register a notification type.
+- **Manage lists in Settings > Definitions.** Customers can add and order lists such as departments, tags or cancel reasons. Lists the application relies on are locked. **Update `_02_DefinitionSeeder.php` first**, or the next `db:seed` deletes the lists added in the panel: see [UPGRADE.md](UPGRADE.md).
+- **Pick files from the File Manager in forms.** `FB.fileUpload().fileManager({ context: 'global' })` adds a **Choose from file manager** button. The editor can also insert images and files from there. See [formbuilder.md](formbuilder.md).
+- **Editor images no longer break.** Images from the shared file manager get a permanent address. Anyone who has the address can view the image without signing in. To turn this off, see [file-manager.md](file-manager.md#embed-urls-embed).
+
+### Changed
+
+- The editor toolbar is tidier: text style, font, size and alignment are dropdowns that show the current choice.
+- New editor images use an address without your domain. If you send editor content by email or show it on another domain, add your app URL in front of it.
+- The security headers now let the browser connect to your Reverb server.
+
 ## 2026-12-20 — v13.11.3
 
 ### Changed

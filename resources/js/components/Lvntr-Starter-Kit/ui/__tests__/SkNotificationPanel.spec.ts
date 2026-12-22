@@ -11,7 +11,8 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { visit: routerVisit },
 }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key, getActiveLanguage: () => 'en' }));
-vi.mock('@/composables/useNotifications', () => ({
+vi.mock('@/composables/useNotifications', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/composables/useNotifications')>()),
     useNotifications: () => ({
         items,
         unreadCount: ref(0),

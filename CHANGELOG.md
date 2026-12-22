@@ -5,6 +5,23 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.12.0] - 2026-12-22
+
+### Added
+
+- **Record search in Cmd+K.** `GET /admin/search?q=` returns users and roles; register your own record types with `GlobalSearch::register(key, permission, resolver)`. A provider runs only for users who hold its permission.
+- **Live notifications over Reverb (opt-in).** `connectNotifications(() => echo())` in `resources/js/app.ts` shows a toast and refreshes the badge for every notification sent with the `broadcast` channel. The `reverb` install recipe adds the line.
+- **Notification preferences.** Types registered with `NotificationTypes::register()` can be switched off per user for panel and email in a new Profile tab, hidden until a type is registered. Broadcast follows the panel choice. New table: `notification_opt_outs`.
+- **Settings > Definitions.** Customers add, order, edit and delete their own lists. Lists the code relies on are locked (`definitions.is_system`): only label, color and icon can change. `SyncDefinitionsAction` replaces the seeder's own sync, and `sk:doctor` (`definition-seeder`) warns about an older seeder that would delete panel entries. See `docs/UPGRADE.md`.
+- **File Manager as a source for forms and the editor.** `FB.fileUpload().fileManager({ context })` adds "Choose from file manager"; the editor's image button and its new **Insert file** button open the same dialog. It is the full File Manager in pick mode (`pickMode`, `initialFolderId`), exported as `FileManagerPicker`. A file picked in a form is fetched through the authorized download route and added as an ordinary upload, so no backend change is needed. `EditorImagePicker` stays as a deprecated alias.
+- **Permanent image addresses.** `GET /file-manager/embed/{uuid}` serves raster images without sign-in, so images saved in editor content no longer break when a signed URL expires or files move to another disk. **On by default, for the shared `global` context only**; other contexts are opened with `file-manager.embed.contexts`, and `file-manager.embed.enabled` turns the route off. SVG is never served.
+
+### Changed
+
+- **Editor toolbar.** Text style, font, size, alignment and line height are dropdowns that mark the current choice; inline code and sub/superscript moved under **⋯**.
+- **New editor images are stored with a root-relative `src`** (the address above) when their context is open. Mail and front ends on another host must prefix the application URL. Existing content keeps its `src`.
+- **CSP allows the Reverb socket** in `connect-src` while broadcasting uses Reverb. `starter-kit.security.csp_extra_origins` also accepts `ws://` and `wss://` origins.
+
 ## [13.11.3] - 2026-12-20
 
 ### Changed

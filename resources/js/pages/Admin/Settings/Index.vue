@@ -4,6 +4,7 @@
     import ApiTokensManageTab from './components/ApiTokensManageTab.vue';
     import AppearanceTab from './components/AppearanceTab.vue';
     import ContentLanguagesTab from './components/ContentLanguagesTab.vue';
+    import DefinitionsTab from './components/DefinitionsTab.vue';
     import FileManagerTab from './components/FileManagerTab.vue';
     import GeneralTab from './components/GeneralTab.vue';
     import MailTab from './components/MailTab.vue';
@@ -163,6 +164,10 @@
 
             <template #content_languages>
                 <ContentLanguagesTab />
+            </template>
+
+            <template #definitions>
+                <DefinitionsTab />
             </template>
 
             <template #api_clients>

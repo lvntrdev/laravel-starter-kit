@@ -51,6 +51,7 @@ The admin module exposes routes such as:
 - `settings.upload.logo` — `POST settings/logo`
 - `settings.delete.logo` — `DELETE settings/logo`
 - `system-health.run` — `POST /system-health/run` from the **Settings → System Health** tab
+- `settings.definitions.{list,add,reorder,save,remove}` — `/settings/definitions`, the **Definitions** tab. See [definitions.md](definitions.md)
 
 ## Runtime Notes
 

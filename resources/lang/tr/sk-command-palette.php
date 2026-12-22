@@ -2,8 +2,9 @@
 
 return [
     'title' => 'Ara',
-    'placeholder' => 'Sayfa, ayar veya komut ara…',
+    'placeholder' => 'Kayıt, sayfa, ayar veya komut ara…',
     'empty' => 'Sonuç bulunamadı',
+    'searching' => 'Aranıyor…',
     'hint' => '↑↓ ile gezin · Enter ile aç · Esc ile kapat',
     'groups' => [
         'menu' => 'Sayfalar',

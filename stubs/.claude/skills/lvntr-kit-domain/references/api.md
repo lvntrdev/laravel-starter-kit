@@ -188,7 +188,7 @@ Global functions from `src/sk-helpers.php` (loaded by the service provider; each
 ## Definitions
 
 DB-backed label/value lookups (table `definitions`, model `App\Models\Definition` — app-owned, soft-deletes, flushes the
-cache on any write). Unique on `(key, value, lang)`; `lang` is capped at 35 chars. Seeded via seeder/migration (no admin CRUD).
+cache on any write). Unique on `(key, value, lang)`; `lang` is capped at 35 chars. System lists come from the seeder; customer lists are managed in Settings → Definitions (`is_system = false`).
 
 `DefinitionService` (`App\Domain\Shared\Services\DefinitionService`; resolve with `app(DefinitionService::class)` or DI):
 

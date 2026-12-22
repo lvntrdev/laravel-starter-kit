@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Console\ConfigCacheCommand;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Context;
@@ -52,6 +53,8 @@ use Lvntr\StarterKit\Domain\ApiRoute\Queries\ApiRouteListQuery;
 use Lvntr\StarterKit\Domain\ApiRoute\Support\OpenApiExporter;
 use Lvntr\StarterKit\Domain\FileManager\Policies\MediaPolicy;
 use Lvntr\StarterKit\Domain\FileManager\Support\ContextRegistry;
+use Lvntr\StarterKit\Domain\GlobalSearch\GlobalSearchRegistry;
+use Lvntr\StarterKit\Domain\GlobalSearch\KitSearchProviders;
 use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
 use Lvntr\StarterKit\Domain\Impersonation\Queries\CanImpersonateQuery;
 use Lvntr\StarterKit\Domain\Logs\Actions\DeleteLogFilesAction;
@@ -63,6 +66,8 @@ use Lvntr\StarterKit\Domain\Logs\Queries\LogEntryQuery;
 use Lvntr\StarterKit\Domain\Logs\Queries\LogFileQuery;
 use Lvntr\StarterKit\Domain\Media\Actions\ClearMediaAction;
 use Lvntr\StarterKit\Domain\Media\Actions\UploadMediaAction;
+use Lvntr\StarterKit\Domain\Notification\Listeners\ApplyNotificationPreferences;
+use Lvntr\StarterKit\Domain\Notification\NotificationTypeRegistry;
 use Lvntr\StarterKit\Domain\Role\Actions\CreateRoleAction;
 use Lvntr\StarterKit\Domain\Role\Actions\DeleteRoleAction;
 use Lvntr\StarterKit\Domain\Role\Actions\SyncPermissionsAction;
@@ -237,6 +242,17 @@ class StarterKitServiceProvider extends ServiceProvider
         $this->registerLogMasking();
 
         $this->registerMediaFilesystem();
+
+        // The kit's own providers go in while the registry is built, so an app
+        // registering the same key later always wins.
+        $this->app->singleton(GlobalSearchRegistry::class, static function (): GlobalSearchRegistry {
+            $registry = new GlobalSearchRegistry;
+            KitSearchProviders::register($registry);
+
+            return $registry;
+        });
+
+        $this->app->singleton(NotificationTypeRegistry::class);
 
         // The kit's documentation UI is api-dock (`api-dock`, `api-dock/spec`),
         // which documents the SAME `default` Scramble API. Scramble's own
@@ -1112,6 +1128,10 @@ class StarterKitServiceProvider extends ServiceProvider
         // still carries it. Lazy: resolved per response.
         Inertia::share('impersonation', fn () => $this->impersonationProp());
 
+        // The profile page shows its notifications tab only when the app
+        // registered a type the user can switch off.
+        Inertia::share('hasNotificationPreferences', fn () => ! app(NotificationTypeRegistry::class)->isEmpty());
+
         // Which CAPTCHA widget the auth pages render: 'turnstile' | 'recaptcha',
         // never null. Server-resolved (settings → config → turnstile), the same
         // decision TurnstileRule verifies against.
@@ -1853,6 +1873,10 @@ class StarterKitServiceProvider extends ServiceProvider
             }
         });
 
+        // ── Notification preferences ─────────────────────────────────────────
+        // Laravel asks before every channel; false skips that channel only.
+        Event::listen(NotificationSending::class, ApplyNotificationPreferences::class);
+
         // ── Impersonation → audit attribution ────────────────────────────────
         // Everything done while impersonating is recorded with the TARGET as
         // causer; name the operator on the row as well.
@@ -2207,6 +2231,31 @@ class StarterKitServiceProvider extends ServiceProvider
                 'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     require __DIR__.'/routes/storage-migration.php';
+                },
+            ],
+            [
+                'name' => 'definitions',
+                // Settings > Definitions. The route file puts an explicit
+                // check.permission:settings.read|update on every route.
+                'overrideStubs' => [
+                    base_path('routes/web/definition-management-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/definitions.php';
+                },
+            ],
+            [
+                'name' => 'global-search',
+                // Cmd+K record search. Each provider checks its own permission
+                // inside GlobalSearchRegistry, so the route itself carries none
+                // (see PACKAGE_UNRESTRICTED_ROUTES for the override-stub case).
+                'overrideStubs' => [
+                    base_path('routes/web/global-search-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/global-search.php';
                 },
             ],
         ];

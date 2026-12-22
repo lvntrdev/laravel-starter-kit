@@ -170,3 +170,33 @@ it('resolves a scoped disk to the parent that serves its files', function (): vo
 
     expect(securityHeadersCsp())->toContain('https://cdn.example.com');
 });
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Reverb socket
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('lets the browser reach the Reverb socket while broadcasting uses it', function (): void {
+    config([
+        'broadcasting.connections.reverb' => [
+            'driver' => 'reverb',
+            'options' => ['host' => 'ws.example.com', 'port' => '8080', 'scheme' => 'https'],
+        ],
+        'broadcasting.default' => 'log',
+    ]);
+
+    expect(securityHeadersCsp())->not->toContain('ws.example.com');
+
+    config(['broadcasting.default' => 'reverb']);
+
+    expect(securityHeadersCsp())->toContain("connect-src 'self' https://challenges.cloudflare.com wss://ws.example.com:8080;");
+
+    config(['broadcasting.connections.reverb.options.host' => 'evil.test; script-src *']);
+
+    expect(securityHeadersCsp())->not->toContain('evil.test');
+});
+
+it('accepts a websocket address in csp_extra_origins', function (): void {
+    config(['starter-kit.security.csp_extra_origins' => ['wss://socket.example.com']]);
+
+    expect(securityHeadersCsp())->toContain('wss://socket.example.com');
+});

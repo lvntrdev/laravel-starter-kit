@@ -350,6 +350,10 @@ trait InstallsModules
 
             $this->addRecipeNpmDevDependencies($recipe['npm_dev']);
 
+            if ($key === 'reverb') {
+                $this->connectNotificationsToEcho();
+            }
+
             $this->installedRecipes[] = $key;
         }
 
@@ -453,6 +457,39 @@ trait InstallsModules
             $path,
             json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n",
         );
+    }
+
+    /**
+     * Connect the notification bell to the Echo setup install:broadcasting
+     * wrote into app.ts. An app.ts of another shape is left alone: the bell
+     * then keeps refreshing on page load and focus.
+     */
+    private function connectNotificationsToEcho(): void
+    {
+        $path = resource_path('js/app.ts');
+        $contents = is_file($path) ? (string) file_get_contents($path) : '';
+
+        if (str_contains($contents, 'connectNotifications')) {
+            return;
+        }
+
+        $connected = preg_replace(
+            '/^import \{ configureEcho \} from (\S+);$(.*?^configureEcho\(\{.*?^\}\);$)/ms',
+            "import { configureEcho, echo } from $1;\n"
+                ."import { connectNotifications } from '@/composables/useNotifications';$2\n\n"
+                .'connectNotifications(() => echo());',
+            $contents,
+            limit: 1,
+            count: $replaced,
+        );
+
+        if ($connected !== null && $replaced === 1) {
+            file_put_contents($path, $connected);
+
+            return;
+        }
+
+        $this->components->warn('Live notifications were not connected: add connectNotifications(() => echo()) to resources/js/app.ts (see docs/notifications.md).');
     }
 
     /**

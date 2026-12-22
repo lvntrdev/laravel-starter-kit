@@ -295,6 +295,14 @@ return [
         'found_hint' => 'starter-kit.permissions.allow_unresolved varsayılanı false olduğunda bunlar REDDEDİLECEK. Her route\'a eşlenmiş bir eylemle "<kaynak>.<eylem>" adı verin, açık bir izin argümanıyla koruyun veya starter-kit.permissions.unrestricted_routes altında tanımlayın.',
     ],
 
+    // DefinitionSeederCheck
+    'definition_seeder' => [
+        'name' => 'Tanım Seeder\'ı',
+        'ok' => 'Tanım seeder\'ı, Ayarlar > Tanımlar ekranından eklenen kayıtlara dokunmuyor.',
+        'outdated' => ':file, Ayarlar > Tanımlar ekranından eski: sonraki db:seed panelden eklenen kayıtları siler.',
+        'outdated_hint' => 'run() ve cleanRemovedRows() metotlarını docs/definitions.tr.md içindeki gibi SyncDefinitionsAction çağrısıyla değiştirin.',
+    ],
+
     // WritableDirectoriesCheck
     'writable_directories' => [
         'name' => 'Yazılabilir Dizinler',

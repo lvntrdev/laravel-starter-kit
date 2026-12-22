@@ -9,6 +9,7 @@ return [
         'password' => 'Parola',
         'security' => 'İki Adımlı Doğrulama',
         'sessions' => 'Oturumlar',
+        'notifications' => 'Bildirimler',
     ],
 
     'tab_descriptions' => [
@@ -16,6 +17,7 @@ return [
         'password' => 'Hesap parolanızı değiştirin',
         'security' => 'İki adımlı doğrulama',
         'sessions' => 'Aktif tarayıcı oturumları',
+        'notifications' => 'Panel ve e-posta bildirimleri',
     ],
 
     'info_title' => 'Profil Bilgileri',

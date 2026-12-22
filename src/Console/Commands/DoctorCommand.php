@@ -10,6 +10,7 @@ use Lvntr\StarterKit\Console\Doctor\Checks\BackupStatusCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\ConfigCacheCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DatabaseConnectionCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DataEncryptionKeyCheck;
+use Lvntr\StarterKit\Console\Doctor\Checks\DefinitionSeederCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\FileManagerDiskCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\LogChannelCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\LogStackCheck;
@@ -108,6 +109,7 @@ class DoctorCommand extends Command
             new DataEncryptionKeyCheck,
             new PermissionResourcesDriftCheck,
             new UnresolvedRouteCheck,
+            new DefinitionSeederCheck,
             new MailDriverCheck,
             new NpmBuildArtifactsCheck,
             new ConfigCacheCheck,

@@ -9,6 +9,7 @@ return [
         'password' => 'Password',
         'security' => 'Two-Factor Authentication',
         'sessions' => 'Sessions',
+        'notifications' => 'Notifications',
     ],
 
     'tab_descriptions' => [
@@ -16,6 +17,7 @@ return [
         'password' => 'Change your account password',
         'security' => 'Two-factor authentication',
         'sessions' => 'Active browser sessions',
+        'notifications' => 'Panel and email notifications',
     ],
 
     'info_title' => 'Profile Information',

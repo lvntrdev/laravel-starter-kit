@@ -4,6 +4,39 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
+## v13.11.3 → v13.12.0 — Record search, live notifications, managed definitions
+
+Run `php artisan migrate`: two columns on `definitions` and the `notification_opt_outs` table are added.
+
+**`database/seeders/_02_DefinitionSeeder.php` (stub) — act before anyone uses Settings → Definitions.** The older seeder soft-deletes every key missing from its own array, so the next `db:seed` would remove the lists customers create in the panel. You have probably edited this file, so `sk:update` keeps your copy, and `sk:doctor` warns about it. Keep your `definitions()` array, delete `cleanRemovedRows()`, and replace `run()`:
+
+```php
+use Lvntr\StarterKit\Domain\Definition\Actions\SyncDefinitionsAction;
+
+public function run(): void
+{
+    app(SyncDefinitionsAction::class)->execute($this->definitions(), $this->starters());
+}
+
+/** Lists the customer manages in the panel; inserted once. */
+private function starters(): array
+{
+    return [];
+}
+```
+
+All existing lists start as system lists. To let customers manage one, move its key from `definitions()` to `starters()` and run the seeder.
+
+The rest is optional:
+
+- **Live notifications.** An app that already has Reverb adds `connectNotifications(() => echo())` to `resources/js/app.ts` and `broadcast` to the notification's `via()`; see `docs/notifications.md`.
+- **Preferences tab.** `resources/js/pages/Profile/Index.vue` (stub) has a new `notifications` tab. In a customised copy, add the tab and `<SkNotificationPreferences />`. It shows once you register a type with `NotificationTypes::register()`.
+- **Cmd+K record search** works without changes. Add your own record types with `GlobalSearch::register()`; see `docs/composables.md`.
+- **Editor images.** New images from the shared `global` file manager are saved as `/file-manager/embed/{uuid}`, without a domain and readable without sign-in. Prefix the app URL where you send editor content by email or show it on another host. To keep the old behaviour, set `file-manager.embed.enabled` to `false`; see `docs/file-manager.md`.
+- An app that replaced the notification routes (`routes/web/notification-route.php`) adds the two `preferences` routes.
+
+---
+
 ## v13.11.0 → v13.11.1 — Forged upload check
 
 No published file changes; the check arrives with the kit update. It covers the kit's own upload paths, not `addMedia()` calls in your code.

@@ -51,6 +51,7 @@ Admin modülü şu route'ları sunar:
 - `settings.upload.logo` — `POST settings/logo`
 - `settings.delete.logo` — `DELETE settings/logo`
 - `system-health.run` — **Settings → System Health** sekmesinden `POST /system-health/run`
+- `settings.definitions.{list,add,reorder,save,remove}` — `/settings/definitions`, **Tanımlar** sekmesi. Bkz. [definitions.tr.md](definitions.tr.md)
 
 ## Çalışma Zamanı Notları
 

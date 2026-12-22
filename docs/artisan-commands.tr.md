@@ -74,6 +74,9 @@ Kontroller (ad → `--only` seçicisi):
 | Data Encryption Key    | `data-encryption-key`    |
 | Missing Kit Dependencies | `missing-kit-dependencies` |
 | Backup Status          | `backup-status`          |
+| Definition Seeder      | `definition-seeder`      |
+
+`DefinitionSeederCheck`, bir seeder'da hâlâ eski `cleanRemovedRows()` varsa uyarır; bu metot, müşterinin Ayarlar → Tanımlar'da oluşturduğu listeleri bir sonraki `db:seed`'de siler. Bkz. [definitions.tr.md](definitions.tr.md#seed-etmek).
 
 `BackupStatusCheck` (`backup-status`), `backup.backup.destination.disks` üzerindeki en yeni `spatie/laravel-backup` arşivinin yaşını raporlar. Paket kurulu değilse ya da en yeni arşiv tazeyse OK; hiç `.zip` yoksa, en yeni arşiv azami yaştan eskiyse ya da bir disk listelenemezse WARN verir; asla FAIL olmaz.
 

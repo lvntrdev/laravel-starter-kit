@@ -7,6 +7,10 @@
      * filters by permission before passing `items`; this component only searches,
      * groups (in first-seen order) and runs the chosen entry.
      *
+     * Below those come records from the backend (`GET /admin/search`): users,
+     * roles and whatever the app registered with the GlobalSearch facade. The
+     * server filters them by permission, so they are not searched again here.
+     *
      * Focus stays in the search input; the highlighted option is announced via
      * `aria-activedescendant`. On close, focus goes back to whatever had it
      * before the palette opened, if that element is still on the page.
@@ -16,6 +20,7 @@
     import Dialog from 'primevue/dialog';
     import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
     import type { CommandItem } from '@/composables/useCommandPalette';
+    import { useApi } from '@/composables/useApi';
     import { useCommandPalette } from '@/composables/useCommandPalette';
 
     defineOptions({ name: 'SkCommandPalette' });
@@ -51,6 +56,50 @@
             .replace(/ı/g, 'i');
     }
 
+    /** Mirrors GlobalSearchRegistry::MIN_LENGTH. */
+    const MIN_RECORD_QUERY = 2;
+    const RECORD_DEBOUNCE_MS = 250;
+
+    interface RecordGroup {
+        key: string;
+        label: string;
+        items: Array<{ title: string; subtitle: string | null; url: string; icon: string }>;
+    }
+
+    // Silent: with no answer the palette still finds pages, settings and commands.
+    const api = useApi({ toast: false });
+    const recordGroups = ref<RecordGroup[]>([]);
+    const searchingRecords = ref(false);
+    let recordTimer: ReturnType<typeof setTimeout> | undefined;
+    // Bumped on every change of the text, so a late answer to an older one is dropped.
+    let recordRequest = 0;
+
+    function resetRecords(): void {
+        clearTimeout(recordTimer);
+        recordRequest++;
+        recordGroups.value = [];
+        searchingRecords.value = false;
+    }
+
+    function searchRecords(term: string): void {
+        resetRecords();
+        if (term.length < MIN_RECORD_QUERY) return;
+
+        const request = recordRequest;
+        searchingRecords.value = true;
+        recordTimer = setTimeout(async () => {
+            let found: RecordGroup[] = [];
+            try {
+                found = await api.get<RecordGroup[]>(`/admin/search?q=${encodeURIComponent(term)}`);
+            } catch {
+                // Offline, throttled or an older backend: local results only.
+            }
+            if (request !== recordRequest) return;
+            recordGroups.value = found;
+            searchingRecords.value = false;
+        }, RECORD_DEBOUNCE_MS);
+    }
+
     const searchable = computed(() =>
         props.items.map((item) => ({
             item,
@@ -58,10 +107,15 @@
         })),
     );
 
+    interface ResultItem extends CommandItem {
+        subtitle?: string | null;
+    }
+
     interface ResultGroup {
+        key: string;
         label: string;
         headingId: string;
-        entries: Array<{ item: CommandItem; index: number }>;
+        entries: Array<{ item: ResultItem; index: number }>;
     }
 
     const groups = computed<ResultGroup[]>(() => {
@@ -70,16 +124,32 @@
             ? searchable.value.filter((entry) => entry.haystack.some((text) => text.includes(needle)))
             : searchable.value;
 
-        const byGroup = new Map<string, CommandItem[]>();
+        const byGroup = new Map<string, { label: string; items: ResultItem[] }>();
         for (const { item } of matched) {
             const bucket = byGroup.get(item.group);
-            if (bucket) bucket.push(item);
-            else byGroup.set(item.group, [item]);
+            if (bucket) bucket.items.push(item);
+            else byGroup.set(item.group, { label: item.group, items: [item] });
+        }
+
+        // Prefixed key: a record group may carry the same heading as a local one.
+        for (const group of recordGroups.value) {
+            byGroup.set(`records:${group.key}`, {
+                label: group.label,
+                items: group.items.map((row, position) => ({
+                    id: `records:${group.key}:${position}`,
+                    label: row.title,
+                    subtitle: row.subtitle,
+                    group: group.label,
+                    icon: row.icon,
+                    href: row.url,
+                })),
+            });
         }
 
         // Indices follow the rendered order, so ↑/↓ walk the list top to bottom.
         let index = 0;
-        return [...byGroup].map(([label, items], groupIndex) => ({
+        return [...byGroup].map(([key, { label, items }], groupIndex) => ({
+            key,
             label,
             headingId: `${baseId}-group-${groupIndex}`,
             entries: items.map((item) => ({ item, index: index++ })),
@@ -92,7 +162,8 @@
     const currentIndex = computed(() => (activeIndex.value < results.value.length ? activeIndex.value : 0));
     const activeDescendant = computed(() => (results.value.length > 0 ? optionId(currentIndex.value) : undefined));
 
-    watch(query, () => {
+    watch(query, (value) => {
+        searchRecords(value.trim());
         activeIndex.value = 0;
         if (listRef.value) listRef.value.scrollTop = 0;
     });
@@ -102,6 +173,7 @@
     watch(
         isOpen,
         (open) => {
+            resetRecords();
             if (!open || typeof document === 'undefined') return;
             query.value = '';
             activeIndex.value = 0;
@@ -170,7 +242,10 @@
 
     // The open flag outlives this component; an unmount while open (browser Back)
     // must not reopen the palette on the next page.
-    onBeforeUnmount(closePalette);
+    onBeforeUnmount(() => {
+        resetRecords();
+        closePalette();
+    });
 </script>
 
 <template>
@@ -219,6 +294,11 @@
                         :aria-activedescendant="activeDescendant"
                         @keydown="onKeydown"
                     >
+                    <i
+                        v-if="searchingRecords"
+                        class="pi pi-spin pi-spinner text-sm text-surface-400"
+                        aria-hidden="true"
+                    />
                     <kbd class="hidden rounded border border-surface-200 px-1.5 py-0.5 font-sans text-[0.7rem] text-surface-500 sm:inline-block dark:border-surface-700">
                         Esc
                     </kbd>
@@ -234,7 +314,7 @@
                 >
                     <div
                         v-for="group in groups"
-                        :key="group.label"
+                        :key="group.key"
                         role="group"
                         :aria-labelledby="group.headingId"
                     >
@@ -266,7 +346,13 @@
                                 :class="[entry.item.icon ?? 'pi pi-angle-right', entry.index === currentIndex ? '' : 'text-surface-400']"
                                 aria-hidden="true"
                             />
-                            <span class="min-w-0 flex-1 truncate">{{ entry.item.label }}</span>
+                            <span class="min-w-0 flex-1 truncate">
+                                {{ entry.item.label }}
+                                <span
+                                    v-if="entry.item.subtitle"
+                                    class="ml-2 text-xs text-surface-500"
+                                >{{ entry.item.subtitle }}</span>
+                            </span>
                             <i
                                 v-if="entry.index === currentIndex"
                                 class="pi pi-arrow-right shrink-0 text-xs"
@@ -285,7 +371,9 @@
                         class="pi pi-search text-lg text-surface-400"
                         aria-hidden="true"
                     />
-                    <span class="text-sm text-surface-500">{{ trans('sk-command-palette.empty') }}</span>
+                    <span class="text-sm text-surface-500">
+                        {{ trans(searchingRecords ? 'sk-command-palette.searching' : 'sk-command-palette.empty') }}
+                    </span>
                 </div>
 
                 <div class="border-t border-surface-200 px-4 py-2 text-xs text-surface-500 dark:border-surface-700">

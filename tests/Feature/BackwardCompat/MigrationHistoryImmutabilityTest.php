@@ -118,6 +118,12 @@ it('does not contain unexpected migration files in the vendor directory', functi
         // Unreleased: storage-provider migration run log (progress, resume
         // cursor, report, single-active-run lock). Additive create only.
         '2026_12_13_100000_create_storage_migration_runs_table.php',
+        // v13.12.0: is_system + customized_at behind Settings > Definitions.
+        // Two nullable columns, no backfill.
+        '2026_12_22_100000_add_management_columns_to_definitions_table.php',
+        // v13.12.0: the notification channels a user switched off. Additive
+        // create only.
+        '2026_12_22_110000_create_notification_opt_outs_table.php',
     ];
 
     $actual = collect(scandir($migrationDir))

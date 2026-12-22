@@ -2,94 +2,46 @@
 
 namespace Database\Seeders;
 
-use App\Models\Definition;
 use Illuminate\Database\Seeder;
-use Lvntr\StarterKit\Domain\Shared\Services\DefinitionService;
+use Lvntr\StarterKit\Domain\Definition\Actions\SyncDefinitionsAction;
 
 class _02_DefinitionSeeder extends Seeder
 {
     /**
-     * Seed the definitions table using upsert.
+     * Sync the arrays below into the definitions table.
      *
-     * - Existing rows are updated (ID preserved).
-     * - New rows are inserted.
-     * - Rows removed from the array are soft-deleted.
-     *
-     * Format: 'key' => [ [value, label, order, lang, severity?, icon?, explanation?], ... ]
+     * Entries added in Settings > Definitions are left alone, and so are the
+     * label, severity and icon of a system entry that was edited there.
      */
     public function run(): void
     {
-        $definitions = $this->definitions();
+        $count = app(SyncDefinitionsAction::class)->execute($this->definitions(), $this->starters());
 
-        $rows = [];
-        $now = now();
-
-        foreach ($definitions as $key => $items) {
-            foreach ($items as $item) {
-                $rows[] = [
-                    'key' => $key,
-                    'value' => $item[0],
-                    'label' => $item[1],
-                    'order' => $item[2] ?? 0,
-                    'lang' => $item[3] ?? 'en',
-                    'severity' => $item[4] ?? null,
-                    'icon' => $item[5] ?? null,
-                    'explanation' => $item[6] ?? null,
-                    'is_active' => true,
-                    'visibility' => true,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
-            }
-        }
-
-        // Restore any previously soft-deleted rows that are back in the array
-        Definition::onlyTrashed()
-            ->whereIn('key', array_keys($definitions))
-            ->restore();
-
-        // Upsert: insert new rows, update existing ones (matched by key+value+lang)
-        foreach (array_chunk($rows, 100) as $chunk) {
-            Definition::upsert(
-                $chunk,
-                ['key', 'value', 'lang'],
-                ['label', 'order', 'severity', 'icon', 'explanation', 'is_active', 'visibility', 'updated_at'],
-            );
-        }
-
-        // Soft-delete rows that are no longer in the definitions array
-        $this->cleanRemovedRows($definitions);
-
-        // Clear definition cache so new data is picked up immediately
-        app(DefinitionService::class)->clearCache();
-
-        $this->command?->info('Definitions seeded: '.count($rows).' rows.');
+        $this->command?->info("Definitions seeded: {$count} rows.");
     }
 
     /**
-     * Soft-delete definition rows that were removed from the array.
+     * Dictionaries the customer manages in the panel. Inserted once, while the
+     * key has no entry yet; afterwards the panel owns them.
      *
-     * @param  array<string, list<array>>  $definitions
+     * Same item format as definitions().
+     *
+     * @return array<string, list<array>>
      */
-    private function cleanRemovedRows(array $definitions): void
+    private function starters(): array
     {
-        $keys = array_keys($definitions);
-
-        // Soft-delete entire keys that no longer exist
-        Definition::whereNotIn('key', $keys)->delete();
-
-        // Soft-delete specific values removed within existing keys
-        foreach ($definitions as $key => $items) {
-            $values = array_map(fn (array $item) => $item[0], $items);
-
-            Definition::where('key', $key)
-                ->whereNotIn('value', $values)
-                ->delete();
-        }
+        return [
+            // 'department' => [
+            //     ['sales', 'Sales', 0, 'en'],
+            //     ['sales', 'Satış', 0, 'tr'],
+            // ],
+        ];
     }
 
     /**
-     * Define all DB-based definitions here.
+     * Definitions the code relies on. The panel can change their label, severity
+     * and icon, but cannot add, remove or reorder entries. An entry removed from
+     * this array is soft-deleted on the next run.
      *
      * Format per item: [value, label, order, lang?, severity?, icon?, explanation?]
      *

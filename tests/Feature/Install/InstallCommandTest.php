@@ -177,6 +177,43 @@ it('writes the reverb UUID-safe channels file only when the app has none, and sk
     iciRemove($dir);
 });
 
+it('connects the notification bell to the Echo block install:broadcasting wrote, once', function () {
+    $dir = iciBoot([
+        'resources/js/app.ts' => <<<'TS'
+            import { PermissionPlugin } from '@/plugins/permission';
+            import { configureEcho } from '@laravel/echo-vue';
+
+            configureEcho({
+                broadcaster: 'reverb',
+            });
+
+            createInertiaApp({
+            });
+            TS,
+    ]);
+    [$command] = icrCommand();
+
+    iciInvoke($command, 'connectNotificationsToEcho');
+    iciInvoke($command, 'connectNotificationsToEcho');
+
+    expect(file_get_contents($dir.'/resources/js/app.ts'))->toBe(<<<'TS'
+        import { PermissionPlugin } from '@/plugins/permission';
+        import { configureEcho, echo } from '@laravel/echo-vue';
+        import { connectNotifications } from '@/composables/useNotifications';
+
+        configureEcho({
+            broadcaster: 'reverb',
+        });
+
+        connectNotifications(() => echo());
+
+        createInertiaApp({
+        });
+        TS);
+
+    iciRemove($dir);
+});
+
 it('authorizes the reverb user channel by exact UUID, not by integer cast', function () {
     $callback = null;
     Broadcast::shouldReceive('channel')->once()->andReturnUsing(function ($name, $cb) use (&$callback) {
