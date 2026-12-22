@@ -53,6 +53,9 @@ return [
     'upload_file_too_large' => ':size boyutundan büyük dosyalar atlandı: :files',
     'upload_file_limit' => 'En fazla :limit dosya yükleyebilirsiniz; fazla dosyalar atlandı.',
     'upload_delete_failed' => 'Dosya silinemedi. Lütfen tekrar deneyin.',
+    'upload_from_file_manager' => 'Dosya yöneticisinden seç',
+    'upload_pick_title' => 'Dosya seç',
+    'upload_fetch_failed' => 'Dosya, dosya yöneticisinden alınamadı. Lütfen tekrar deneyin.',
 
     'add_row' => 'Satır ekle',
     'remove_row' => 'Satırı kaldır',

@@ -50,10 +50,6 @@
     background: var(--p-surface-800);
 }
 
-.sk-rte__select {
-    @apply w-28;
-}
-
 /* Fullscreen: the wrapper covers the viewport; Esc or the toggle leaves. */
 .sk-rte--fullscreen {
     @apply fixed inset-0 rounded-none;

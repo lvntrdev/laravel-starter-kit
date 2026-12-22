@@ -53,6 +53,9 @@ return [
     'upload_file_too_large' => 'Files larger than :size were skipped: :files',
     'upload_file_limit' => 'You can upload at most :limit file(s); the extra files were skipped.',
     'upload_delete_failed' => 'The file could not be deleted. Please try again.',
+    'upload_from_file_manager' => 'Choose from file manager',
+    'upload_pick_title' => 'Choose a file',
+    'upload_fetch_failed' => 'The file could not be fetched from the file manager. Please try again.',
 
     'add_row' => 'Add row',
     'remove_row' => 'Remove row',

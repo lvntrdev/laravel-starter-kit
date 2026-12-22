@@ -60,6 +60,8 @@ Buradaki `vehicle` ya bir morph-map alias'ı, ya convention gereği `App\Models\
 | `enableTrash`   | `boolean`                      | config     | Silmeleri Çöp Kutusu'na taşır; `config('file-manager.settings.enable_trash')` değerine (varsayılan `true`) geri döner. Prop açıkça geçilirse config değerini ezer. |
 | `acceptedMimes` | `string[]?`                    | settings   | Kabul edilen MIME listesini override eder                                     |
 | `maxSizeKb`     | `number?`                      | settings   | Maksimum yükleme boyutunu override eder                                       |
+| `pickMode`      | `boolean`                      | `false`    | Seçici modu: dosyaya tıklamak önizleme yerine `pick` emit eder, `acceptedMimes` dışındaki dosyalar gizlenir, sayfa başlığı sahiplenilmez. Dialog için `FileManagerPicker` bunu sarar. |
+| `initialFolderId` | `string \| null`             | `null`     | İlk açılan klasör. |
 | `height`        | `string`                       | `'600px'`  | Shell'in CSS yüksekliği; flex parent'ı doldurmak için `100%`                  |
 
 ## Layout
@@ -197,6 +199,7 @@ Tüm uçlar `context` ve `context_id` parametrelerini GET/DELETE'te query string
 | GET    | `/file-manager/share?media_id=`                      | Dosyanın aktif paylaşım bağlantılarını listele (`token_hash`, `expires_at`, `created_at`) |
 | POST   | `/file-manager/share/revoke`                         | Paylaşım bağlantısını iptal et (`token`)                              |
 | GET    | `/file-manager/share/{media}?expires=&signature=`    | İmzayı doğrula ve dosyaya erişim ver                                  |
+| GET    | `/file-manager/embed/{uuid}`                         | Kalıcı, girişsiz görsel URL'si (bkz. [Gömme URL'leri](#gömme-urlleri-embed)) |
 
 ### Upload parametreleri
 
@@ -345,6 +348,40 @@ Bir dosyayı soft-delete etmek (Çöp Kutusu'na taşımak) dosyayı anında eri�
 - `php artisan file-manager:purge-trash` dosyayı diskten kalıcı olarak siler. Purge sonrasında iptal edilmemiş bağlantılar bile kalıcı olarak 404 döner.
 
 **Route binding notu:** `{media}` route parametresi, servis provider'da kayıt edilen `Route::model('media', config('media-library.media_model'))` üzerinden çözülür. Bu, uygulamadaki `{media}` parametresi kullanan tüm route'ların — kendi özel route'larınız dahil — yapılandırılmış model sınıfının bir instance'ını alacağı anlamına gelir (SoftDeletes global scope uygulanmış olarak). Çöpteki kayıtlar binding tarafından varsayılan olarak hariç tutulur; kendi controller'larınızda çöpteki kayıtlara açıkça ihtiyaç duyduğunuzda `withTrashed()` kullanın.
+
+### Gömme URL'leri (`embed`)
+
+`GET /file-manager/embed/{uuid}`, File Manager görselleri için kalıcı ve giriş gerektirmeyen bir adrestir; giriş yapmamış ziyaretçilere de görünmeye devam etmesi gereken içeriklerdeki `<img src>` için tasarlanmıştır. URL'yi bilen herkes görseli görebilir; `FileManager::routes()` kimlik doğrulamalı bir route grubunun içine mount edilmiş olsa da bu geçerlidir.
+
+Yalnızca `files` koleksiyonundaki PNG, JPEG, GIF, WebP, AVIF ve BMP görselleri, yalnızca `file-manager.embed.contexts` listesindeki context'lerden sunulur. SVG hiçbir zaman sunulmaz. Bilinmeyen uuid, çöpteki dosya, listede olmayan context, başka bir koleksiyon, diğer dosya türleri ve diskte bulunmayan dosya için aynı **404** döner.
+
+| Disk                | Yanıt                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `local` driver      | Dosya inline sunulur; kendi MIME tipi, `nosniff` ve `Cache-Control: public, max-age=300` ile |
+| Diğer driver'lar    | 10 dakikalık yeni bir geçici URL'ye redirect, `Cache-Control: public, max-age=300` ile; disk geçici URL üretemiyorsa (FTP, SFTP) **404** |
+
+Dosyayı çöpe atmak ya da silmek görseli yayından kaldırır, ancak anında değil: cache'lenmiş local görsel en fazla 5 dakika daha görünebilir, önceden verilmiş bir redirect ise en fazla 10 dakika daha çalışır. Çöpteki dosyayı geri yüklemek URL'yi tekrar çalışır hale getirir. Sahip kaydını silmek görselleri yayından kaldırmaz; dosyaları da silin.
+
+Route `web` middleware grubunu tümüyle atlar; böylece cache'lenebilir yanıt hiçbir zaman oturum çerezi taşımaz. Bu gruba eklediğiniz bir kısıtlama (IP izin listesi, tenancy) burada geçerli olmaz: onu global middleware olarak kaydedin. Uzak diskte redirect hedefi, sahibin id'si ve dosya adı dahil depolama yolunu ziyaretçiye gösterir.
+
+Varsayılan olarak yalnızca ortak `global` context'i açıktır:
+
+```php
+'embed' => [
+    'enabled' => true,
+    'contexts' => ['global'],
+],
+```
+
+Editörün `imageUpload.context` değeri başka bir context ise anahtarını buraya ekleyin; ekleyene kadar görselleri eski public ya da normal URL'yi kullanır. Bir context'i yalnızca tüm görselleri herkese açık olabilecekse ekleyin: uuid her depolama yolunda geçtiği için, bir görselin imzalı URL'sini görmüş olan herkes o görseli bu route üzerinden kalıcı olarak açabilir.
+
+Route varsayılan olarak açıktır. Kapatmak için `config/file-manager.php` içinde `file-manager.embed.enabled` değerini `false` yapın:
+
+```php
+'embed' => ['enabled' => false],
+```
+
+Route'larınız cache'liyse `php artisan route:clear` çalıştırın. Bu durumda route register edilmez: bu URL ile daha önce gömülmüş görseller yüklenmez, editöre yeni eklenenler ise dosyanın public ya da normal URL'sine geri döner.
 
 ### Çöp kutusu davranışı (`enable_trash`)
 

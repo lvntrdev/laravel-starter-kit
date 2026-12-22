@@ -41,11 +41,13 @@ export interface FileItem {
     folder_id: string | null;
     url: string;
     /**
-     * Permanent public URL, set only when the backing disk is public. The
-     * editor embeds this into persisted rich text; `url` is session-gated and
-     * would break for visitors. Null on a private disk.
+     * Permanent public URL, set only when the backing disk is public; null on
+     * a private disk. The editor embeds `embed_url` first, then this; `url` is
+     * session-gated or short-lived and would break for visitors.
      */
     public_url?: string | null;
+    /** Permanent anonymous image path, root-relative without the app base path; null when not embeddable. */
+    embed_url?: string | null;
     created_at: string | null;
     is_favorited?: boolean;
     deleted_at?: string | null;
@@ -75,6 +77,14 @@ export interface FileManagerProps {
     acceptedMimes?: string[];
     maxSizeKb?: number;
     height?: string;
+    /**
+     * Picker mode: a file click emits `pick` instead of opening the preview,
+     * files outside `acceptedMimes` are hidden, and the page header is not
+     * claimed (the manager sits in a dialog, not on its own page).
+     */
+    pickMode?: boolean;
+    /** Folder opened first — null/omitted opens the root. */
+    initialFolderId?: string | null;
 }
 
 export type SelectionKey = `folder:${string}` | `file:${string}`;

@@ -341,6 +341,16 @@ export interface ExistingMedia {
     mime_type: string;
 }
 
+/** File Manager source for `FB.fileUpload().fileManager()`. */
+export interface FileManagerSourceConfig {
+    /** FileManager context key (e.g. 'user', 'global'). Must be registered in ContextRegistry. */
+    context: string;
+    /** Owner id when the context path requires one (e.g. user id). */
+    contextId?: string | number | null;
+    /** Folder the picker opens first — null/omitted opens the root. */
+    folderId?: string | null;
+}
+
 export interface FileUploadFieldConfig extends BaseFieldConfig {
     type: 'file-upload';
     /** Allow multiple file uploads (default: false). */
@@ -376,6 +386,13 @@ export interface FileUploadFieldConfig extends BaseFieldConfig {
      * sync the file is never deleted at all.
      */
     deferExistingRemoval?: boolean;
+    /**
+     * Adds a "choose from file manager" button. The picked file is fetched
+     * through the authorized FileManager download route and added like a
+     * locally picked file (same `accept`/`maxFileSize`/`fileLimit` checks), so
+     * the server receives an ordinary upload — a copy, the original stays put.
+     */
+    fileManager?: FileManagerSourceConfig;
 }
 
 export interface ColorSelectorFieldConfig extends BaseFieldConfig {

@@ -60,6 +60,8 @@ import FileManager from '@lvntr/components/FileManager/FileManager.vue';
 | `enableTrash`   | `boolean`                      | config    | Move deletes to Trash; falls back to `config('file-manager.settings.enable_trash')` (default `true`). Pass explicitly to override the config value. |
 | `acceptedMimes` | `string[]?`                    | settings  | Override accepted MIME list                                                 |
 | `maxSizeKb`     | `number?`                      | settings  | Override max upload size                                                    |
+| `pickMode`      | `boolean`                      | `false`   | Picker mode: a file click emits `pick` instead of previewing, files outside `acceptedMimes` are hidden, the page header is not claimed. `FileManagerPicker` wraps this for dialogs. |
+| `initialFolderId` | `string \| null`             | `null`    | Folder opened first. |
 | `height`        | `string`                       | `'600px'` | CSS height of the shell; pass `100%` to fill a flex parent                  |
 
 ## Layout
@@ -197,6 +199,7 @@ All endpoints accept `context` and `context_id` as query string on GET/DELETE or
 | GET    | `/file-manager/share?media_id=`                      | List a file's active share links (`token_hash`, `expires_at`, `created_at`) |
 | POST   | `/file-manager/share/revoke`                         | Revoke a share link (`token`)                                       |
 | GET    | `/file-manager/share/{media}?expires=&signature=`    | Validate signature and serve the file                               |
+| GET    | `/file-manager/embed/{uuid}`                         | Permanent anonymous image URL (see [Embed URLs](#embed-urls-embed)) |
 
 ### Upload parameters
 
@@ -347,6 +350,40 @@ Soft-deleting a file (moving it to Trash) makes it immediately inaccessible:
 - `php artisan file-manager:purge-trash` permanently deletes the file from disk. After purge, even a non-revoked link returns 404 permanently.
 
 **Route binding note:** The `{media}` route parameter is resolved using `Route::model('media', config('media-library.media_model'))` registered in the service provider. This means every route in the consumer application that uses a `{media}` parameter — including your own custom routes — receives an instance of the configured model class (with its SoftDeletes global scope applied). Trashed records are excluded from the binding by default; use `withTrashed()` in your own controllers when you explicitly need access to trashed records.
+
+### Embed URLs (`embed`)
+
+`GET /file-manager/embed/{uuid}` is a permanent, anonymous address for File Manager images, meant for `<img src>` in content that must keep working for visitors who are not signed in. Anyone who has the URL can view the image; this also holds when `FileManager::routes()` is mounted inside an authenticated route group.
+
+Only PNG, JPEG, GIF, WebP, AVIF and BMP images of the `files` collection are served, and only from the contexts listed in `file-manager.embed.contexts`. SVG is never served. An unknown uuid, a trashed file, a context that is not listed, another collection, any other file type and a file missing from the disk all return the same **404**.
+
+| Disk                | Response                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `local` driver      | The file, inline, with its MIME type, `nosniff` and `Cache-Control: public, max-age=300` |
+| Any other driver    | Redirect to a fresh 10-minute temporary URL, with `Cache-Control: public, max-age=300`; **404** if the disk cannot create temporary URLs (FTP, SFTP) |
+
+Trashing or deleting the file takes the image offline, but not instantly: a cached local image can stay visible for up to 5 minutes, and a redirect already issued keeps working for up to 10 minutes. Restoring a trashed file brings the URL back. Deleting the owner record does not take its images offline; delete the files too.
+
+The route skips the whole `web` middleware group, so its cacheable response never carries a session cookie. A restriction you added to that group (an IP allowlist, tenancy) does not apply here: register it as global middleware instead. On a remote disk the redirect target shows the storage path to the visitor, including the owner's id and the file name.
+
+By default only the shared `global` context is open:
+
+```php
+'embed' => [
+    'enabled' => true,
+    'contexts' => ['global'],
+],
+```
+
+If an editor's `imageUpload.context` is another context, add its key here; until then its images keep the old public or regular URL. Add a context only if all of its images may be public: the uuid is part of every storage path, so anyone who has seen a signed URL of an image can open it permanently through this route.
+
+The route is on by default. To turn it off, set `file-manager.embed.enabled` to `false` in `config/file-manager.php`:
+
+```php
+'embed' => ['enabled' => false],
+```
+
+Run `php artisan route:clear` if your routes are cached. The route is then not registered: images already embedded with this URL stop loading, and new editor inserts fall back to the file's public or regular URL.
 
 ### Trash behaviour (`enable_trash`)
 

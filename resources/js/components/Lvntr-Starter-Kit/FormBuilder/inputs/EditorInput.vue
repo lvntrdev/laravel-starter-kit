@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { computed, onBeforeUnmount, ref, watch } from 'vue';
-    import { Button, ButtonGroup } from 'primevue';
+    import { Button } from 'primevue';
     import Tooltip from 'primevue/tooltip';
 
     const vTooltip = Tooltip;
@@ -24,13 +24,14 @@
     import type { Extensions } from '@tiptap/core';
     import InputText from 'primevue/inputtext';
     import Popover from 'primevue/popover';
-    import Select from 'primevue/select';
     import SelectButton from 'primevue/selectbutton';
     import EditorColorPalette from './EditorColorPalette.vue';
+    import EditorToolbarMenu from './EditorToolbarMenu.vue';
+    import type { MenuItem } from 'primevue/menuitem';
     import type { EditorImageUploadConfig, EditorToolbarPreset } from '../core';
     import type { FileItem } from '../../FileManager/types';
-    import EditorImagePicker from './EditorImagePicker.vue';
-    import { useDialog } from '@/composables/useDialog';
+    import FileManagerPicker from '../../FileManager/components/FileManagerPicker.vue';
+    import Dialog from 'primevue/dialog';
     import { getXsrfToken } from '@/composables/useCsrf';
     import { withBasePath } from '@/composables/useBasePath';
     import { useToast } from 'primevue/usetoast';
@@ -207,15 +208,16 @@
             height: 360,
         }),
     ];
-    if (props.links) {
-        extensions.push(ButtonLink.configure({ openOnClick: false, autolink: true }));
+    // The file button inserts links too, so the mark is there whenever either is on;
+    // turning typed or pasted URLs into links stays tied to `links`.
+    if (props.links || props.imageUpload) {
+        extensions.push(ButtonLink.configure({ openOnClick: false, autolink: props.links, linkOnPaste: props.links }));
     }
     if (props.imageUpload) {
         extensions.push(CustomImage.configure({ inline: true, allowBase64: false }));
     }
 
     const uploadingImage = ref(false);
-    const dialog = useDialog();
     const toast = useToast();
 
     /**
@@ -308,6 +310,17 @@
         editor.value?.destroy();
     });
 
+    /**
+     * An image `src` is persisted in the document, so it prefers `embed_url`:
+     * the permanent anonymous address, which outlives the admin session and a
+     * domain or storage change. It comes without the app base path. A file with
+     * no embed address takes `public_url`; the session-gated `url` is the last
+     * resort (private disk -- nothing publishable exists there).
+     */
+    function imageSrc(file: Pick<FileItem, 'embed_url' | 'public_url' | 'url'>): string {
+        return file.embed_url ? withBasePath(file.embed_url) : (file.public_url ?? file.url);
+    }
+
     function uploadFile(file: File): Promise<string> {
         return new Promise((resolve, reject) => {
             const cfg = props.imageUpload;
@@ -337,12 +350,8 @@
                 try {
                     const envelope = JSON.parse(xhr.responseText);
                     if (xhr.status >= 200 && xhr.status < 300) {
-                        // public_url first: the src ends up persisted in the
-                        // document, so it has to survive past the admin
-                        // session. `url` is session-gated and only a fallback
-                        // (private disk -- nothing publishable exists there).
                         const uploaded = envelope?.data?.files?.[0];
-                        const url = uploaded?.public_url ?? uploaded?.url;
+                        const url = uploaded ? imageSrc(uploaded) : undefined;
                         if (typeof url === 'string' && url.length > 0) {
                             resolve(url);
                         } else {
@@ -428,20 +437,47 @@
         return true;
     }
 
+    /** Which File Manager picker is open: an image to embed or any file to link. */
+    const pickerMode = ref<'image' | 'file' | null>(null);
+
     function pickImage(): void {
         if (!props.imageUpload || !editor.value) return;
-        dialog.open(
-            EditorImagePicker,
-            {
-                context: props.imageUpload.context,
-                contextId: props.imageUpload.contextId ?? null,
-                folderId: props.imageUpload.folderId ?? null,
-                acceptedMimes: acceptedMimes.value,
-                onPick: (file: FileItem) => insertUploadedImage(file),
-            },
-            trans('sk-editor.picker_title'),
-            { width: '720px' },
-        );
+        pickerMode.value = 'image';
+    }
+
+    function pickFile(): void {
+        if (!props.imageUpload || !editor.value) return;
+        pickerMode.value = 'file';
+    }
+
+    /**
+     * A file link outlives the session that wrote it, so it never uses `file.url`
+     * (a 30-minute signed URL on remote disks). A public disk gets its permanent
+     * URL; a private one gets the authorized download route, which works for
+     * signed-in users only.
+     */
+    function fileLinkHref(file: FileItem): string {
+        if (file.public_url) return file.public_url;
+        const config = props.imageUpload;
+        const params = new URLSearchParams({ context: config?.context ?? '' });
+        if (config?.contextId != null && config.contextId !== '') params.set('context_id', String(config.contextId));
+        return withBasePath(`/file-manager/files/${file.id}/download?${params.toString()}`);
+    }
+
+    /** Links the selected text to the file, or inserts the file name as the link text. */
+    function insertFileLink(file: FileItem): void {
+        if (!editor.value) return;
+        const href = fileLinkHref(file);
+        const chain = editor.value.chain().focus();
+        if (editor.value.state.selection.empty) {
+            chain
+                .insertContent({ type: 'text', text: file.file_name, marks: [{ type: 'link', attrs: { href } }] })
+                .unsetMark('link')
+                .insertContent(' ')
+                .run();
+            return;
+        }
+        chain.extendMarkRange('link').setLink({ href }).run();
     }
 
     const defaultImageWidth = '200px';
@@ -453,9 +489,8 @@
             .focus()
             .insertContent({
                 type: 'image',
-                // public_url, not url -- see the upload path above.
                 attrs: {
-                    src: file.public_url ?? file.url,
+                    src: imageSrc(file),
                     alt: file.name,
                     width: defaultImageWidth,
                 },
@@ -476,6 +511,7 @@
         editor.value.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
     }
 
+    const insertMenu = ref<InstanceType<typeof EditorToolbarMenu> | null>(null);
     const buttonPopover = ref<InstanceType<typeof Popover> | null>(null);
     const buttonForm = ref<{ label: string; href: string; variant: ButtonVariant; color: string | null }>({
         label: '',
@@ -504,7 +540,8 @@
             color: (attrs.buttonColor as string | null) ?? null,
         };
         buttonNeedsLabel.value = editor.value.state.selection.empty && !editor.value.isActive('link');
-        buttonPopover.value?.toggle(event);
+        // Opened from a menu item that is about to unmount: anchor to the menu's trigger.
+        buttonPopover.value?.toggle(event, insertMenu.value?.$el);
     }
 
     function applyButton(): void {
@@ -783,6 +820,196 @@
     const showLists = computed(() => props.toolbar === 'standard' || props.toolbar === 'full');
     const showFull = computed(() => props.toolbar === 'full');
 
+    // Toolbar. Everyday tools are buttons; one-of-many choices and rarely used
+    // tools live in menus, so the `full` preset still fits on one row.
+    const toolClass = 'h-8 min-w-8 px-1.5 py-0';
+    const groupClass = 'flex flex-wrap items-center gap-0.5 border-l border-surface-200 px-2 dark:border-surface-700';
+
+    interface ToolbarToggle {
+        key: string;
+        run: () => void;
+        active: boolean;
+        icon?: string;
+        text?: string;
+        textClass?: string;
+    }
+
+    const markTools = computed<ToolbarToggle[]>(() => {
+        const e = editor.value;
+        if (!e) return [];
+        const tools: ToolbarToggle[] = [
+            {
+                key: 'bold',
+                text: 'B',
+                textClass: 'font-bold',
+                active: e.isActive('bold'),
+                run: () => e.chain().focus().toggleBold().run(),
+            },
+            {
+                key: 'italic',
+                text: 'I',
+                textClass: 'italic font-serif',
+                active: e.isActive('italic'),
+                run: () => e.chain().focus().toggleItalic().run(),
+            },
+            {
+                key: 'underline',
+                text: 'U',
+                textClass: 'underline',
+                active: e.isActive('underline'),
+                run: () => e.chain().focus().toggleUnderline().run(),
+            },
+        ];
+        if (props.toolbar !== 'minimal') {
+            tools.push({
+                key: 'strike',
+                text: 'S',
+                textClass: 'line-through',
+                active: e.isActive('strike'),
+                run: () => e.chain().focus().toggleStrike().run(),
+            });
+        }
+        return tools;
+    });
+
+    const listTools = computed<ToolbarToggle[]>(() => {
+        const e = editor.value;
+        if (!e) return [];
+        return [
+            {
+                key: 'bullet_list',
+                icon: 'pi pi-list',
+                active: e.isActive('bulletList'),
+                run: () => e.chain().focus().toggleBulletList().run(),
+            },
+            {
+                key: 'ordered_list',
+                icon: 'pi pi-sort-numeric-down',
+                active: e.isActive('orderedList'),
+                run: () => e.chain().focus().toggleOrderedList().run(),
+            },
+            {
+                key: 'task_list',
+                icon: 'pi pi-list-check',
+                active: e.isActive('taskList'),
+                run: () => e.chain().focus().toggleTaskList().run(),
+            },
+        ];
+    });
+
+    const headingLevels = [2, 3, 4] as const;
+    const currentHeading = computed(
+        () => headingLevels.find((level) => editor.value?.isActive('heading', { level })) ?? null,
+    );
+    const blockStyleItems = computed<MenuItem[]>(() => [
+        {
+            label: trans('sk-editor.paragraph'),
+            active: currentHeading.value === null,
+            command: () => editor.value?.chain().focus().setParagraph().run(),
+        },
+        ...headingLevels.map((level) => ({
+            label: trans(`sk-editor.h${level}`),
+            active: currentHeading.value === level,
+            command: () => editor.value?.chain().focus().setHeading({ level }).run(),
+        })),
+    ]);
+
+    function valueItems(options: { label: string; value: string }[], model: typeof fontSize): MenuItem[] {
+        return [{ label: trans('sk-editor.default'), value: null }, ...options].map(({ label, value }) => ({
+            label,
+            active: model.value === value,
+            command: () => (model.value = value),
+        }));
+    }
+
+    const fontFamilyItems = computed(() => valueItems(fontFamilyOptions, fontFamily));
+    const fontSizeItems = computed(() => valueItems(fontSizeOptions, fontSize));
+    const lineHeightItems = computed(() => valueItems(lineHeightOptions, lineHeight));
+    const fontFamilyLabel = computed(() => fontFamilyOptions.find((o) => o.value === fontFamily.value)?.label);
+
+    const moreFormatItems = computed<MenuItem[]>(() => [
+        {
+            label: trans('sk-editor.inline_code'),
+            icon: 'pi pi-code',
+            active: editor.value?.isActive('code') ?? false,
+            command: () => editor.value?.chain().focus().toggleCode().run(),
+        },
+        {
+            label: `${trans('sk-editor.subscript')} (x₂)`,
+            icon: 'pi pi-arrow-down',
+            active: editor.value?.isActive('subscript') ?? false,
+            command: () => editor.value?.chain().focus().toggleSubscript().run(),
+        },
+        {
+            label: `${trans('sk-editor.superscript')} (x²)`,
+            icon: 'pi pi-arrow-up',
+            active: editor.value?.isActive('superscript') ?? false,
+            command: () => editor.value?.chain().focus().toggleSuperscript().run(),
+        },
+    ]);
+
+    const alignments = ['left', 'center', 'right', 'justify'] as const;
+    const currentAlign = computed(
+        () => alignments.find((align) => editor.value?.isActive({ textAlign: align })) ?? 'left',
+    );
+    const alignItems = computed<MenuItem[]>(() =>
+        alignments.map((align) => ({
+            label: trans(`sk-editor.align_${align}`),
+            icon: `pi pi-align-${align}`,
+            active: currentAlign.value === align,
+            command: () => setAlign(align),
+        })),
+    );
+
+    const insertItems = computed<MenuItem[]>(() => {
+        const e = editor.value;
+        if (!e) return [];
+        const items: MenuItem[] = [];
+        if (props.links) {
+            items.push({
+                label: trans('sk-editor.button'),
+                icon: 'pi pi-stop',
+                active: currentButton.value !== null,
+                command: ({ originalEvent }) => toggleButtonPopover(originalEvent),
+            });
+        }
+        if (showLists.value) {
+            items.push(
+                {
+                    label: trans('sk-editor.table_insert'),
+                    icon: 'pi pi-table',
+                    disabled: e.isActive('table'),
+                    command: insertTable,
+                },
+                {
+                    label: trans('sk-editor.blockquote'),
+                    icon: 'pi pi-comment',
+                    active: e.isActive('blockquote'),
+                    command: () => e.chain().focus().toggleBlockquote().run(),
+                },
+            );
+        }
+        if (showFull.value) {
+            items.push(
+                {
+                    label: trans('sk-editor.code_block'),
+                    icon: 'pi pi-code',
+                    active: e.isActive('codeBlock'),
+                    command: () => e.chain().focus().toggleCodeBlock().run(),
+                },
+                {
+                    label: trans('sk-editor.horizontal_rule'),
+                    icon: 'pi pi-minus',
+                    command: () => e.chain().focus().setHorizontalRule().run(),
+                },
+                { label: trans('sk-editor.youtube'), icon: 'pi pi-youtube', command: promptYoutube },
+            );
+        }
+        return items;
+    });
+
+    const anyActive = (items: MenuItem[]): boolean => items.some((item) => item.active === true);
+
     const currentImageWidth = computed(() => {
         if (!editor.value) return null;
         return (editor.value.getAttributes('image').width as string | null) ?? null;
@@ -804,429 +1031,224 @@
         @keydown.esc="fullscreen = false"
     >
         <div v-if="editor" class="sk-rte__toolbar">
-            <template v-if="!sourceMode">
-                <ButtonGroup>
-                    <Button
-                        v-tooltip.top="$t('sk-editor.bold')"
-                        type="button"
-                        label="B"
-                        size="small"
-                        text
-                        :pt="{ label: { class: 'font-bold' } }"
-                        :aria-label="$t('sk-editor.bold')"
-                        :severity="editor.isActive('bold') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleBold().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.italic')"
-                        type="button"
-                        label="I"
-                        size="small"
-                        text
-                        :pt="{ label: { class: 'italic font-serif' } }"
-                        :aria-label="$t('sk-editor.italic')"
-                        :severity="editor.isActive('italic') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleItalic().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.underline')"
-                        type="button"
-                        label="U"
-                        size="small"
-                        text
-                        :pt="{ label: { class: 'underline' } }"
-                        :aria-label="$t('sk-editor.underline')"
-                        :severity="editor.isActive('underline') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleUnderline().run()"
-                    />
-                    <Button
-                        v-if="toolbar !== 'minimal'"
-                        v-tooltip.top="$t('sk-editor.strike')"
-                        type="button"
-                        label="S"
-                        size="small"
-                        text
-                        :pt="{ label: { class: 'line-through' } }"
-                        :aria-label="$t('sk-editor.strike')"
-                        :severity="editor.isActive('strike') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleStrike().run()"
-                    />
-                </ButtonGroup>
+            <!-- Each group draws the divider on its left; the negative margin moves the
+                 one that starts a row out of the box, where it is clipped. -->
+            <div v-if="!sourceMode" class="min-w-0 flex-1 overflow-x-clip">
+                <div class="-ml-1.5 flex flex-wrap gap-y-1">
+                    <div v-if="showFull" :class="groupClass">
+                        <Button
+                            v-tooltip.top="$t('sk-editor.undo')"
+                            type="button"
+                            icon="pi pi-undo"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :aria-label="$t('sk-editor.undo')"
+                            severity="secondary"
+                            :disabled="disabled || !editor.can().undo()"
+                            @click="editor.chain().focus().undo().run()"
+                        />
+                        <Button
+                            v-tooltip.top="$t('sk-editor.redo')"
+                            type="button"
+                            icon="pi pi-undo -scale-x-100"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :aria-label="$t('sk-editor.redo')"
+                            severity="secondary"
+                            :disabled="disabled || !editor.can().redo()"
+                            @click="editor.chain().focus().redo().run()"
+                        />
+                    </div>
+                    <div v-if="showFull" :class="groupClass">
+                        <EditorToolbarMenu
+                            class="sm:w-28"
+                            :text="$t(currentHeading ? `sk-editor.h${currentHeading}` : 'sk-editor.paragraph')"
+                            :label="$t('sk-editor.text_style')"
+                            :items="blockStyleItems"
+                            :active="currentHeading !== null"
+                            :disabled="disabled"
+                        />
+                        <EditorToolbarMenu
+                            class="sm:w-28"
+                            :text="fontFamilyLabel ?? $t('sk-editor.font_family')"
+                            :label="$t('sk-editor.font_family')"
+                            :items="fontFamilyItems"
+                            :active="fontFamily !== null"
+                            :disabled="disabled"
+                        />
+                        <EditorToolbarMenu
+                            class="sm:w-24"
+                            :text="fontSize ?? $t('sk-editor.font_size')"
+                            :label="$t('sk-editor.font_size')"
+                            :items="fontSizeItems"
+                            :active="fontSize !== null"
+                            :disabled="disabled"
+                        />
+                    </div>
+                    <div :class="groupClass">
+                        <Button
+                            v-for="tool in markTools"
+                            :key="tool.key"
+                            v-tooltip.top="$t(`sk-editor.${tool.key}`)"
+                            type="button"
+                            :label="tool.text"
+                            :icon="tool.icon"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :pt="{ label: { class: tool.textClass } }"
+                            :aria-label="$t(`sk-editor.${tool.key}`)"
+                            :aria-pressed="tool.active"
+                            :severity="tool.active ? 'primary' : 'secondary'"
+                            :disabled="disabled"
+                            @click="tool.run"
+                        />
+                        <Button
+                            v-tooltip.top="$t('sk-editor.color')"
+                            type="button"
+                            icon="pi pi-palette"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :pt="{ icon: { style: currentColor ? { color: currentColor } : {} } }"
+                            :aria-label="$t('sk-editor.color')"
+                            :severity="currentColor ? 'primary' : 'secondary'"
+                            :disabled="disabled"
+                            @click="toggleColorPopover"
+                        />
+                        <Button
+                            v-tooltip.top="$t('sk-editor.highlight')"
+                            type="button"
+                            icon="pi pi-pencil"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :pt="{ icon: { style: currentHighlight ? { backgroundColor: currentHighlight } : {} } }"
+                            :aria-label="$t('sk-editor.highlight')"
+                            :severity="currentHighlight ? 'primary' : 'secondary'"
+                            :disabled="disabled"
+                            @click="toggleHighlightPopover"
+                        />
+                        <EditorToolbarMenu
+                            v-if="showFull"
+                            icon="pi pi-ellipsis-h"
+                            :label="$t('sk-editor.more_format')"
+                            :items="moreFormatItems"
+                            :active="anyActive(moreFormatItems)"
+                            :disabled="disabled"
+                        />
+                        <Button
+                            v-if="toolbar !== 'minimal'"
+                            v-tooltip.top="$t('sk-editor.clear_format')"
+                            type="button"
+                            icon="pi pi-eraser"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :aria-label="$t('sk-editor.clear_format')"
+                            severity="secondary"
+                            :disabled="disabled"
+                            @click="clearFormatting"
+                        />
+                    </div>
+                    <div v-if="showLists" :class="groupClass">
+                        <Button
+                            v-for="tool in listTools"
+                            :key="tool.key"
+                            v-tooltip.top="$t(`sk-editor.${tool.key}`)"
+                            type="button"
+                            :label="tool.text"
+                            :icon="tool.icon"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :pt="{ label: { class: tool.textClass } }"
+                            :aria-label="$t(`sk-editor.${tool.key}`)"
+                            :aria-pressed="tool.active"
+                            :severity="tool.active ? 'primary' : 'secondary'"
+                            :disabled="disabled"
+                            @click="tool.run"
+                        />
+                        <EditorToolbarMenu
+                            :icon="`pi pi-align-${currentAlign}`"
+                            :label="$t('sk-editor.align')"
+                            :items="alignItems"
+                            :active="currentAlign !== 'left'"
+                            :disabled="disabled"
+                        />
+                        <EditorToolbarMenu
+                            v-if="showFull"
+                            icon="pi pi-arrows-v"
+                            :label="$t('sk-editor.line_height')"
+                            :items="lineHeightItems"
+                            :active="lineHeight !== null"
+                            :disabled="disabled"
+                        />
+                    </div>
+                    <div v-if="imageUpload || insertItems.length" :class="groupClass">
+                        <Button
+                            v-if="links"
+                            v-tooltip.top="$t('sk-editor.link')"
+                            type="button"
+                            icon="pi pi-link"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :aria-label="$t('sk-editor.link')"
+                            :severity="editor.isActive('link') ? 'primary' : 'secondary'"
+                            :disabled="disabled"
+                            @click="promptLink"
+                        />
+                        <Button
+                            v-if="imageUpload"
+                            v-tooltip.top="$t('sk-editor.image')"
+                            type="button"
+                            icon="pi pi-image"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :loading="uploadingImage"
+                            :aria-label="$t('sk-editor.image')"
+                            severity="secondary"
+                            :disabled="disabled || uploadingImage"
+                            @click="pickImage"
+                        />
+                        <Button
+                            v-if="imageUpload"
+                            v-tooltip.top="$t('sk-editor.file')"
+                            type="button"
+                            icon="pi pi-paperclip"
+                            size="small"
+                            text
+                            :class="toolClass"
+                            :aria-label="$t('sk-editor.file')"
+                            severity="secondary"
+                            :disabled="disabled"
+                            @click="pickFile"
+                        />
+                        <EditorToolbarMenu
+                            v-if="insertItems.length"
+                            ref="insertMenu"
+                            icon="pi pi-plus"
+                            :label="$t('sk-editor.insert')"
+                            :items="insertItems"
+                            :active="anyActive(insertItems)"
+                            :disabled="disabled"
+                        />
+                    </div>
+                </div>
+            </div>
 
-                <ButtonGroup v-if="showFull">
-                    <Button
-                        v-tooltip.top="$t('sk-editor.inline_code')"
-                        type="button"
-                        label="<>"
-                        size="small"
-                        text
-                        :pt="{ label: { class: 'font-mono' } }"
-                        :aria-label="$t('sk-editor.inline_code')"
-                        :severity="editor.isActive('code') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleCode().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.subscript')"
-                        type="button"
-                        label="x₂"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.subscript')"
-                        :severity="editor.isActive('subscript') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleSubscript().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.superscript')"
-                        type="button"
-                        label="x²"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.superscript')"
-                        :severity="editor.isActive('superscript') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleSuperscript().run()"
-                    />
-                </ButtonGroup>
-
-                <template v-if="showFull">
-                    <Select
-                        v-model="fontFamily"
-                        :options="fontFamilyOptions"
-                        option-label="label"
-                        option-value="value"
-                        size="small"
-                        show-clear
-                        class="sk-rte__select"
-                        :placeholder="$t('sk-editor.font_family')"
-                        :aria-label="$t('sk-editor.font_family')"
-                        :disabled="disabled"
-                    />
-                    <Select
-                        v-model="fontSize"
-                        :options="fontSizeOptions"
-                        option-label="label"
-                        option-value="value"
-                        size="small"
-                        show-clear
-                        class="sk-rte__select"
-                        :placeholder="$t('sk-editor.font_size')"
-                        :aria-label="$t('sk-editor.font_size')"
-                        :disabled="disabled"
-                    />
-                    <Select
-                        v-model="lineHeight"
-                        :options="lineHeightOptions"
-                        option-label="label"
-                        option-value="value"
-                        size="small"
-                        show-clear
-                        class="sk-rte__select"
-                        :placeholder="$t('sk-editor.line_height')"
-                        :aria-label="$t('sk-editor.line_height')"
-                        :disabled="disabled"
-                    />
-                </template>
-
-                <ButtonGroup v-if="showFull">
-                    <Button
-                        v-tooltip.top="$t('sk-editor.h2')"
-                        type="button"
-                        label="H2"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.h2')"
-                        :severity="editor.isActive('heading', { level: 2 }) ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleHeading({ level: 2 }).run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.h3')"
-                        type="button"
-                        label="H3"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.h3')"
-                        :severity="editor.isActive('heading', { level: 3 }) ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleHeading({ level: 3 }).run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.h4')"
-                        type="button"
-                        label="H4"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.h4')"
-                        :severity="editor.isActive('heading', { level: 4 }) ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleHeading({ level: 4 }).run()"
-                    />
-                </ButtonGroup>
-
-                <ButtonGroup v-if="showLists">
-                    <Button
-                        v-tooltip.top="$t('sk-editor.bullet_list')"
-                        type="button"
-                        icon="pi pi-list"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.bullet_list')"
-                        :severity="editor.isActive('bulletList') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleBulletList().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.ordered_list')"
-                        type="button"
-                        icon="pi pi-sort-numeric-down"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.ordered_list')"
-                        :severity="editor.isActive('orderedList') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleOrderedList().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.task_list')"
-                        type="button"
-                        icon="pi pi-check-square"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.task_list')"
-                        :severity="editor.isActive('taskList') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleTaskList().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.blockquote')"
-                        type="button"
-                        icon="pi pi-align-justify"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.blockquote')"
-                        :severity="editor.isActive('blockquote') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleBlockquote().run()"
-                    />
-                </ButtonGroup>
-
-                <ButtonGroup v-if="showLists">
-                    <Button
-                        v-tooltip.top="$t('sk-editor.align_left')"
-                        type="button"
-                        icon="pi pi-align-left"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.align_left')"
-                        :severity="editor.isActive({ textAlign: 'left' }) ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="setAlign('left')"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.align_center')"
-                        type="button"
-                        icon="pi pi-align-center"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.align_center')"
-                        :severity="editor.isActive({ textAlign: 'center' }) ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="setAlign('center')"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.align_right')"
-                        type="button"
-                        icon="pi pi-align-right"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.align_right')"
-                        :severity="editor.isActive({ textAlign: 'right' }) ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="setAlign('right')"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.align_justify')"
-                        type="button"
-                        icon="pi pi-align-justify"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.align_justify')"
-                        :severity="editor.isActive({ textAlign: 'justify' }) ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="setAlign('justify')"
-                    />
-                </ButtonGroup>
-
-                <ButtonGroup>
-                    <Button
-                        v-tooltip.top="$t('sk-editor.color')"
-                        type="button"
-                        icon="pi pi-palette"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.color')"
-                        :pt="{
-                            icon: { style: currentColor ? { color: currentColor } : {} },
-                        }"
-                        :severity="currentColor ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="toggleColorPopover"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.highlight')"
-                        type="button"
-                        icon="pi pi-pencil"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.highlight')"
-                        :pt="{
-                            icon: {
-                                style: currentHighlight ? { backgroundColor: currentHighlight } : {},
-                            },
-                        }"
-                        :severity="currentHighlight ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="toggleHighlightPopover"
-                    />
-                    <Button
-                        v-if="toolbar !== 'minimal'"
-                        v-tooltip.top="$t('sk-editor.clear_format')"
-                        type="button"
-                        icon="pi pi-eraser"
-                        size="small"
-                        text
-                        severity="secondary"
-                        :aria-label="$t('sk-editor.clear_format')"
-                        :disabled="disabled"
-                        @click="clearFormatting"
-                    />
-                </ButtonGroup>
-
-                <ButtonGroup v-if="links || imageUpload">
-                    <Button
-                        v-if="links"
-                        v-tooltip.top="$t('sk-editor.link')"
-                        type="button"
-                        icon="pi pi-link"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.link')"
-                        :severity="editor.isActive('link') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="promptLink"
-                    />
-                    <Button
-                        v-if="links"
-                        v-tooltip.top="$t('sk-editor.button')"
-                        type="button"
-                        icon="pi pi-stop"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.button')"
-                        :severity="currentButton ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="toggleButtonPopover"
-                    />
-                    <Button
-                        v-if="imageUpload"
-                        v-tooltip.top="$t('sk-editor.image')"
-                        type="button"
-                        icon="pi pi-image"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.image')"
-                        :loading="uploadingImage"
-                        :disabled="disabled || uploadingImage"
-                        @click="pickImage"
-                    />
-                </ButtonGroup>
-
-                <ButtonGroup v-if="showLists">
-                    <Button
-                        v-tooltip.top="$t('sk-editor.table_insert')"
-                        type="button"
-                        icon="pi pi-table"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.table_insert')"
-                        :severity="editor.isActive('table') ? 'primary' : 'secondary'"
-                        :disabled="disabled || editor.isActive('table')"
-                        @click="insertTable"
-                    />
-                </ButtonGroup>
-
-                <ButtonGroup v-if="showFull">
-                    <Button
-                        v-tooltip.top="$t('sk-editor.code_block')"
-                        type="button"
-                        icon="pi pi-code"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.code_block')"
-                        :severity="editor.isActive('codeBlock') ? 'primary' : 'secondary'"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().toggleCodeBlock().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.horizontal_rule')"
-                        type="button"
-                        icon="pi pi-minus"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.horizontal_rule')"
-                        :disabled="disabled"
-                        @click="editor.chain().focus().setHorizontalRule().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.youtube')"
-                        type="button"
-                        icon="pi pi-youtube"
-                        size="small"
-                        text
-                        severity="secondary"
-                        :aria-label="$t('sk-editor.youtube')"
-                        :disabled="disabled"
-                        @click="promptYoutube"
-                    />
-                </ButtonGroup>
-
-                <ButtonGroup v-if="showFull">
-                    <Button
-                        v-tooltip.top="$t('sk-editor.undo')"
-                        type="button"
-                        icon="pi pi-undo"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.undo')"
-                        :disabled="disabled || !editor.can().undo()"
-                        @click="editor.chain().focus().undo().run()"
-                    />
-                    <Button
-                        v-tooltip.top="$t('sk-editor.redo')"
-                        type="button"
-                        icon="pi pi-refresh"
-                        size="small"
-                        text
-                        :aria-label="$t('sk-editor.redo')"
-                        :disabled="disabled || !editor.can().redo()"
-                        @click="editor.chain().focus().redo().run()"
-                    />
-                </ButtonGroup>
-            </template>
-
-            <ButtonGroup class="ml-auto">
+            <div class="ml-auto flex shrink-0 gap-0.5 self-start">
                 <Button
                     v-tooltip.top="$t('sk-editor.source')"
                     type="button"
                     icon="pi pi-code"
                     size="small"
                     text
+                    :class="toolClass"
                     :aria-label="$t('sk-editor.source')"
                     :aria-pressed="sourceMode"
                     :severity="sourceMode ? 'primary' : 'secondary'"
@@ -1239,12 +1261,13 @@
                     :icon="fullscreen ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
                     size="small"
                     text
+                    :class="toolClass"
                     :aria-label="$t('sk-editor.fullscreen')"
                     :aria-pressed="fullscreen"
                     :severity="fullscreen ? 'primary' : 'secondary'"
                     @click="fullscreen = !fullscreen"
                 />
-            </ButtonGroup>
+            </div>
         </div>
 
         <BubbleMenu
@@ -1559,5 +1582,28 @@
             {{ $t('sk-editor.source_dropped', { tags: droppedTags.map((t) => `<${t}>`).join(', ') }) }}
         </div>
         <EditorContent v-show="!sourceMode" :editor="editor" class="sk-rte__body" :style="{ minHeight }" />
+
+        <!-- Own <Dialog>, not useDialog(): that one is a single global host, and a
+             form already shown in it would be replaced by the picker. -->
+        <Dialog
+            :visible="pickerMode !== null"
+            :header="$t(pickerMode === 'file' ? 'sk-editor.file_picker_title' : 'sk-editor.picker_title')"
+            modal
+            :style="{ width: '1200px' }"
+            :breakpoints="{ '1280px': '95vw' }"
+            :pt="{ mask: { class: 'sk-dlg__mask--dark' } }"
+            @update:visible="(open) => !open && (pickerMode = null)"
+        >
+            <FileManagerPicker
+                v-if="pickerMode && imageUpload"
+                :key="pickerMode"
+                :context="imageUpload.context"
+                :context-id="imageUpload.contextId ?? null"
+                :folder-id="imageUpload.folderId ?? null"
+                :accepted-mimes="pickerMode === 'image' ? acceptedMimes : undefined"
+                :on-pick="pickerMode === 'image' ? insertUploadedImage : insertFileLink"
+                :on-close="() => (pickerMode = null)"
+            />
+        </Dialog>
     </div>
 </template>

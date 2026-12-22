@@ -9,6 +9,7 @@ import type {
     EditorToolbarPreset,
     ExistingMedia,
     FieldConfig,
+    FileManagerSourceConfig,
     FileUploadFieldConfig,
     FormActionLabels,
     FormBuilderConfig,
@@ -700,6 +701,12 @@ export class FileUploadBuilder extends BaseFieldBuilder<FileUploadFieldConfig> {
      */
     deferExistingRemoval(enabled = true): this {
         this.config.deferExistingRemoval = enabled;
+        return this;
+    }
+
+    /** Let the user pick an existing file from the File Manager (see `FileUploadFieldConfig.fileManager`). */
+    fileManager(source: FileManagerSourceConfig): this {
+        this.config.fileManager = source;
         return this;
     }
 }

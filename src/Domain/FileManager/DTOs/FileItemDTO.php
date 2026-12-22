@@ -3,6 +3,7 @@
 namespace Lvntr\StarterKit\Domain\FileManager\DTOs;
 
 use Illuminate\Support\Facades\Log;
+use Lvntr\StarterKit\Domain\FileManager\Support\EmbeddableImage;
 use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 use RuntimeException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -28,6 +29,7 @@ readonly class FileItemDTO extends BaseDTO
         // front of $createdAt would break every existing call at composer-update
         // time, named arguments included.
         public ?string $publicUrl = null,
+        public ?string $embedUrl = null,
     ) {}
 
     /**
@@ -37,6 +39,8 @@ readonly class FileItemDTO extends BaseDTO
      */
     public static function fromModel(Media $media, ?FileManagerContextDTO $context = null): self
     {
+        $canSign = false;
+
         if (self::isTrashed($media)) {
             // Trash is "gone" everywhere else in the kit: the {media} route
             // binder answers 404 for a soft-deleted row on download, preview,
@@ -52,6 +56,7 @@ readonly class FileItemDTO extends BaseDTO
                 // S3 and friends: a short-lived signed URL is already the safe
                 // answer, and it keeps the bytes off the PHP worker.
                 $url = $media->getTemporaryUrl(now()->addMinutes(30));
+                $canSign = true;
             } catch (RuntimeException) {
                 // Local/public disks throw here. The old fallback was
                 // Media::getUrl() — a permanent, unauthenticated, non-expiring
@@ -72,6 +77,7 @@ readonly class FileItemDTO extends BaseDTO
             folderId: $media->folder_id,
             url: $url,
             publicUrl: self::publicUrl($media),
+            embedUrl: self::embedUrl($media, $canSign),
             createdAt: $media->created_at?->toIso8601String(),
         );
     }
@@ -84,8 +90,9 @@ readonly class FileItemDTO extends BaseDTO
      * browser but wrong for the one thing that outlives the admin session:
      * an image the editor embeds into rich text as <img src>, persisted and
      * later rendered to visitors who never authenticate. Those need a link
-     * that does not depend on the author's session, so the editor reads this
-     * field and falls back to $url only when there is none.
+     * that does not depend on the author's session, so the editor stores
+     * embedUrl() when there is one, then this field, and $url only when both
+     * are null.
      *
      * This adds no exposure: a disk declared 'visibility' => 'public' serves
      * its bytes to anyone with the path regardless of what the API returns.
@@ -101,6 +108,42 @@ readonly class FileItemDTO extends BaseDTO
         try {
             return $media->getUrl();
         } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Permanent anonymous address of an embeddable image, or null.
+     *
+     * Root-relative on purpose (no host, no app base path): it is persisted in
+     * rich text and must survive a domain or storage change. An unregistered
+     * route is the normal `file-manager.embed.enabled = false` state, so it
+     * yields null without a warning.
+     *
+     * $canSign: whether the disk just produced a temporary URL. The embed route
+     * answers 404 for a non-local disk that cannot (FTP, SFTP), so advertising
+     * an address there would make the editor store a dead image.
+     */
+    private static function embedUrl(Media $media, bool $canSign): ?string
+    {
+        if (! config('file-manager.embed.enabled', true)) {
+            return null;
+        }
+
+        if (! $canSign && config("filesystems.disks.{$media->disk}.driver") !== 'local') {
+            return null;
+        }
+
+        // Spatie documents uuid as non-null, but the column is nullable.
+        $uuid = $media->getAttribute('uuid');
+
+        if (! is_string($uuid) || $uuid === '' || self::isTrashed($media) || EmbeddableImage::mimeType($media->mime_type) === null || ! EmbeddableImage::inOpenContext($media)) {
+            return null;
+        }
+
+        try {
+            return route('file-manager.embed.show', ['uuid' => $uuid], absolute: false);
+        } catch (RouteNotFoundException) {
             return null;
         }
     }
@@ -216,6 +259,7 @@ readonly class FileItemDTO extends BaseDTO
             folderId: $data['folder_id'] ?? null,
             url: $data['url'],
             publicUrl: $data['public_url'] ?? null,
+            embedUrl: $data['embed_url'] ?? null,
             createdAt: $data['created_at'] ?? null,
         );
     }
@@ -235,6 +279,7 @@ readonly class FileItemDTO extends BaseDTO
             'folder_id' => $this->folderId,
             'url' => $this->url,
             'public_url' => $this->publicUrl,
+            'embed_url' => $this->embedUrl,
             'created_at' => $this->createdAt,
         ];
     }

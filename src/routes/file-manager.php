@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsurePasswordNotExpired;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
+use Lvntr\StarterKit\Http\Controllers\FileManager\EmbedController;
 use Lvntr\StarterKit\Http\Controllers\FileManager\ShareController;
 use Lvntr\StarterKit\Http\Controllers\FileManagerController;
 
@@ -116,4 +117,31 @@ if (config('file-manager.share.enabled', true)) {
             Route::post('/', 'store')->name('store');
             Route::post('/revoke', 'revoke')->name('revoke');
         });
+}
+
+/*
+|--------------------------------------------------------------------------
+| FileManager Embed Route
+|--------------------------------------------------------------------------
+|
+| GET file-manager/embed/{uuid} — public endpoint; permanent address of a
+|                                 raster image, no auth and no signature.
+|
+| Not registered at all when config('file-manager.embed.enabled') is false.
+|
+*/
+
+if (config('file-manager.embed.enabled', true)) {
+    // Same auth exemptions as share.show, plus the whole `web` group: the
+    // response is `Cache-Control: public`, so it must never start a session
+    // or carry Set-Cookie.
+    //
+    // The throttle prefix gives this route its own counter. Without it the key
+    // is only the user id or the IP, and a page full of images would use up
+    // the upload, register and 2FA limits of the same visitor.
+    Route::get('file-manager/embed/{uuid}', [EmbedController::class, 'show'])
+        ->whereUuid('uuid')
+        ->name('file-manager.embed.show')
+        ->middleware('throttle:240,1,fm-embed')
+        ->withoutMiddleware(['web', 'auth', 'auth:web', 'verified', 'auth:sanctum', 'auth:api', EnsurePasswordNotExpired::class]);
 }

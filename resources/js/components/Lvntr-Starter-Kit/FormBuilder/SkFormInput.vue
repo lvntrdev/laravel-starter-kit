@@ -28,13 +28,18 @@
     import RepeaterInput from './inputs/RepeaterInput.vue';
     import SkIcon from '../ui/SkIcon.vue';
     import { generatePassword } from './utils/passwordGenerator';
+    import FileManagerPicker from '../FileManager/components/FileManagerPicker.vue';
+    import type { FileItem } from '../FileManager/types';
+    import { matchesAccept } from '../utils/matchesAccept';
     import FilePreviewModal, {
         suggestedPreviewWidth,
         type FilePreviewFile,
     } from '../ui/FilePreviewModal.vue';
     import { InputGroup } from 'primevue';
+    import Dialog from 'primevue/dialog';
     import { useToast } from 'primevue/usetoast';
     import { useApi } from '@/composables/useApi';
+    import { withBasePath } from '@/composables/useBasePath';
     import { useConfirm } from '@/composables/useConfirm';
     import { useDialog } from '@/composables/useDialog';
     import { useImageLightbox } from '@/composables/useImageLightbox';
@@ -401,32 +406,6 @@
     }
 
     /**
-     * Client-side `accept` check, used for DROPPED files only.
-     *
-     * The native picker enforces `accept` itself; a drop does not go through the
-     * picker, so without this a drag-and-drop would bypass the restriction the
-     * field declares. Non-matching drops are ignored exactly as the file dialog
-     * ignores them (it never offers them in the first place).
-     */
-    function matchesAccept(file: File, accept?: string): boolean {
-        if (!accept) return true;
-        const patterns = accept
-            .split(',')
-            .map((p) => p.trim().toLowerCase())
-            .filter(Boolean);
-        if (!patterns.length) return true;
-
-        const name = file.name.toLowerCase();
-        const type = file.type.toLowerCase();
-
-        return patterns.some((pattern) => {
-            if (pattern.startsWith('.')) return name.endsWith(pattern);
-            if (pattern.endsWith('/*')) return type.startsWith(pattern.slice(0, -1));
-            return type === pattern;
-        });
-    }
-
-    /**
      * Keep-list ids currently attached, deduplicated, in a stable order.
      *
      * Both sources are read on purpose:
@@ -480,7 +459,7 @@
         const config = asFileUpload.value;
         // `accept` filters BEFORE the single-file slice: a drop whose first item is
         // the wrong type must not shadow an acceptable file behind it.
-        let candidates = incoming.filter((file) => matchesAccept(file, config.accept));
+        let candidates = incoming.filter((file) => matchesAccept(file.name, file.type, config.accept));
         if (!config.multiple) candidates = candidates.slice(0, 1);
         if (!candidates.length) return;
 
@@ -527,6 +506,74 @@
             emit('update', [...keepIds, ...heldFiles, ...candidates]);
         } else {
             emit('update', candidates[0]);
+        }
+    }
+
+    const fileManagerPickerOpen = ref(false);
+
+    function openFileManagerPicker(): void {
+        if (!asFileUpload.value.fileManager || forcedDisabled.value) return;
+        fileManagerPickerOpen.value = true;
+    }
+
+    function warnUpload(detail: string): void {
+        toast.add({ severity: 'warn', summary: trans('sk-common.error'), detail, group: 'bc', life: 5000 });
+    }
+
+    /**
+     * Turns a File Manager item into a local `File` and runs it through `addFiles`,
+     * so the form submits an ordinary upload and every field check applies.
+     * The bytes come from the authorized, same-origin download route — never
+     * `file.url`, which can be a cross-origin signed disk URL. Returns `false`
+     * (picker stays open) when the file is rejected or cannot be fetched.
+     */
+    // ponytail: bytes round-trip through the browser (bounded by maxFileSize); a server-side media copy is the upgrade path if large files matter.
+    async function addFromFileManager(item: FileItem): Promise<boolean> {
+        const config = asFileUpload.value;
+        const source = config.fileManager;
+        if (!source) return false;
+
+        // Same limits addFiles() applies, checked before the download is paid for.
+        if (config.maxFileSize && item.size > config.maxFileSize) {
+            warnUpload(
+                trans('sk-common.upload_file_too_large', {
+                    size: formatFileSize(config.maxFileSize),
+                    files: item.file_name,
+                }),
+            );
+            return false;
+        }
+        if (
+            config.multiple &&
+            config.fileLimit &&
+            currentKeepIds().length + currentNewFiles().length >= config.fileLimit
+        ) {
+            warnUpload(trans('sk-common.upload_file_limit', { limit: String(config.fileLimit) }));
+            return false;
+        }
+
+        const params = new URLSearchParams({ context: source.context });
+        if (source.contextId != null && source.contextId !== '') params.set('context_id', String(source.contextId));
+
+        try {
+            const response = await fetch(withBasePath(`/file-manager/files/${item.id}/download?${params.toString()}`), {
+                credentials: 'same-origin',
+                // The route never redirects; an expired session does, to a login page that answers 200.
+                redirect: 'error',
+            });
+            if (!response.ok) throw new Error(String(response.status));
+            const blob = await response.blob();
+            addFiles([new File([blob], item.file_name, { type: item.mime_type })]);
+            return true;
+        } catch {
+            toast.add({
+                severity: 'error',
+                summary: trans('sk-common.error'),
+                detail: trans('sk-common.upload_fetch_failed'),
+                group: 'bc',
+                life: 5000,
+            });
+            return false;
         }
     }
 
@@ -1150,6 +1197,39 @@
                     @change="handleFileSelect"
                 >
             </label>
+
+            <Button
+                v-if="asFileUpload.fileManager && !forcedDisabled"
+                type="button"
+                icon="pi pi-folder-open"
+                size="small"
+                severity="secondary"
+                text
+                class="mt-1"
+                :label="trans('sk-common.upload_from_file_manager')"
+                @click="openFileManagerPicker"
+            />
+
+            <!-- Own <Dialog>, not useDialog(): that one is a single global host, and a
+                 form already shown in it would be replaced by the picker. -->
+            <Dialog
+                v-model:visible="fileManagerPickerOpen"
+                :header="trans('sk-common.upload_pick_title')"
+                modal
+                :style="{ width: '1200px' }"
+                :breakpoints="{ '1280px': '95vw' }"
+                :pt="{ mask: { class: 'sk-dlg__mask--dark' } }"
+            >
+                <FileManagerPicker
+                    v-if="fileManagerPickerOpen && asFileUpload.fileManager"
+                    :context="asFileUpload.fileManager.context"
+                    :context-id="asFileUpload.fileManager.contextId ?? null"
+                    :folder-id="asFileUpload.fileManager.folderId ?? null"
+                    :accept="asFileUpload.accept ?? null"
+                    :on-pick="addFromFileManager"
+                    :on-close="() => (fileManagerPickerOpen = false)"
+                />
+            </Dialog>
 
             <!-- Existing media list -->
             <div v-if="existingFiles.length" class="sk-fb__file-list">

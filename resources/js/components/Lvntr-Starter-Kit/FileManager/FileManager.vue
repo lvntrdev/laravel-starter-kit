@@ -19,6 +19,7 @@
     import { usePage } from '@inertiajs/vue3';
     import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
     import { formatDateTime } from '../utils/datetime';
+    import { matchesAccept } from '../utils/matchesAccept';
     import FilePreviewModal, { suggestedPreviewWidth } from '../ui/FilePreviewModal.vue';
     import FileDetailsDialog from './components/FileDetailsDialog.vue';
     import FileGrid from './components/FileGrid.vue';
@@ -45,12 +46,16 @@
         // undefined sabitlemezsek ?? zinciri fileManagerSettings share'ine
         // hiç düşmez ve ayarlardaki Çöp Kutusu toggle'ı etkisiz kalır.
         enableTrash: undefined,
+        pickMode: false,
+        initialFolderId: null,
     });
 
     const emit = defineEmits<{
         /** Paylaş menüsü tıklandığında dosya bilgisiyle emit edilir.
          *  Host bileşen (örn. Index.vue) bu event'i dinleyerek ShareLinkModal açar. */
         share: [file: FileItem];
+        /** `pickMode` only: a file was chosen. */
+        pick: [file: FileItem];
     }>();
 
     const page = usePage();
@@ -66,7 +71,7 @@
     // button. Themes that render the header in place (`main`) provide no host
     // context at all, so this is inert there.
     const { hostedPageHeader } = usePageHeaderHost(
-        () => true,
+        () => !props.pickMode,
         () => false,
     );
 
@@ -79,7 +84,7 @@
         window.addEventListener('keydown', onKeyDown);
         window.addEventListener('click', onWindowClick);
         await fm.loadTree();
-        await fm.loadContents(null);
+        await fm.loadContents(props.initialFolderId ?? null);
     });
 
     onBeforeUnmount(() => {
@@ -110,7 +115,7 @@
             if (quickView.value === 'trash') return;
             if (fm.contents.folders.length + fm.contents.files.length === 0) return;
             event.preventDefault();
-            fm.selectAll();
+            selectAllVisible();
             return;
         }
 
@@ -140,11 +145,24 @@
         return fm.contents.folders.filter((f) => f.name.toLowerCase().includes(q));
     });
 
+    const pickAccept = computed(() => (props.pickMode ? (props.acceptedMimes ?? []).join(',') : ''));
+
     const searchFilteredFiles = computed<FileItem[]>(() => {
         const q = searchQuery.value.trim().toLowerCase();
-        if (!q) return fm.contents.files;
-        return fm.contents.files.filter((f) => f.file_name.toLowerCase().includes(q));
+        return fm.contents.files.filter(
+            (f) =>
+                matchesAccept(f.file_name, f.mime_type, pickAccept.value) &&
+                (!q || f.file_name.toLowerCase().includes(q)),
+        );
     });
+
+    /** Only what the list shows: a search or `acceptedMimes` hides items a bulk delete must not reach. */
+    function selectAllVisible(): void {
+        fm.setSelection([
+            ...filteredFolders.value.map((f): SelectionKey => `folder:${f.id}`),
+            ...searchFilteredFiles.value.map((f): SelectionKey => `file:${f.id}`),
+        ]);
+    }
 
     async function onSelectQuick(view: QuickView): Promise<void> {
         quickView.value = view;
@@ -816,6 +834,9 @@
             {
                 label: trans('sk-file-manager.labels.preview'),
                 icon: 'pi pi-eye',
+                // Only the image lightbox stays: the other preview opens in the global
+                // dialog and would replace the form a picker was opened from.
+                visible: !props.pickMode || contextFile.value?.mime_type.startsWith('image/') === true,
                 disabled: multi,
                 command: () => contextFile.value && openPreview(contextFile.value),
             },
@@ -867,6 +888,7 @@
             {
                 label: trans('sk-file-manager.labels.details_action'),
                 icon: 'pi pi-info-circle',
+                visible: !props.pickMode, // global dialog, see preview
                 disabled: multi,
                 command: () => contextFile.value && openFileDetails(contextFile.value),
             },
@@ -917,7 +939,7 @@
             label: trans('sk-file-manager.labels.select_all'),
             icon: 'pi pi-check-square',
             disabled: fm.contents.folders.length + fm.contents.files.length === 0,
-            command: () => fm.selectAll(),
+            command: selectAllVisible,
         },
         {
             label: trans('sk-file-manager.labels.refresh'),
@@ -1171,6 +1193,10 @@
     }
 
     function openFileFromGrid(file: FileItem): void {
+        if (props.pickMode) {
+            emit('pick', file);
+            return;
+        }
         openPreview(file);
     }
 
@@ -1464,7 +1490,9 @@
                                         }}
                                     </div>
                                 </div>
+                                <!-- Empties the whole context, also the files a picker hides. -->
                                 <button
+                                    v-if="!pickMode"
                                     type="button"
                                     class="inline-flex h-[34px] shrink-0 items-center gap-2 rounded-[5px] border border-rose-500/35 px-3.5 text-[12.5px] font-semibold text-rose-600 transition-colors hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-45 dark:text-rose-400"
                                     :disabled="readonly"

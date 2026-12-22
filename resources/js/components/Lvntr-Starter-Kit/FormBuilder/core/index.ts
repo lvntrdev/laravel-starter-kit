@@ -24,6 +24,7 @@ export type {
     ToggleButtonFieldConfig,
     CheckboxFieldConfig,
     ToggleSwitchFieldConfig,
+    FileManagerSourceConfig,
     FileUploadFieldConfig,
     ColorSelectorFieldConfig,
     ExistingMedia,

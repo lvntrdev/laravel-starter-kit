@@ -95,7 +95,7 @@ Only type-specific methods are listed; all shared methods above also apply.
 
 **`editor()`** — `.placeholder`, `.minHeight(css)` (default `'10rem'`), `.toolbar('minimal'|'standard'|'full')` (default `'standard'`), `.imageUpload({ context, contextId?, folderId?, folderName?, acceptedMimes? })` (FileManager context; enables image button + paste/drop), `.links(b=true)` (link + button-link tools, default off), `.treatEmptyAsBlank(b=true)` (empty submits `''` not `<p></p>`, default on).
 
-**`fileUpload()`** — `.multiple(b=true)`, `.accept('image/*')`, `.maxFileSize(bytes)` (per file; no client check if unset), `.fileLimit(n)` (counts kept existing + new), `.existingMedia([{ id, name, url, size, mime_type }])`, `.existingMediaKey(key)` (auto-fill from initial/remote data), `.deferExistingRemoval(b=true)` (removal applied on save via `syncMediaCollection()` instead of an immediate `DELETE /media/{id}`).
+**`fileUpload()`** — `.multiple(b=true)`, `.accept('image/*')`, `.maxFileSize(bytes)` (per file; no client check if unset), `.fileLimit(n)` (counts kept existing + new), `.existingMedia([{ id, name, url, size, mime_type }])`, `.existingMediaKey(key)` (auto-fill from initial/remote data), `.deferExistingRemoval(b=true)` (removal applied on save via `syncMediaCollection()` instead of an immediate `DELETE /media/{id}`), `.fileManager({ context, contextId?, folderId? })` (adds a "choose from file manager" button that opens the full File Manager in pick mode; the picked file is fetched through the authorized download route and submitted as a normal upload — a copy, no backend change).
 
 **`colorSelector()`** — `.colors(string[])` (default: 22 Tailwind families + `white`,`black`), `.tones(number[])` (default 50..950), `.format('hex'|'name'|'name-tone')` (default `'name'`), `.defaultTone(n)` (default 500).
 
@@ -335,7 +335,7 @@ Barrel `@lvntr/components` also re-exports all of these. Mounted globally in `Ad
 | `FormBuilder/SkForm.vue` | Builder-driven form — section 1.4 |
 | `FormBuilder/SkFormInput.vue` | Renders one field by `field.type`. Props `field`, `value`, `disabled?`, `invalid?`, `options?`, `loading?`; emits `update(value)`. Internal to SkForm |
 | `FormBuilder/SkColorSelector.vue` | Tailwind color/tone picker behind `FB.colorSelector()`. Props `modelValue?`, `colors?`, `tones?`, `format?`, `defaultTone?`, `disabled?`, `invalid?`; emits `update:modelValue` |
-| `FormBuilder/inputs/EditorInput.vue` | Rich-text editor behind `FB.editor()` (also `EditorImagePicker`, `EditorColorPalette`, `TranslatableInput`) |
+| `FormBuilder/inputs/EditorInput.vue` | Rich-text editor behind `FB.editor()` (also `EditorColorPalette`, `TranslatableInput`; the image button opens `FileManager/components/FileManagerPicker.vue`) |
 | `DatatableBuilder/SkDatatable.vue` | Server-driven table — section 2.6 |
 | `TabBuilder/SkTabs.vue` | URL-synced tabs — section 3.3 |
 | `ui/AppDialog.vue` | Global dialog shell driven by `useDialog()`; no props |

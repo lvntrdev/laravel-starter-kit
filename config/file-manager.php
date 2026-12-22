@@ -92,4 +92,28 @@ return [
         'allow_revoke' => true,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | FileManager Embed URLs
+    |--------------------------------------------------------------------------
+    |
+    | enabled — Registers GET file-manager/embed/{uuid}, the permanent address
+    |           the editor stores in <img src>. It exposes raster images (PNG,
+    |           JPEG, GIF, WebP, AVIF, BMP) of the 'files' collection by uuid,
+    |           WITHOUT authentication: anyone who has the URL can view the
+    |           image. false: the route is never registered, and images already
+    |           embedded with this address stop loading.
+    | contexts — Context keys whose images may be served. Only the shared
+    |           'global' library by default. The uuid is part of every storage
+    |           path, so it is not a secret: adding 'user' (or a custom context)
+    |           makes that context's images readable by anyone who has seen one
+    |           of their storage URLs.
+    |
+    */
+
+    'embed' => [
+        'enabled' => true,
+        'contexts' => ['global'],
+    ],
+
 ];

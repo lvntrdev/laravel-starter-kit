@@ -460,3 +460,107 @@ describe('SkForm — file-upload interaction (full mount)', () => {
         expect(wrapper.vm.currentValues.attachments).toEqual([11]);
     });
 });
+
+describe('SkForm — file-upload pick from the file manager', () => {
+    const fetchMock = vi.fn();
+
+    beforeEach(() => {
+        toastAdd.mockClear();
+        fetchMock.mockReset();
+        vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        for (const wrapper of mountedWrappers.splice(0)) {
+            wrapper.unmount();
+        }
+    });
+
+    function pickerConfig(maxFileSize?: number): FormBuilderConfig {
+        const field = FB.fileUpload()
+            .key('attachment')
+            .label('Attachment')
+            .accept('image/*')
+            .fileManager({ context: 'user', contextId: 7 });
+        if (maxFileSize) field.maxFileSize(maxFileSize);
+        return FB.form()
+            .initialData({ attachment: null })
+            .submit({ url: '/api/form', method: 'put' })
+            .addFields(field)
+            .build();
+    }
+
+    const item = {
+        id: 5,
+        uuid: null,
+        name: 'photo',
+        file_name: 'photo.png',
+        mime_type: 'image/png',
+        size: 5,
+        folder_id: null,
+        url: 'https://bucket.example/signed',
+        created_at: null,
+    };
+
+    // The picker itself (tree/contents requests) is stubbed: these tests cover the field's hop.
+    const DialogStub = defineComponent({
+        name: 'DialogStub',
+        setup(_props, { slots }) {
+            return () => h('div', slots.default?.());
+        },
+    });
+
+    function mountWithPicker(config: FormBuilderConfig) {
+        const wrapper = mount(SkForm, {
+            props: { config },
+            global: {
+                mocks: { $t: (key: string) => key },
+                stubs: { SkCard: SkCardStub, FileManagerPicker: true, Dialog: DialogStub },
+            },
+        });
+        mountedWrappers.push(wrapper);
+        return wrapper;
+    }
+
+    async function openPicker(wrapper: ReturnType<typeof mountWithPicker>) {
+        await wrapper.get('[aria-label="sk-common.upload_from_file_manager"]').trigger('click');
+        const picker = wrapper.findComponent({ name: 'FileManagerPicker' });
+        expect(picker.props()).toMatchObject({ context: 'user', contextId: 7, accept: 'image/*' });
+        return picker.props('onPick') as (file: typeof item) => Promise<boolean>;
+    }
+
+    it('fetches the picked file through the authorized download route and adds it as a File', async () => {
+        fetchMock.mockResolvedValue(new Response(new Blob(['image'], { type: 'image/png' })));
+        const wrapper = mountWithPicker(pickerConfig());
+
+        expect(await (await openPicker(wrapper))(item)).toBe(true);
+
+        expect(fetchMock.mock.calls[0][0]).toBe('/file-manager/files/5/download?context=user&context_id=7');
+        const value = wrapper.vm.currentValues.attachment as File;
+        expect(value).toBeInstanceOf(File);
+        expect(value.name).toBe('photo.png');
+        expect(value.type).toBe('image/png');
+    });
+
+    it('rejects a file over maxFileSize before downloading it', async () => {
+        const wrapper = mountWithPicker(pickerConfig(2));
+
+        // `false` keeps the picker open so another file can be chosen.
+        expect(await (await openPicker(wrapper))(item)).toBe(false);
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(toastAdd).toHaveBeenCalledTimes(1);
+        expect(wrapper.vm.currentValues.attachment).toBeNull();
+    });
+
+    it('reports a failed download instead of adding anything', async () => {
+        fetchMock.mockResolvedValue(new Response(null, { status: 403 }));
+        const wrapper = mountWithPicker(pickerConfig());
+
+        expect(await (await openPicker(wrapper))(item)).toBe(false);
+
+        expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ detail: 'sk-common.upload_fetch_failed' }));
+        expect(wrapper.vm.currentValues.attachment).toBeNull();
+    });
+});
