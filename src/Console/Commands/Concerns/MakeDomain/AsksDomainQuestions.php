@@ -4,7 +4,13 @@ namespace Lvntr\StarterKit\Console\Commands\Concerns\MakeDomain;
 
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Laravel\Prompts\Prompt;
 use Lvntr\StarterKit\Console\Commands\MakeDomainCommand;
+
+use function Laravel\Prompts\confirm;
+use function Laravel\Prompts\multiselect;
+use function Laravel\Prompts\select;
+use function Laravel\Prompts\text;
 
 /**
  * The interactive wizard and its option parsing: name, fields, layers, relations, Vue mode.
@@ -22,7 +28,7 @@ trait AsksDomainQuestions
         $raw = $this->argument('name');
 
         if (! $raw) {
-            $raw = $this->ask('📦 Domain (Model) name? (e.g.: Student, Product, Category)');
+            $raw = text('📦 Domain (Model) name? (e.g.: Student, Product, Category)');
         }
 
         if (! $raw) {
@@ -66,12 +72,18 @@ trait AsksDomainQuestions
                 ->map(function (string $f) {
                     $parts = explode(':', trim($f));
 
-                    return ['name' => trim($parts[0]), 'type' => trim($parts[1] ?? 'string')];
+                    $type = trim($parts[1] ?? 'string');
+
+                    return ['name' => trim($parts[0]), 'type' => self::FIELD_TYPE_ALIASES[$type] ?? $type];
                 })
                 ->all();
 
+            $this->warnAboutUnknownTypes();
+
             return;
         }
+
+        $this->askedFields = $this->input->isInteractive() && ! $this->answersArePiped();
 
         $this->newLine();
         $this->info('📝 Field definition — leave empty to finish');
@@ -81,7 +93,7 @@ trait AsksDomainQuestions
         $index = 1;
 
         while (true) {
-            $fieldName = $this->ask("   Field {$index} — name (empty = finish)");
+            $fieldName = text("   Field {$index} — name (empty = finish)");
 
             if (! $fieldName || trim($fieldName) === '') {
                 break;
@@ -89,10 +101,11 @@ trait AsksDomainQuestions
 
             $fieldName = Str::snake(trim($fieldName));
 
-            $fieldType = $this->choice(
-                "   Field {$index} — \"{$fieldName}\" type",
-                self::FIELD_TYPES,
-                0 // default: string
+            $fieldType = (string) select(
+                label: "   Field {$index} — \"{$fieldName}\" type",
+                options: self::FIELD_TYPES,
+                default: 'string',
+                scroll: count(self::FIELD_TYPES),
             );
 
             $this->fields[] = ['name' => $fieldName, 'type' => $fieldType];
@@ -109,6 +122,37 @@ trait AsksDomainQuestions
             ['#', 'Field Name', 'Type'],
             collect($this->fields)->map(fn ($f, $i) => [$i + 1, $f['name'], $f['type']])->all()
         );
+    }
+
+    /** An unknown --fields type is generated as a string; say so instead of doing it silently. */
+    private function warnAboutUnknownTypes(): void
+    {
+        foreach ($this->fields as ['name' => $name, 'type' => $type]) {
+            if (! in_array($type, self::FIELD_TYPES, true)) {
+                $this->warn("  ⚠  Unknown type '{$type}' for field '{$name}' — generated as string. Available types: ".implode(', ', self::FIELD_TYPES));
+            }
+        }
+    }
+
+    /**
+     * Whether a script feeds the answers through stdin instead of a terminal.
+     */
+    private function answersArePiped(): bool
+    {
+        return $this->input->isInteractive()
+            && ! $this->laravel->runningUnitTests()
+            && ! (defined('STDIN') && stream_isatty(STDIN));
+    }
+
+    /**
+     * Without a terminal Prompts takes every default and ignores stdin. Scripts that
+     * pipe their answers (including a "no" to the confirmation) must still be heard.
+     */
+    private function keepPipedAnswersWorking(): void
+    {
+        if ($this->answersArePiped()) {
+            Prompt::fallbackWhen(true);
+        }
     }
 
     /**
@@ -184,16 +228,27 @@ trait AsksDomainQuestions
             }
         }
 
-        // Handle foreignId separately — detect $table->foreignId('xxx')
+        // Handle foreign keys separately — detect $table->foreignId('xxx'), foreignUuid and foreignUlid
         preg_match_all(
-            '/\$table->foreignId\s*\(\s*[\'"](\w+)[\'"]/',
+            '/\$table->(foreignId|foreignUuid|foreignUlid)\s*\(\s*[\'"](\w+)[\'"]/',
             $content,
             $foreignMatches,
+            PREG_SET_ORDER,
         );
 
-        foreach ($foreignMatches[1] ?? [] as $foreignColumn) {
+        foreach ($foreignMatches as [, $method, $foreignColumn]) {
+            // A primary key shared with another table.
+            if ($foreignColumn === 'id') {
+                $this->idType = ['foreignId' => 'id', 'foreignUuid' => 'uuid', 'foreignUlid' => 'ulid'][$method];
+                $this->warn('  ⚠  The `id` of this table comes from another table. The generated create request and form do not ask for it: pass the parent id yourself, or the insert fails.');
+
+                continue;
+            }
+
+            $this->importedKeyMethods[$foreignColumn] = $method;
+
             if (! collect($this->fields)->contains('name', $foreignColumn)) {
-                $this->fields[] = ['name' => $foreignColumn, 'type' => 'unsignedBigInteger'];
+                $this->fields[] = ['name' => $foreignColumn, 'type' => $method === 'foreignId' ? 'unsignedBigInteger' : 'string'];
             }
         }
 
@@ -243,16 +298,22 @@ trait AsksDomainQuestions
             $name = $column['name'];
             $type = $this->dbTypeToFieldType($column['type'], $column['type_name']);
 
+            // Integer key → auto-increment; 26-char string → ULID; any other string key → UUID
+            $keyType = match (true) {
+                in_array($type, ['integer', 'bigInteger', 'unsignedBigInteger'], true) => 'id',
+                str_contains(strtolower($column['type']), '(26)') => 'ulid',
+                default => 'uuid',
+            };
+
             if ($name === 'id') {
-                // Integer key → auto-increment; 26-char string → ULID; any other string key → UUID
-                $this->idType = match (true) {
-                    in_array($type, ['integer', 'bigInteger', 'unsignedBigInteger'], true) => 'id',
-                    str_contains(strtolower($column['type']), '(26)') => 'ulid',
-                    default => 'uuid',
-                };
+                $this->idType = $keyType;
 
                 continue;
             }
+
+            // Only a sized or native column tells UUID from ULID; the related model decides the rest.
+            $isUuid = preg_match('/\(36\)|uuid|uniqueidentifier/i', $column['type']) === 1;
+            $this->importedKeyMethods[$name] = $keyType === 'uuid' && ! $isUuid ? 'string' : 'foreign'.ucfirst($keyType);
 
             if ($name === 'deleted_at') {
                 $this->withSoftDeletes = true;
@@ -348,7 +409,7 @@ trait AsksDomainQuestions
             'id — auto-increment bigint',
         ];
 
-        $selected = $this->choice('   Model ID type?', $choices, 0);
+        $selected = (string) select('   Model ID type?', $choices, $choices[0]);
 
         $this->idType = match (true) {
             str_starts_with($selected, 'uuid') => 'uuid',
@@ -395,6 +456,7 @@ trait AsksDomainQuestions
             $this->withSeeder ? 'seeder' : null,
             $this->withTest ? 'test' : null,
             $this->withPermissions ? 'permissions' : null,
+            $this->withExport ? 'export' : null,
         ])->filter()->implode(', ');
 
         $relationsDisplay = $this->relations !== []
@@ -416,7 +478,11 @@ trait AsksDomainQuestions
             ['Relations', $relationsDisplay],
         ]);
 
-        if (! $this->confirm('Proceed with this configuration?', true)) {
+        if ($this->dryRun) {
+            return true;
+        }
+
+        if (! confirm('Proceed with this configuration?', true)) {
             $this->warn('Cancelled.');
 
             return false;
@@ -438,59 +504,69 @@ trait AsksDomainQuestions
             return false;
         }
 
-        return $this->confirm($question, true);
+        return confirm($question, true);
     }
 
     /**
-     * Resolve opt-in flags from --with-* options and --with= shorthand.
-     * Called after askLayers(). Default for every flag is false — no prompt.
+     * Resolve opt-in flags from --with-* options, the --with= shorthand and, when the
+     * wizard asked the fields and none of those was given, one question.
+     * Called after askLayers(). Default for every flag is false.
      */
     private function resolveOptInFlags(): void
     {
-        // --with=policy,factory,test,seeder,relations shorthand
-        $withShorthand = $this->option('with');
+        $this->withExport = false;
 
-        if ($withShorthand) {
-            $parts = array_map('trim', explode(',', (string) $withShorthand));
+        // --with=policy,factory,test,seeder,permissions,relations,export shorthand
+        $extras = array_map('trim', explode(',', (string) $this->option('with')));
 
-            foreach ($parts as $part) {
-                match ($part) {
-                    'policy' => $this->withPolicy = true,
-                    'factory' => $this->withFactory = true,
-                    'seeder' => $this->withSeeder = true,
-                    'test' => $this->withTest = true,
-                    'permissions' => $this->withPermissions = true,
-                    'relations' => $this->withRelations = true,
-                    default => null,
-                };
+        // Individual --with-* flags add to the shorthand
+        foreach (['policy', 'factory', 'seeder', 'test', 'permissions', 'relations', 'export'] as $extra) {
+            if ($this->option("with-{$extra}")) {
+                $extras[] = $extra;
             }
         }
 
-        // Individual --with-* flags override shorthand (additive)
-        if ($this->option('with-policy')) {
-            $this->withPolicy = true;
-        }
-
-        if ($this->option('with-factory')) {
-            $this->withFactory = true;
-        }
-
-        if ($this->option('with-seeder')) {
-            $this->withSeeder = true;
-        }
-
-        if ($this->option('with-test')) {
-            $this->withTest = true;
-        }
-
-        if ($this->option('with-permissions')) {
-            $this->withPermissions = true;
-        }
-
         // --relations= (non-interactive) implies --with-relations
-        if ($this->option('relations') || $this->option('with-relations')) {
-            $this->withRelations = true;
+        if ($this->option('relations')) {
+            $extras[] = 'relations';
         }
+
+        if ($this->askedFields && array_filter($extras) === []) {
+            $extras = $this->askOptInExtras();
+        }
+
+        foreach ($extras as $extra) {
+            match ($extra) {
+                'policy' => $this->withPolicy = true,
+                'factory' => $this->withFactory = true,
+                'seeder' => $this->withSeeder = true,
+                'test' => $this->withTest = true,
+                'permissions' => $this->withPermissions = true,
+                'relations' => $this->withRelations = true,
+                // The button and the route gate both rely on a seeded {resource}.export
+                'export' => $this->withExport = $this->withPermissions = true,
+                default => null,
+            };
+        }
+    }
+
+    /**
+     * @return array<int|string, int|string>
+     */
+    private function askOptInExtras(): array
+    {
+        $extras = ['policy', 'factory', 'seeder', 'test', 'permissions', 'relations'];
+
+        if ($this->withAdmin && $this->vueMode === 'full') {
+            $extras[] = 'export';
+        }
+
+        return multiselect(
+            label: '   Optional extras?',
+            options: $extras,
+            scroll: count($extras),
+            hint: 'Space selects, Enter continues. Select none to skip.',
+        );
     }
 
     /**
@@ -519,10 +595,10 @@ trait AsksDomainQuestions
         $seenRelated = [];
 
         while (true) {
-            $type = $this->choice(
+            $type = select(
                 "   Relation {$index} — type (empty = done)",
                 ['done', 'belongsTo', 'hasMany', 'morphTo'],
-                0
+                'done',
             );
 
             if ($type === 'done') {
@@ -531,8 +607,8 @@ trait AsksDomainQuestions
 
             if ($type === 'morphTo') {
                 // morphTo has no explicit "related" model — ask for method name
-                $name = $this->ask("   Relation {$index} — morph method name (e.g. commentable)", 'morphable');
-                $name = Str::snake(trim((string) $name));
+                $name = text("   Relation {$index} — morph method name (e.g. commentable)", default: 'morphable');
+                $name = Str::snake(trim($name));
 
                 $this->relations[] = [
                     'type' => 'morphTo',
@@ -540,7 +616,7 @@ trait AsksDomainQuestions
                     'name' => $name,
                 ];
             } else {
-                $related = $this->ask("   Relation {$index} — related Model name (StudlyCase, e.g. User)");
+                $related = text("   Relation {$index} — related Model name (StudlyCase, e.g. User)");
 
                 if (! $related || trim($related) === '') {
                     $this->warn('   Skipped: related model name is required.');
@@ -695,7 +771,7 @@ trait AsksDomainQuestions
             'none — Skip Vue page generation',
         ];
 
-        $selected = $this->choice('   Vue page generation?', $choices, 0);
+        $selected = (string) select('   Vue page generation?', $choices, $choices[0]);
 
         $this->vueMode = match (true) {
             str_starts_with($selected, 'full') => 'full',
@@ -726,6 +802,6 @@ trait AsksDomainQuestions
             return;
         }
 
-        $this->withVueFields = $this->confirm('   Include model fields in DataTable & FormBuilder?', true);
+        $this->withVueFields = confirm('   Include model fields in DataTable & FormBuilder?', true);
     }
 }

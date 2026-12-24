@@ -1,0 +1,1184 @@
+=== app/Domain/Shop/Order/Actions/CreateOrderAction.php
+<?php
+
+namespace App\Domain\Shop\Order\Actions;
+
+use App\Domain\Shared\Actions\BaseAction;
+use App\Domain\Shop\Order\DTOs\OrderDTO;
+use App\Domain\Shop\Order\Events\OrderCreated;
+use App\Models\Shop\Order;
+
+/**
+ * Action: Create a new shop_order.
+ */
+class CreateOrderAction extends BaseAction
+{
+    public function execute(OrderDTO $dto): Order
+    {
+        $model = Order::create($dto->toArray());
+
+        OrderCreated::dispatch($model, auth()->id());
+
+        return $model;
+    }
+}
+=== app/Domain/Shop/Order/Actions/DeleteOrderAction.php
+<?php
+
+namespace App\Domain\Shop\Order\Actions;
+
+use App\Domain\Shared\Actions\BaseAction;
+use App\Domain\Shop\Order\Events\OrderDeleted;
+use App\Models\Shop\Order;
+
+/**
+ * Action: Delete a shop_order.
+ */
+class DeleteOrderAction extends BaseAction
+{
+    public function execute(Order $shop_order): bool
+    {
+        $shop_orderId = $shop_order->id;
+        $shop_orderEmail = $shop_order->email;
+
+        $result = (bool) $shop_order->delete();
+
+        if ($result) {
+            OrderDeleted::dispatch($shop_orderId, $shop_orderEmail, auth()->id());
+        }
+
+        return $result;
+    }
+}
+=== app/Domain/Shop/Order/Actions/UpdateOrderAction.php
+<?php
+
+namespace App\Domain\Shop\Order\Actions;
+
+use App\Domain\Shared\Actions\BaseAction;
+use App\Domain\Shop\Order\DTOs\OrderDTO;
+use App\Domain\Shop\Order\Events\OrderUpdated;
+use App\Models\Shop\Order;
+
+/**
+ * Action: Update an existing shop_order.
+ */
+class UpdateOrderAction extends BaseAction
+{
+    public function execute(Order $model, OrderDTO $dto): Order
+    {
+        $data = $dto->toArray();
+
+        // An unchanged password comes back as the stored hash.
+        if ($data['password'] === $model->password) {
+            unset($data['password']);
+        }
+
+        $changedFields = array_keys(array_filter(
+            $data,
+            fn ($value, $key) => $model->getAttribute($key) !== $value,
+            ARRAY_FILTER_USE_BOTH,
+        ));
+
+        $model->update($data);
+        $model->refresh();
+
+        if (! empty($changedFields)) {
+            OrderUpdated::dispatch($model, $changedFields, auth()->id());
+        }
+
+        return $model;
+    }
+}
+=== app/Domain/Shop/Order/DTOs/OrderDTO.php
+<?php
+
+namespace App\Domain\Shop\Order\DTOs;
+
+use App\Domain\Shared\DTOs\BaseDTO;
+
+/**
+ * Data Transfer Object for Order.
+ */
+readonly class OrderDTO extends BaseDTO
+{
+    public function __construct(
+        public string $name,
+        public string $email,
+        public string $password,
+        public int $qty,
+        public float $price,
+        public bool $paid,
+        public string $note,
+        public string $meta,
+        public string $due_at,
+        public string $order_number,
+        public int $owner_id,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function fromArray(array $data): static
+    {
+        return new static(
+            name: $data['name'],
+            email: $data['email'],
+            password: $data['password'],
+            qty: $data['qty'],
+            price: $data['price'],
+            paid: $data['paid'],
+            note: $data['note'],
+            meta: $data['meta'],
+            due_at: $data['due_at'],
+            order_number: $data['order_number'],
+            owner_id: $data['owner_id'],
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return [
+            'name' => $this->name,
+            'email' => $this->email,
+            'password' => $this->password,
+            'qty' => $this->qty,
+            'price' => $this->price,
+            'paid' => $this->paid,
+            'note' => $this->note,
+            'meta' => $this->meta,
+            'due_at' => $this->due_at,
+            'order_number' => $this->order_number,
+            'owner_id' => $this->owner_id,
+        ];
+    }
+}
+=== app/Domain/Shop/Order/Events/OrderCreated.php
+<?php
+
+namespace App\Domain\Shop\Order\Events;
+
+use App\Models\Shop\Order;
+use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Foundation\Events\Dispatchable;
+use Illuminate\Queue\SerializesModels;
+
+class OrderCreated
+{
+    use Dispatchable, InteractsWithSockets, SerializesModels;
+
+    public function __construct(
+        public readonly Order $shop_order,
+        public readonly int|string|null $performedBy = null,
+    ) {}
+}
+=== app/Domain/Shop/Order/Events/OrderDeleted.php
+<?php
+
+namespace App\Domain\Shop\Order\Events;
+
+use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Foundation\Events\Dispatchable;
+use Illuminate\Queue\SerializesModels;
+
+class OrderDeleted
+{
+    use Dispatchable, InteractsWithSockets, SerializesModels;
+
+    public function __construct(
+        public readonly int|string $shop_orderId,
+        public readonly string $shop_orderEmail,
+        public readonly int|string|null $performedBy = null,
+    ) {}
+}
+=== app/Domain/Shop/Order/Events/OrderUpdated.php
+<?php
+
+namespace App\Domain\Shop\Order\Events;
+
+use App\Models\Shop\Order;
+use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Foundation\Events\Dispatchable;
+use Illuminate\Queue\SerializesModels;
+
+class OrderUpdated
+{
+    use Dispatchable, InteractsWithSockets, SerializesModels;
+
+    public function __construct(
+        public readonly Order $shop_order,
+        /** @var array<string> */
+        public readonly array $changedFields = [],
+        public readonly int|string|null $performedBy = null,
+    ) {}
+}
+=== app/Domain/Shop/Order/Listeners/LogOrderCreated.php
+<?php
+
+namespace App\Domain\Shop\Order\Listeners;
+
+use App\Domain\Shop\Order\Events\OrderCreated;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Log;
+
+class LogOrderCreated implements ShouldQueue
+{
+    public function handle(OrderCreated $event): void
+    {
+        Log::channel('stack')->info('Order Created', [
+            'shop_order_id' => $event->shop_order->id,
+            'email' => $event->shop_orderEmail,
+            'created_by' => $event->performedBy,
+        ]);
+    }
+}
+=== app/Domain/Shop/Order/Listeners/LogOrderDeleted.php
+<?php
+
+namespace App\Domain\Shop\Order\Listeners;
+
+use App\Domain\Shop\Order\Events\OrderDeleted;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Log;
+
+class LogOrderDeleted implements ShouldQueue
+{
+    public function handle(OrderDeleted $event): void
+    {
+        Log::channel('stack')->info('Order Deleted', [
+            'shop_order_id' => $event->shop_orderId,
+            'email' => $event->shop_orderEmail,
+            'deleted_by' => $event->performedBy,
+        ]);
+    }
+}
+=== app/Domain/Shop/Order/Listeners/LogOrderUpdated.php
+<?php
+
+namespace App\Domain\Shop\Order\Listeners;
+
+use App\Domain\Shop\Order\Events\OrderUpdated;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Log;
+
+class LogOrderUpdated implements ShouldQueue
+{
+    public function handle(OrderUpdated $event): void
+    {
+        Log::channel('stack')->info('Order Updated', [
+            'shop_order_id' => $event->shop_order->id,
+            'email' => $event->shop_orderEmail,
+            'changed_fields' => $event->changedFields,
+            'updated_by' => $event->performedBy,
+        ]);
+    }
+}
+=== app/Domain/Shop/Order/Queries/OrderDatatableQuery.php
+<?php
+
+namespace App\Domain\Shop\Order\Queries;
+
+use App\Http\Resources\Admin\Shop\Order\OrderResource;
+use App\Http\Responses\ApiResponse;
+use App\Http\Responses\DatatableQueryBuilder;
+use App\Models\Shop\Order;
+use Lvntr\StarterKit\Http\Responses\DatatableQueryBuilder as PackageDatatableQueryBuilder;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class OrderDatatableQuery
+{
+    public function response(): ApiResponse
+    {
+        return $this->builder()->response();
+    }
+
+    /**
+     * Stream the table as a CSV download, with the same filters and sort as response().
+     */
+    public function export(): StreamedResponse
+    {
+        return $this->builder()->export('shop_orders');
+    }
+
+    /**
+     * The table definition. Typed to the package class because
+     * DatatableQueryBuilder::for() returns that class, not the App\ one.
+     */
+    public function builder(): PackageDatatableQueryBuilder
+    {
+        return DatatableQueryBuilder::for(Order::query())
+            ->searchable(['id', 'name', 'email', 'qty', 'price', 'paid', 'note', 'meta', 'due_at', 'order_number'])
+            ->sortable(['id', 'name', 'email', 'qty', 'price', 'paid', 'note', 'meta', 'due_at', 'order_number', 'created_at'])
+            ->columns(['name', 'email', 'qty', 'price', 'paid', 'note', 'meta', 'due_at', 'order_number', ['key' => 'created_at', 'label' => 'sk-common.created_at']])
+            ->filterable([])
+            ->defaultSort('-created_at')
+            ->resource(OrderResource::class);
+    }
+}
+=== app/Http/Controllers/Admin/Shop/OrderController.php
+<?php
+
+namespace App\Http\Controllers\Admin\Shop;
+
+use App\Domain\Shop\Order\Actions\CreateOrderAction;
+use App\Domain\Shop\Order\Actions\DeleteOrderAction;
+use App\Domain\Shop\Order\Actions\UpdateOrderAction;
+use App\Domain\Shop\Order\DTOs\OrderDTO;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\Shop\Order\StoreOrderRequest;
+use App\Http\Requests\Admin\Shop\Order\UpdateOrderRequest;
+use App\Http\Responses\ApiResponse;
+use App\Domain\Shop\Order\Queries\OrderDatatableQuery;
+use App\Http\Resources\Admin\Shop\Order\OrderResource;
+use App\Models\Shop\Order;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+use Lvntr\StarterKit\Http\Responses\RemoteOptions;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class OrderController extends Controller
+{
+    public function index(): Response
+    {
+        return Inertia::render('Admin/Shop/Orders/Index');
+    }
+
+    public function dtApi(OrderDatatableQuery $query): ApiResponse
+    {
+        return $query->response();
+    }
+
+    /** CSV download of the same rows as dtApi(). Gated by shop_orders.export. */
+    public function export(OrderDatatableQuery $query): StreamedResponse
+    {
+        return $query->export();
+    }
+
+    /**
+     * Options of the Owner select. Gated by shop_owners.read.
+     * Narrow the query if some records must stay hidden.
+     * TODO: no name column was found; set `search` and `label`, or the select shows ids.
+     */
+    public function ownerOptions(): ApiResponse
+    {
+        return to_api(RemoteOptions::from(
+            \App\Models\Shop\Owner::query()->orderBy('id'),
+            search: ['id'],
+            label: 'id',
+        ));
+    }
+
+    public function create(): Response
+    {
+        return Inertia::render('Admin/Shop/Orders/Create');
+    }
+
+    public function store(StoreOrderRequest $request, CreateOrderAction $action): RedirectResponse
+    {
+        $dto = OrderDTO::fromArray($request->validated());
+        $action->execute($dto);
+
+        return back()->with('success', 'Record created.');
+    }
+
+    public function data(Order $shop_order): ApiResponse
+    {
+        return to_api(['shop_order' => new OrderResource($shop_order)]);
+    }
+
+    public function edit(Order $shop_order): Response
+    {
+        return Inertia::render('Admin/Shop/Orders/Edit', [
+            'orderId' => (string) $shop_order->id,
+        ]);
+    }
+
+    public function update(UpdateOrderRequest $request, Order $shop_order, UpdateOrderAction $action): RedirectResponse
+    {
+        $dto = OrderDTO::fromArray([...$request->validated(), 'password' => $request->validated('password') ?? $shop_order->password]);
+        $action->execute($shop_order, $dto);
+
+        return redirect()
+            ->route('shop_orders.index')
+            ->with('success', 'Record updated.');
+    }
+
+    public function destroy(Order $shop_order, DeleteOrderAction $action): RedirectResponse
+    {
+        try {
+            $action->execute($shop_order);
+
+            return redirect()
+                ->route('shop_orders.index')
+                ->with('success', 'Record deleted.');
+        } catch (\LogicException $e) {
+            return redirect()
+                ->route('shop_orders.index')
+                ->with('error', $e->getMessage());
+        }
+    }
+}
+=== app/Http/Controllers/Api/Shop/OrderController.php
+<?php
+
+namespace App\Http\Controllers\Api\Shop;
+
+use App\Domain\Shop\Order\Actions\CreateOrderAction;
+use App\Domain\Shop\Order\Actions\DeleteOrderAction;
+use App\Domain\Shop\Order\Actions\UpdateOrderAction;
+use App\Domain\Shop\Order\DTOs\OrderDTO;
+use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Shop\Order\StoreOrderRequest;
+use App\Http\Requests\Api\Shop\Order\UpdateOrderRequest;
+use App\Http\Responses\ApiResponse;
+use App\Models\Shop\Order;
+use Illuminate\Http\JsonResponse;
+
+class OrderController extends Controller
+{
+    public function index(): ApiResponse
+    {
+        return to_api(Order::paginate());
+    }
+
+    public function store(StoreOrderRequest $request, CreateOrderAction $action): ApiResponse
+    {
+        $dto = OrderDTO::fromArray($request->validated());
+        $model = $action->execute($dto);
+
+        return to_api($model, 'Record created.', 201);
+    }
+
+    public function show(Order $shop_order): ApiResponse
+    {
+        return to_api($shop_order);
+    }
+
+    public function update(UpdateOrderRequest $request, Order $shop_order, UpdateOrderAction $action): ApiResponse
+    {
+        $merged = array_merge(
+            $shop_order->only(['name', 'email', 'password', 'qty', 'price', 'paid', 'note', 'meta', 'due_at', 'order_number', 'owner_id']),
+            $request->validated(),
+        );
+
+        $dto = OrderDTO::fromArray($merged);
+        $model = $action->execute($shop_order, $dto);
+
+        return to_api($model, 'Record updated.');
+    }
+
+    public function destroy(Order $shop_order, DeleteOrderAction $action): ApiResponse|JsonResponse
+    {
+        try {
+            $action->execute($shop_order);
+        } catch (\LogicException $e) {
+            throw ApiException::badRequest($e->getMessage());
+        }
+
+        return to_api(status: 204);
+    }
+}
+=== app/Http/Requests/Admin/Shop/Order/StoreOrderRequest.php
+<?php
+
+namespace App\Http\Requests\Admin\Shop\Order;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+
+class StoreOrderRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:shop_orders'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+            'qty' => ['required', 'integer'],
+            'price' => ['required', 'numeric'],
+            'paid' => ['required', 'boolean'],
+            'note' => ['required', 'string', 'max:255'],
+            'meta' => ['required', 'string'],
+            'due_at' => ['required', 'string'],
+            'order_number' => ['required', 'string', 'max:255', 'unique:shop_orders'],
+            'owner_id' => ['required', 'integer', 'exists:owners,id'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'name' => 'Name',
+            'email' => 'Email',
+            'password' => 'Password',
+            'qty' => 'Qty',
+            'price' => 'Price',
+            'paid' => 'Paid',
+            'note' => 'Note',
+            'meta' => 'Meta',
+            'due_at' => 'Due At',
+            'order_number' => 'Order Number',
+            'owner_id' => 'Owner',
+        ];
+    }
+}
+=== app/Http/Requests/Admin/Shop/Order/UpdateOrderRequest.php
+<?php
+
+namespace App\Http\Requests\Admin\Shop\Order;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+
+class UpdateOrderRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('shop_orders')->ignore($this->route('shop_order'))],
+            'password' => ['exclude_without:password', 'confirmed', Password::defaults()],
+            'qty' => ['required', 'integer'],
+            'price' => ['required', 'numeric'],
+            'paid' => ['required', 'boolean'],
+            'note' => ['required', 'string', 'max:255'],
+            'meta' => ['required', 'string'],
+            'due_at' => ['required', 'string'],
+            'order_number' => ['required', 'string', 'max:255', Rule::unique('shop_orders')->ignore($this->route('shop_order'))],
+            'owner_id' => ['required', 'integer', 'exists:owners,id'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'name' => 'Name',
+            'email' => 'Email',
+            'password' => 'Password',
+            'qty' => 'Qty',
+            'price' => 'Price',
+            'paid' => 'Paid',
+            'note' => 'Note',
+            'meta' => 'Meta',
+            'due_at' => 'Due At',
+            'order_number' => 'Order Number',
+            'owner_id' => 'Owner',
+        ];
+    }
+}
+=== app/Http/Requests/Api/Shop/Order/StoreOrderRequest.php
+<?php
+
+namespace App\Http\Requests\Api\Shop\Order;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+
+class StoreOrderRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:shop_orders'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+            'qty' => ['required', 'integer'],
+            'price' => ['required', 'numeric'],
+            'paid' => ['required', 'boolean'],
+            'note' => ['required', 'string', 'max:255'],
+            'meta' => ['required', 'string'],
+            'due_at' => ['required', 'string'],
+            'order_number' => ['required', 'string', 'max:255', 'unique:shop_orders'],
+            'owner_id' => ['required', 'integer', 'exists:owners,id'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'name' => 'Name',
+            'email' => 'Email',
+            'password' => 'Password',
+            'qty' => 'Qty',
+            'price' => 'Price',
+            'paid' => 'Paid',
+            'note' => 'Note',
+            'meta' => 'Meta',
+            'due_at' => 'Due At',
+            'order_number' => 'Order Number',
+            'owner_id' => 'Owner',
+        ];
+    }
+}
+=== app/Http/Requests/Api/Shop/Order/UpdateOrderRequest.php
+<?php
+
+namespace App\Http\Requests\Api\Shop\Order;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+
+class UpdateOrderRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'name' => ['sometimes', 'string', 'max:255'],
+            'email' => ['sometimes', 'string', 'email', 'max:255', Rule::unique('shop_orders')->ignore($this->route('shop_order'))],
+            'password' => ['exclude_without:password', 'confirmed', Password::defaults()],
+            'qty' => ['sometimes', 'integer'],
+            'price' => ['sometimes', 'numeric'],
+            'paid' => ['sometimes', 'boolean'],
+            'note' => ['sometimes', 'string', 'max:255'],
+            'meta' => ['sometimes', 'string'],
+            'due_at' => ['sometimes', 'string'],
+            'order_number' => ['sometimes', 'string', 'max:255', Rule::unique('shop_orders')->ignore($this->route('shop_order'))],
+            'owner_id' => ['sometimes', 'integer', 'exists:owners,id'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'name' => 'Name',
+            'email' => 'Email',
+            'password' => 'Password',
+            'qty' => 'Qty',
+            'price' => 'Price',
+            'paid' => 'Paid',
+            'note' => 'Note',
+            'meta' => 'Meta',
+            'due_at' => 'Due At',
+            'order_number' => 'Order Number',
+            'owner_id' => 'Owner',
+        ];
+    }
+}
+=== app/Http/Resources/Admin/Shop/Order/OrderResource.php
+<?php
+
+namespace App\Http\Resources\Admin\Shop\Order;
+
+use App\Models\Shop\Order;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Order
+ */
+class OrderResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'qty' => $this->qty,
+            'price' => $this->price,
+            'paid' => $this->paid,
+            'note' => $this->note,
+            'meta' => $this->meta,
+            'due_at' => $this->due_at,
+            'order_number' => $this->order_number,
+            'owner_id' => $this->owner_id,
+            'created_at' => to_api_date($this->created_at),
+            'updated_at' => to_api_date($this->updated_at),
+        ];
+    }
+}
+=== app/Models/Shop/Order.php
+<?php
+
+namespace App\Models\Shop;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Order extends Model
+{
+    /** @use HasFactory<\Database\Factories\Shop\OrderFactory> */
+    use HasFactory;
+    use HasUuids;
+
+    use SoftDeletes;
+    protected $keyType = 'string';
+
+    public $incrementing = false;
+
+
+    protected $table = 'shop_orders';
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+        'qty',
+        'price',
+        'paid',
+        'note',
+        'meta',
+        'due_at',
+        'order_number',
+        'owner_id',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = ['password'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+        ];
+    }
+
+    public function lines(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Line::class);
+    }
+
+    public function owner(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Owner::class);
+    }
+}
+=== app/Policies/OrderPolicy.php
+<?php
+
+namespace App\Policies;
+
+use App\Models\User;
+use App\Models\Shop\Order;
+use Illuminate\Auth\Access\HandlesAuthorization;
+
+class OrderPolicy
+{
+    use HandlesAuthorization;
+
+    public function viewAny(User $user): bool
+    {
+        return $user->can('shop_orders.read');
+    }
+
+    public function view(User $user, Order $shop_order): bool
+    {
+        return $user->can('shop_orders.read');
+    }
+
+    public function create(User $user): bool
+    {
+        return $user->can('shop_orders.create');
+    }
+
+    public function update(User $user, Order $shop_order): bool
+    {
+        return $user->can('shop_orders.update');
+    }
+
+    public function delete(User $user, Order $shop_order): bool
+    {
+        return $user->can('shop_orders.delete');
+    }
+}
+=== database/factories/Shop/OrderFactory.php
+<?php
+
+namespace Database\Factories\Shop;
+
+use App\Models\Shop\Order;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<Order>
+ */
+class OrderFactory extends Factory
+{
+    protected $model = Order::class;
+
+    /** @return array<string, mixed> */
+    public function definition(): array
+    {
+        return [
+            'name' => fake()->name(),
+            'email' => fake()->unique()->safeEmail(),
+            'password' => fake()->word(),
+            'qty' => fake()->numberBetween(1, 1000),
+            'price' => fake()->randomFloat(2, 0, 999),
+            'paid' => fake()->boolean(),
+            'note' => fake()->paragraphs(2, true),
+            'meta' => [],
+            'due_at' => fake()->dateTime(),
+            'order_number' => fake()->word(),
+            'owner_id' => \App\Models\Shop\Owner::factory(),
+        ];
+    }
+}
+=== database/migrations/TS_create_shop_orders_table.php
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('shop_orders', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->string('name');
+            $table->string('email');
+            $table->string('password');
+            $table->integer('qty');
+            $table->decimal('price', 10, 2);
+            $table->boolean('paid');
+            $table->text('note');
+            $table->json('meta');
+            $table->dateTime('due_at');
+            $table->string('order_number');
+            $table->foreignId('owner_id')->constrained()->cascadeOnDelete();
+
+            $table->timestamps();
+            $table->softDeletes();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('shop_orders');
+    }
+};
+=== database/seeders/OrderSeeder.php
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Shop\Order;
+use Illuminate\Database\Seeder;
+
+class OrderSeeder extends Seeder
+{
+    public function run(): void
+    {
+        Order::factory()->count(10)->create();
+    }
+}
+=== resources/js/pages/Admin/Shop/Orders/Create.vue
+<script setup lang="ts">
+    import AdminLayout from '@/layouts/AdminLayout.vue';
+    import OrderForm from '@/pages/Admin/Shop/Orders/components/OrderForm.vue';
+</script>
+
+<template>
+  <AdminLayout
+    title="Orders"
+    :back-url="true"
+  >
+    <OrderForm />
+  </AdminLayout>
+</template>
+=== resources/js/pages/Admin/Shop/Orders/Edit.vue
+<script setup lang="ts">
+    import AdminLayout from '@/layouts/AdminLayout.vue';
+    import OrderForm from '@/pages/Admin/Shop/Orders/components/OrderForm.vue';
+
+    interface Props {
+        orderId: string;
+    }
+
+    defineProps<Props>();
+</script>
+
+<template>
+  <AdminLayout
+    title="Orders"
+    :subtitle="orderId"
+    :back-url="true"
+  >
+    <OrderForm :order-id="orderId" />
+  </AdminLayout>
+</template>
+=== resources/js/pages/Admin/Shop/Orders/Index.vue
+<script setup lang="ts">
+    import { DB } from '@lvntr/components/DatatableBuilder/core';
+    import { useCan } from '@/composables/useCan';
+    import { useConfirm } from '@/composables/useConfirm';
+    import { useDialog } from '@/composables/useDialog';
+    import { useRefreshBus } from '@/composables/useRefreshBus';
+    import AdminLayout from '@/layouts/AdminLayout.vue';
+    import type { Order } from '@/types';
+    import { router } from '@inertiajs/vue3';
+    import { trans } from 'laravel-vue-i18n';
+
+    import OrderForm from '@/pages/Admin/Shop/Orders/components/OrderForm.vue';
+    import shopOrders from '@/routes/shop_orders';
+    import { Button } from 'primevue';
+
+    const { can } = useCan();
+    const { confirmDelete } = useConfirm();
+    const dialog = useDialog();
+    const bus = useRefreshBus();
+
+    const REFRESH_KEY = 'shop_orders-table';
+
+    function openCreateDialog() {
+        dialog.open(OrderForm, { inDialog: true }, trans('sk-button.create'), {
+            refreshKey: REFRESH_KEY,
+        });
+    }
+
+    function openEditDialog(orderId: string) {
+        dialog.open(OrderForm, { orderId, inDialog: true }, trans('sk-button.edit'), {
+            refreshKey: REFRESH_KEY,
+        });
+    }
+
+    function deleteRecord(order: Order) {
+        confirmDelete(
+            () => {
+                router.delete(shopOrders.destroy.url(order), {
+                    onSuccess: () => bus.refresh(REFRESH_KEY),
+                });
+            },
+        );
+    }
+
+    const tableConfig = DB.table<Order>()
+        .route(shopOrders.dtApi.url())
+        .sortable(true)
+        .exportable(can('shop_orders.export') ? shopOrders.export.url() : null)
+        .addColumns(
+            DB.column<Order>().key('name'),
+            DB.column<Order>().key('email'),
+            DB.column<Order>().key('qty').label('Qty'),
+            DB.column<Order>().key('price').label('Price'),
+            DB.column<Order>().key('paid').label('Paid').tag('definition'),
+            DB.column<Order>().key('note').label('Note'),
+            DB.column<Order>().key('meta').label('Meta'),
+            DB.column<Order>().key('due_at').label('Due At'),
+            DB.column<Order>().key('order_number').label('Order Number'),
+        )
+        .addActions(
+            DB.action<Order>()
+                .icon('pi pi-pencil')
+                .severity('warn')
+                .label('sk-button.edit')
+                .handle((order) => openEditDialog(order.id)),
+        )
+        .addMenuActions(
+            DB.menuAction<Order>()
+                .label('sk-button.edit')
+                .icon('pi pi-pencil')
+                .handle((order) => openEditDialog(order.id)),
+            DB.menuAction<Order>()
+                .label('sk-button.edit_on_page')
+                .icon('pi pi-external-link')
+                .handle((order) => router.visit(shopOrders.edit.url(order))),
+            DB.menuAction<Order>()
+                .label('sk-button.delete')
+                .icon('pi pi-trash')
+                .separator()
+                .handle((order) => deleteRecord(order)),
+        )
+        .build();
+</script>
+
+<template>
+  <AdminLayout title="Orders">
+    <template #page-actions>
+      <Button
+        :label="$t('sk-button.create')"
+        icon="pi pi-plus"
+        @click="openCreateDialog"
+      />
+    </template>
+    <SkDatatable
+      :config="tableConfig"
+      :refresh-key="REFRESH_KEY"
+    />
+  </AdminLayout>
+</template>
+=== resources/js/pages/Admin/Shop/Orders/components/OrderForm.vue
+<script setup lang="ts">
+    import { FB } from '@lvntr/components/FormBuilder/core';
+    import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
+    import shopOrders from '@/routes/shop_orders';
+
+    interface Props {
+        orderId?: string | null;
+        inDialog?: boolean;
+    }
+
+    const props = withDefaults(defineProps<Props>(), {
+        orderId: null,
+        inDialog: false,
+    });
+
+    const emit = defineEmits<{
+        success: [];
+        cancel: [];
+    }>();
+
+    const formRef = ref<InstanceType<typeof SkForm>>();
+    const isEdit = computed(() => !!props.orderId);
+
+    const formConfig = computed(() => {
+        const builder = FB.form()
+            .layout('vertical')
+            .cols(2)
+            .submit({
+                url: isEdit.value ? shopOrders.update.url(props.orderId!) : shopOrders.store.url(),
+                method: isEdit.value ? 'put' : 'post',
+            })
+            .inDialog(props.inDialog)
+            .actionsPosition('bottom');
+
+        if (isEdit.value) {
+            builder.dataUrl(shopOrders.data.url(props.orderId!)).dataKey('shop_order');
+        }
+
+        return builder
+            .addFields(
+                FB.inputText().key('name'),
+                FB.inputText().key('email'),
+                FB.password().key('password').toggleMask().required(!isEdit.value).default(''),
+                FB.password().key('password_confirmation').toggleMask().required(!isEdit.value).default(''),
+                FB.inputNumber().key('qty').label('Qty'),
+                FB.inputNumber().key('price').label('Price'),
+                FB.toggleSwitch().key('paid').label('Paid'),
+                FB.textarea().key('note').label('Note'),
+                FB.inputText().key('meta').label('Meta'),
+                FB.inputText().key('due_at').label('Due At').inputType('datetime-local'),
+                FB.inputText().key('order_number').label('Order Number'),
+                FB.select().key('owner_id').label('Owner').remoteSearch(shopOrders.shop_owners.options.url()),
+            )
+            .build();
+    });
+
+    defineExpose({ reset: () => formRef.value?.reset() });
+</script>
+
+<template>
+  <SkForm
+    ref="formRef"
+    :config="formConfig"
+    @success="emit('success')"
+    @cancel="emit('cancel')"
+  />
+</template>
+=== resources/js/types/shop_order.ts
+export interface Order {
+    id: string;
+    name: string;
+    email: string;
+    qty: number;
+    price: number;
+    paid: boolean;
+    note: string;
+    meta: string;
+    due_at: string;
+    order_number: string;
+    owner_id: number;
+    created_at: string;
+    updated_at: string;
+}
+=== routes/api/shop_orders-route.php
+<?php
+
+use App\Http\Controllers\Api\Shop\OrderController;
+use Illuminate\Support\Facades\Route;
+
+Route::apiResource('shop_orders', OrderController::class);
+=== routes/web/shop_orders-route.php
+<?php
+
+use App\Http\Controllers\Admin\Shop\OrderController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('shop_orders')->name('shop_orders.')->controller(OrderController::class)->group(function () {
+    Route::get('dt', 'dtApi')->name('dtApi');
+    Route::get('export', 'export')->name('export');
+    Route::get('options/shop_owners', 'ownerOptions')->name('shop_owners.options');
+    Route::get('{shop_order}/data', 'data')->name('data');
+});
+
+Route::resource('shop_orders', OrderController::class)->except(['show']);
+=== tests/Feature/Shop/OrderTest.php
+<?php
+
+use App\Models\Shop\Order;
+
+it('can create a shop_order', function () {
+    $shop_order = Order::factory()->create();
+
+    expect($shop_order)->toBeInstanceOf(Order::class);
+    expect($shop_order->id)->not->toBeNull();
+});
+
+it('can update a shop_order', function () {
+    $shop_order = Order::factory()->create();
+
+    // TODO: update and assert changed field
+    expect($shop_order)->toBeInstanceOf(Order::class);
+});
+
+it('can delete a shop_order', function () {
+    $shop_order = Order::factory()->create();
+    $id = $shop_order->id;
+
+    $shop_order->delete();
+
+    expect(Order::find($id))->toBeNull();
+});

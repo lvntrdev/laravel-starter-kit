@@ -17,19 +17,15 @@ trait GeneratesDomainLayer
     {
         $path = $this->modelPath();
 
-        if (file_exists($path)) {
-            $this->warn("  ⏭  Model already exists: {$this->domainPath}");
+        if ($this->fileExists($path)) {
+            $this->skipFile($path, "Model already exists: {$this->domainPath}");
 
             return;
         }
 
-        $this->callSilently('make:model', ['name' => $this->domainPath, '-f' => true]);
+        $this->runModelGenerators();
 
-        if (! $this->fromMigration) {
-            $this->callSilently('make:migration', ['name' => "create_{$this->dnPSnake}_table", '--create' => $this->dnPSnake]);
-        }
-
-        $fillable = collect($this->fields)->map(fn ($f) => "        '{$f['name']}',")->implode("\n");
+        $fillable = collect($this->columnFields())->map(fn ($f) => "        '{$f['name']}',")->implode("\n");
         $tableProperty = $this->modelTable() === Str::snake($this->dnPlural)
             ? ''
             : "\n    protected \$table = '{$this->modelTable()}';\n";
@@ -50,12 +46,39 @@ trait GeneratesDomainLayer
             default => ['', '', ''],
         };
 
+        $translatable = $this->fieldsOfType('translatable');
+        $hasMedia = $this->fieldsOfType('media') !== [];
+
+        $fieldImports = ($hasMedia ? "\nuse Lvntr\\StarterKit\\Traits\\HasMediaCollections;\nuse Spatie\\MediaLibrary\\HasMedia;" : '')
+            .($translatable !== [] ? "\nuse Spatie\\Translatable\\HasTranslations;" : '');
+        $fieldTraits = ($hasMedia ? "\n    use HasMediaCollections;" : '')
+            .($translatable !== [] ? "\n    use HasTranslations;" : '');
+        $implements = $hasMedia ? ' implements HasMedia' : '';
+        $fieldProperties = '';
+
+        if ($translatable !== []) {
+            $names = collect($translatable)->map(fn (string $name) => "'{$name}'")->implode(', ');
+            $fieldProperties .= "\n    /** @var list<string> */\n    public array \$translatable = [{$names}];\n";
+        }
+
+        $hidden = [...($this->hasField('password') ? ['password'] : []), ...($hasMedia ? ['media'] : [])];
+
+        if ($hidden !== []) {
+            $why = $hasMedia ? "     * Files are sent as {field}_media; the raw relation would add disk and path details.\n     *\n" : '';
+            $names = collect($hidden)->map(fn (string $name) => "'{$name}'")->implode(', ');
+            $fieldProperties .= "\n    /**\n{$why}     * @var list<string>\n     */\n    protected \$hidden = [{$names}];\n";
+        }
+
+        if ($this->hasField('password')) {
+            $fieldProperties .= "\n    /**\n     * @return array<string, string>\n     */\n    protected function casts(): array\n    {\n        return [\n            'password' => 'hashed',\n        ];\n    }\n";
+        }
+
         $stub = "<?php\n\nnamespace {$this->modelNamespace()};\n\n"
             ."use Illuminate\\Database\\Eloquent\\Factories\\HasFactory;\n"
-            ."use Illuminate\\Database\\Eloquent\\Model;{$idImport}{$softDeleteImport}\n\n"
-            ."class {$this->dn} extends Model\n{\n"
+            ."use Illuminate\\Database\\Eloquent\\Model;{$idImport}{$softDeleteImport}{$fieldImports}\n\n"
+            ."class {$this->dn} extends Model{$implements}\n{\n"
             ."    /** @use HasFactory<\\Database\\Factories\\{$this->domainNamespace}Factory> */\n"
-            ."    use HasFactory;{$idTrait}{$softDeleteTrait}{$idMeta}\n"
+            ."    use HasFactory;{$idTrait}{$fieldTraits}{$softDeleteTrait}{$idMeta}\n"
             ."{$tableProperty}"
             ."    /**\n"
             ."     * @var list<string>\n"
@@ -63,25 +86,23 @@ trait GeneratesDomainLayer
             ."    protected \$fillable = [\n"
             ."{$fillable}\n"
             ."    ];\n"
+            ."{$fieldProperties}"
             ."}\n";
 
-        file_put_contents($path, $stub);
-        $this->line("  ✓ Model: <info>app/Models/{$this->domainPath}.php</info>");
-        $this->line($this->fromMigration ? '  ✓ Factory created (migration already exists)' : '  ✓ Migration + Factory created');
+        $this->writeFile($path, $stub);
+        $this->step("  ✓ Model: <info>app/Models/{$this->domainPath}.php</info>");
+        $this->step($this->fromMigration ? '  ✓ Factory created (migration already exists)' : '  ✓ Migration + Factory created');
     }
 
     private function populateMigration(): void
     {
-        $pattern = database_path('migrations/*_create_'.$this->dnPSnake.'_table.php');
-        $files = glob($pattern);
+        $path = $this->findMigration();
 
-        if (empty($files)) {
+        if ($path === null) {
             $this->warn('  ⏭  Migration file not found, create manually.');
 
             return;
         }
-
-        $path = end($files);
 
         $idColumn = match ($this->idType) {
             'uuid' => "            \$table->uuid('id')->primary();",
@@ -89,7 +110,9 @@ trait GeneratesDomainLayer
             default => '            $table->id();',
         };
 
-        $fieldColumns = collect($this->fields)
+        // applyRelationsToMigration() adds the foreign keys, with their constraint.
+        $fieldColumns = collect($this->columnFields())
+            ->reject(fn (array $f): bool => isset($this->foreignKeys[$f['name']]))
             ->map(fn ($f) => $this->buildMigrationColumn($f))
             ->implode("\n");
 
@@ -117,8 +140,8 @@ trait GeneratesDomainLayer
             ."    }\n"
             ."};\n";
 
-        file_put_contents($path, $content);
-        $this->line('  ✓ Migration dolduruldu: <info>'.basename($path).'</info>');
+        $this->writeFile($path, $content);
+        $this->step('  ✓ Migration dolduruldu: <info>'.basename($path).'</info>');
     }
 
     private function buildMigrationColumn(array $field): string
@@ -135,7 +158,7 @@ trait GeneratesDomainLayer
             'boolean' => "\$table->boolean('{$name}')",
             'text' => "\$table->text('{$name}')",
             'longText' => "\$table->longText('{$name}')",
-            'json' => "\$table->json('{$name}')",
+            'json', 'translatable' => "\$table->json('{$name}')",
             'date' => "\$table->date('{$name}')",
             'dateTime' => "\$table->dateTime('{$name}')",
             'timestamp' => "\$table->timestamp('{$name}')",
@@ -151,22 +174,35 @@ trait GeneratesDomainLayer
         $namespace = $this->domainClassNamespace('DTOs');
 
         $params = collect($this->fields)->map(fn ($f) => "        public {$this->phpType($f['type'])} \${$f['name']},")->implode("\n");
-        $from = collect($this->fields)->map(fn ($f) => "            {$f['name']}: \$data['{$f['name']}'],")->implode("\n");
-        $to = collect($this->fields)->map(fn ($f) => "            '{$f['name']}' => \$this->{$f['name']},")->implode("\n");
+        $from = collect($this->fields)->map(fn ($f) => "            {$f['name']}: ".($f['type'] === 'media'
+            ? "array_key_exists('{$f['name']}', \$data) ? (\$data['{$f['name']}'] ?? []) : null,"
+            : "\$data['{$f['name']}'],"))->implode("\n");
+        $to = collect($this->columnFields())->map(fn ($f) => "            '{$f['name']}' => \$this->{$f['name']},")->implode("\n");
+
+        $uploadImport = $this->fieldsOfType('media') === [] ? '' : "\nuse Illuminate\\Http\\UploadedFile;";
+        $paramDocs = collect($this->fields)
+            ->map(fn ($f) => match ($f['type']) {
+                'translatable' => "     * @param  array<string, string|null>  \${$f['name']}  locale => text",
+                'media' => "     * @param  array<int, UploadedFile|int|string>|null  \${$f['name']}  ids to keep and new files; null leaves the files alone, [] removes all",
+                default => null,
+            })
+            ->filter()
+            ->implode("\n");
+        $constructorDoc = $paramDocs === '' ? '' : "    /**\n{$paramDocs}\n     */\n";
 
         $stub = <<<PHP
 <?php
 
 namespace {$namespace};
 
-use App\Domain\Shared\DTOs\BaseDTO;
+use App\Domain\Shared\DTOs\BaseDTO;{$uploadImport}
 
 /**
  * Data Transfer Object for {$this->dn}.
  */
 readonly class {$this->dn}DTO extends BaseDTO
 {
-    public function __construct(
+{$constructorDoc}    public function __construct(
 {$params}
     ) {}
 
@@ -193,7 +229,7 @@ readonly class {$this->dn}DTO extends BaseDTO
 PHP;
 
         $this->putFile($path, $stub);
-        $this->line("  ✓ DTO: <info>app/Domain/{$this->domainPath}/DTOs/{$this->dn}DTO.php</info>");
+        $this->step("  ✓ DTO: <info>app/Domain/{$this->domainPath}/DTOs/{$this->dn}DTO.php</info>");
     }
 
     private function createActions(): void
@@ -208,6 +244,26 @@ PHP;
 
         // ── CREATE ────────────────────────────────────────────────────
         $cimp = $ev ? "\nuse {$eventsNamespace}\\{$this->dn}Created;" : '';
+        $dbImport = '';
+        $createBody = "\$model = {$this->dn}::create(\$dto->toArray());";
+        $updateBody = '$model->update($data);';
+        $media = $this->fieldsOfType('media');
+
+        if ($media !== []) {
+            $dbImport = "\nuse Illuminate\\Support\\Facades\\DB;";
+            $sync = fn (string $indent): string => collect($media)
+                ->map(fn (string $name) => "\n\n{$indent}if (\$dto->{$name} !== null) {\n{$indent}    \$model->syncMediaCollection('{$name}', \$dto->{$name});\n{$indent}}")
+                ->implode('');
+
+            $createBody = "\$model = DB::transaction(function () use (\$dto): {$this->dn} {\n            {$createBody}"
+                .$sync('            ')
+                ."\n\n            return \$model->load('media');\n        });";
+            // A removed file leaves the disk after the commit, so a failed upload rolls everything back.
+            $updateBody = "DB::transaction(function () use (\$model, \$dto, \$data): void {\n            {$updateBody}"
+                .$sync('            ')
+                ."\n        });\n";
+        }
+
         $cdisp = $ev ? "\n\n        {$this->dn}Created::dispatch(\$model, auth()->id());" : '';
 
         $this->putFile("{$dir}/Create{$this->dn}Action.php", <<<PHP
@@ -217,7 +273,7 @@ namespace {$namespace};
 
 use App\Domain\Shared\Actions\BaseAction;
 use {$dtoNamespace}\\{$this->dn}DTO;{$cimp}
-use {$modelClass};
+use {$modelClass};{$dbImport}
 
 /**
  * Action: Create a new {$this->dnSnake}.
@@ -226,7 +282,7 @@ class Create{$this->dn}Action extends BaseAction
 {
     public function execute({$this->dn}DTO \$dto): {$this->dn}
     {
-        \$model = {$this->dn}::create(\$dto->toArray());{$cdisp}
+        {$createBody}{$cdisp}
 
         return \$model;
     }
@@ -234,15 +290,38 @@ class Create{$this->dn}Action extends BaseAction
 PHP);
 
         // ── UPDATE ────────────────────────────────────────────────────
+        // The `hashed` cast refuses a hash made with other hashing settings.
+        $keepPassword = $this->hasField('password') ? <<<'KEEP'
+
+
+        // An unchanged password comes back as the stored hash.
+        if ($data['password'] === $model->password) {
+            unset($data['password']);
+        }
+KEEP.($ev ? "\n" : '') : '';
         $uimp = $ev ? "\nuse {$eventsNamespace}\\{$this->dn}Updated;" : '';
-        $utrack = $ev ? <<<'TRACK'
+        $utrack = match (true) {
+            ! $ev => '',
+            $this->fieldsOfType('translatable') === [] => <<<'TRACK'
 
         $changedFields = array_keys(array_filter(
             $data,
             fn ($value, $key) => $model->getAttribute($key) !== $value,
             ARRAY_FILTER_USE_BOTH,
         ));
-TRACK : '';
+TRACK,
+            // An empty text is stored but not returned by getTranslations(), so it is compared as ''.
+            default => <<<'TRACK'
+
+        $changedFields = array_keys(array_filter(
+            $data,
+            fn ($value, $key) => $model->isTranslatableAttribute($key)
+                ? array_diff_assoc(array_map(strval(...), $value), $model->getTranslations($key) + array_fill_keys(array_keys($value), '')) !== []
+                : $model->getAttribute($key) !== $value,
+            ARRAY_FILTER_USE_BOTH,
+        ));
+TRACK,
+        };
         $udisp = $ev ? "\n\n        if (! empty(\$changedFields)) {\n            {$this->dn}Updated::dispatch(\$model, \$changedFields, auth()->id());\n        }" : '';
 
         $this->putFile("{$dir}/Update{$this->dn}Action.php", <<<PHP
@@ -252,7 +331,7 @@ namespace {$namespace};
 
 use App\Domain\Shared\Actions\BaseAction;
 use {$dtoNamespace}\\{$this->dn}DTO;{$uimp}
-use {$modelClass};
+use {$modelClass};{$dbImport}
 
 /**
  * Action: Update an existing {$this->dnSnake}.
@@ -261,9 +340,9 @@ class Update{$this->dn}Action extends BaseAction
 {
     public function execute({$this->dn} \$model, {$this->dn}DTO \$dto): {$this->dn}
     {
-        \$data = \$dto->toArray();{$utrack}
+        \$data = \$dto->toArray();{$keepPassword}{$utrack}
 
-        \$model->update(\$data);
+        {$updateBody}
         \$model->refresh();{$udisp}
 
         return \$model;
@@ -314,7 +393,7 @@ class Delete{$this->dn}Action extends BaseAction
 }
 PHP);
 
-        $this->line('  ✓ Actions: <info>Create, Update, Delete</info>');
+        $this->step('  ✓ Actions: <info>Create, Update, Delete</info>');
     }
 
     private function createEvents(): void
@@ -392,7 +471,7 @@ class {$this->dn}Deleted
 }
 PHP);
 
-        $this->line('  ✓ Events: <info>Created, Updated, Deleted</info>');
+        $this->step('  ✓ Events: <info>Created, Updated, Deleted</info>');
     }
 
     private function createListeners(): void
@@ -430,7 +509,7 @@ class Log{$this->dn}{$event} implements ShouldQueue
 PHP);
         }
 
-        $this->line('  ✓ Listeners: <info>LogCreated, LogUpdated, LogDeleted</info>');
+        $this->step('  ✓ Listeners: <info>LogCreated, LogUpdated, LogDeleted</info>');
     }
 
     private function createDatatableQuery(): void
@@ -440,8 +519,70 @@ PHP);
         $modelClass = $this->modelClass();
         $resourceNs = $this->adminResourceNamespace();
 
-        $fieldNames = collect($this->fields)->map(fn ($f) => "'{$f['name']}'")->implode(', ');
-        $sortableFields = collect($this->fields)->map(fn ($f) => "'{$f['name']}'")->implode(', ');
+        $fields = $this->datatableFields();
+        $list = fn (string $use, array $before, array $after = []): string => implode(', ', [...$before, ...array_column($fields, $use), ...$after]);
+        $searchable = $list('search', ["'id'"]);
+        $sortable = $list('sort', ["'id'"], ["'created_at'"]);
+        $columns = $list('column', [], in_array('created_at', array_column($this->fields, 'name'), true) ? [] : ["['key' => 'created_at', 'label' => 'sk-common.created_at']"]);
+
+        // The table shows every published column, and --no-vue-fields asks for only the id.
+        if (! $this->withVueFields) {
+            $columns = "'id'";
+        }
+
+        $kitImports = $this->fieldsOfType('translatable') === []
+            ? ''
+            : "\nuse Lvntr\\StarterKit\\Support\\ContentLocales;\nuse Lvntr\\StarterKit\\Support\\TranslatableQueryHelpers;";
+
+        $table = <<<PHP
+        return DatatableQueryBuilder::for({$this->dn}::query())
+            ->searchable([{$searchable}])
+            ->sortable([{$sortable}])
+PHP;
+
+        if ($this->withExport) {
+            $exportImports = "\nuse Lvntr\\StarterKit\\Http\\Responses\\DatatableQueryBuilder as PackageDatatableQueryBuilder;{$kitImports}"
+                ."\nuse Symfony\\Component\\HttpFoundation\\StreamedResponse;";
+            $methods = <<<PHP
+    public function response(): ApiResponse
+    {
+        return \$this->builder()->response();
+    }
+
+    /**
+     * Stream the table as a CSV download, with the same filters and sort as response().
+     */
+    public function export(): StreamedResponse
+    {
+        return \$this->builder()->export('{$this->dnPSnake}');
+    }
+
+    /**
+     * The table definition. Typed to the package class because
+     * DatatableQueryBuilder::for() returns that class, not the App\ one.
+     */
+    public function builder(): PackageDatatableQueryBuilder
+    {
+{$table}
+            ->columns([{$columns}])
+            ->filterable([])
+            ->defaultSort('-created_at')
+            ->resource({$this->dn}Resource::class);
+    }
+PHP;
+        } else {
+            $exportImports = $kitImports;
+            $methods = <<<PHP
+    public function response(): ApiResponse
+    {
+{$table}
+            ->filterable([])
+            ->defaultSort('-created_at')
+            ->resource({$this->dn}Resource::class)
+            ->response();
+    }
+PHP;
+        }
 
         $this->putFile("{$dir}/{$this->dn}DatatableQuery.php", <<<PHP
 <?php
@@ -451,24 +592,43 @@ namespace {$namespace};
 use {$resourceNs}\\{$this->dn}Resource;
 use App\Http\Responses\ApiResponse;
 use App\Http\Responses\DatatableQueryBuilder;
-use {$modelClass};
+use {$modelClass};{$exportImports}
 
 class {$this->dn}DatatableQuery
 {
-    public function response(): ApiResponse
-    {
-        return DatatableQueryBuilder::for({$this->dn}::query())
-            ->searchable(['id', {$fieldNames}])
-            ->sortable(['id', {$sortableFields}, 'created_at'])
-            ->filterable([])
-            ->defaultSort('-created_at')
-            ->resource({$this->dn}Resource::class)
-            ->response();
-    }
+{$methods}
 }
 PHP);
 
-        $this->line("  ✓ DatatableQuery: <info>app/Domain/{$this->domainPath}/Queries/{$this->dn}DatatableQuery.php</info>");
+        $this->step("  ✓ DatatableQuery: <info>app/Domain/{$this->domainPath}/Queries/{$this->dn}DatatableQuery.php</info>");
+    }
+
+    /**
+     * How each field appears in the datatable query, as PHP source: the one source
+     * of its searchable(), sortable() and columns() lists.
+     *
+     * @return list<array{search: string, sort: string, column: string}>
+     */
+    private function datatableFields(): array
+    {
+        return collect($this->columnFields())
+            // A foreign key is a bare id, which says nothing in a table.
+            ->reject(fn (array $field): bool => $field['name'] === 'password' || isset($this->foreignKeys[$field['name']]))
+            ->map(fn (array $field): array => $field['type'] === 'translatable'
+                ? [
+                    'search' => $this->translatableSearch($field['name']),
+                    'sort' => "TranslatableQueryHelpers::currentSort('{$field['name']}')",
+                    'column' => "['key' => '{$field['name']}_current', 'label' => '{$this->attributeLabel($field['name'])}']",
+                ]
+                : array_fill_keys(['search', 'sort', 'column'], "'{$field['name']}'"))
+            ->values()
+            ->all();
+    }
+
+    /** searchable() entry of a translatable column: its text in every language, not the raw JSON. */
+    private function translatableSearch(string $name): string
+    {
+        return "...array_map(fn (string \$locale): string => \"{$name}->{\$locale}\", ContentLocales::keys())";
     }
 
     private function registerInServiceProvider(): void
@@ -487,13 +647,13 @@ PHP);
         $logUpdatedAlias = $this->providerAlias('LogUpdated');
         $logDeletedAlias = $this->providerAlias('LogDeleted');
 
-        if (! file_exists($path)) {
+        if (! $this->fileExists($path)) {
             $this->warn('  ⏭  DomainServiceProvider not found');
 
             return;
         }
 
-        $content = file_get_contents($path);
+        $content = $this->readFile($path);
         $imports = [
             "use {$eventsNamespace}\\{$this->dn}Created as {$createdEventAlias};",
             "use {$eventsNamespace}\\{$this->dn}Deleted as {$deletedEventAlias};",
@@ -518,7 +678,7 @@ PHP);
 
         $content = $this->ensureBootLines($content, $eventLines);
 
-        file_put_contents($path, $content);
-        $this->line('  ✓ DomainServiceProvider: <info>events registered</info>');
+        $this->writeFile($path, $content);
+        $this->step('  ✓ DomainServiceProvider: <info>events registered</info>');
     }
 }

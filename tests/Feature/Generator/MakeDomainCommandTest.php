@@ -290,7 +290,7 @@ it('belongsTo relation adds foreignId column to migration', function () {
     expect($content)->toContain('constrained()');
 });
 
-// ── morphTo migration morphs() ─────────────────────────────────────────────
+// ── morphTo migration nullableMorphs() ─────────────────────────────────────────────
 
 it('morphTo relation adds morphs column to migration', function () {
     $args = array_merge(baseArgs('Tag', 'label:string'), ['--relations' => 'morphTo:taggable']);
@@ -303,7 +303,7 @@ it('morphTo relation adds morphs column to migration', function () {
     expect($migrations)->not->toBeEmpty();
 
     $content = file_get_contents($migrations[0]);
-    expect($content)->toContain("morphs('taggable')");
+    expect($content)->toContain("nullableMorphs('taggable')");
 });
 
 // ── Idempotency ────────────────────────────────────────────────────────────
@@ -412,7 +412,7 @@ it('generates policy checks for the read ability the kit seeds', function () {
         ->and($policy)->not->toContain('.view');
 });
 
-it('full Vue mode passes the edit page the id prop it declares and registers no show route', function () {
+it('full Vue mode passes the edit page the id prop it declares and registers no show route', function (string $idType, string $cast, string $tsType, string $subtitle) {
     $dir = bootGeneratorTree();
 
     $this->artisan('make:sk-domain', array_merge(baseArgs('BlogPost'), [
@@ -420,19 +420,29 @@ it('full Vue mode passes the edit page the id prop it declares and registers no 
         '--admin' => true,
         '--vue' => 'full',
         '--vue-fields' => true,
+        '--id-type' => $idType,
     ]))
         ->expectsConfirmation('Proceed with this configuration?', 'yes')
         ->assertSuccessful();
 
     $controller = file_get_contents($dir.'/app/Http/Controllers/Admin/BlogPostController.php');
-    $edit = file_get_contents($dir.'/resources/js/pages/Admin/BlogPosts/Edit.vue');
+    $pages = $dir.'/resources/js/pages/Admin/BlogPosts';
+    $edit = file_get_contents($pages.'/Edit.vue');
 
-    expect($controller)->toContain("'blogPostId' => (string) \$blog_post->id,")
+    expect($controller)->toContain("'blogPostId' => {$cast} \$blog_post->id,")
         ->and($controller)->not->toContain('function show(')
         ->and(file_get_contents($dir.'/routes/web/blog_posts-route.php'))->toContain("->except(['show']);")
-        ->and($edit)->toContain('blogPostId: string;')
-        ->and($edit)->toContain('<BlogPostForm :blog-post-id="blogPostId" />');
-});
+        ->and($edit)->toContain("blogPostId: {$tsType};")
+        ->and($edit)->toContain(":subtitle=\"{$subtitle}\"")
+        ->and($edit)->toContain('<BlogPostForm :blog-post-id="blogPostId" />')
+        // The route helpers take the key as the type it has in the database.
+        ->and(file_get_contents($pages.'/components/BlogPostForm.vue'))->toContain("blogPostId?: {$tsType} | null;")
+        ->and(file_get_contents($pages.'/Index.vue'))->toContain("openEditDialog(blogPostId: {$tsType})")
+        ->and(file_get_contents($dir.'/resources/js/types/blog_post.ts'))->toContain("    id: {$tsType};");
+})->with([
+    'integer key' => ['id', '(int)', 'number', 'String(blogPostId)'],
+    'uuid key' => ['uuid', '(string)', 'string', 'blogPostId'],
+]);
 
 it('belongsTo picks the foreign key column type from the related model key', function (string $trait, string $method) {
     $dir = bootGeneratorTree();

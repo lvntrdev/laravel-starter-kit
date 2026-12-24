@@ -2,11 +2,17 @@
 
 namespace Lvntr\StarterKit\Console\Commands\Concerns\MakeDomain;
 
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Lvntr\StarterKit\Console\Commands\MakeDomainCommand;
+use ReflectionClass;
+use Throwable;
 
 /**
  * The opt-in parts: policy, factory, seeder, test, permissions and relations.
@@ -64,7 +70,7 @@ class {$this->dn}Policy
 PHP;
 
         $this->putFile($path, $stub);
-        $this->line("  ✓ Policy: <info>app/Policies/{$this->dn}Policy.php</info>");
+        $this->step("  ✓ Policy: <info>app/Policies/{$this->dn}Policy.php</info>");
     }
 
     private function createFactory(): void
@@ -75,9 +81,12 @@ PHP;
         $factoryNamespace = rtrim('Database\\Factories\\'.$this->domainDirectoryNamespace(), '\\');
         $modelNamespace = "App\\Models\\{$this->domainNamespace}";
 
-        $fakeFields = collect($this->fields)
-            ->map(fn ($f) => "            '{$f['name']}' => {$this->fakeExpression($f)},")
+        $fakeFields = collect($this->columnFields())
+            ->map(fn ($f) => "            '{$f['name']}' => ".(isset($this->foreignKeys[$f['name']])
+                ? "\\{$this->relatedClass($this->foreignKeys[$f['name']])}::factory()"
+                : $this->fakeExpression($f)).',')
             ->implode("\n");
+        $localesImport = $this->fieldsOfType('translatable') === [] ? '' : "\nuse Lvntr\\StarterKit\\Support\\ContentLocales;";
 
         $stub = <<<PHP
 <?php
@@ -85,7 +94,7 @@ PHP;
 namespace {$factoryNamespace};
 
 use {$modelNamespace};
-use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Factories\Factory;{$localesImport}
 
 /**
  * @extends Factory<{$this->dn}>
@@ -106,14 +115,65 @@ PHP;
 
         // make:model -f already generated a default factory; --with-factory
         // overwrites it with a field-aware version.
-        $dir = dirname($path);
+        $this->writeFile($path, $stub);
+        $this->step("  ✓ Factory: <info>database/factories/{$this->domainPath}Factory.php</info>");
+        $this->warnAboutEmptyRelatedFactories();
+    }
 
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
+    /** The generated factory creates its related records, which fails on a required column nobody fills. */
+    private function warnAboutEmptyRelatedFactories(): void
+    {
+        foreach (array_unique($this->foreignKeys) as $related) {
+            $class = $this->relatedClass($related);
+
+            if (! is_subclass_of($class, Model::class)) {
+                continue;
+            }
+
+            if (! method_exists($class, 'factory') || $this->factoryIsEmpty($class)) {
+                $this->warn("  ⚠  {$this->dn}Factory creates a {$related}, but {$related} has no factory that fills its columns. Complete that factory before you use this one.");
+            }
+        }
+    }
+
+    /**
+     * Whether the model's factory is missing or the one Laravel generates, which
+     * fills nothing. The factory is read, never created: its configure() and
+     * definition() may write records, even in a dry run.
+     *
+     * @param  class-string<Model>  $class
+     */
+    private function factoryIsEmpty(string $class): bool
+    {
+        $model = new ReflectionClass($class);
+        $trait = (new ReflectionClass(HasFactory::class))->getFileName();
+
+        foreach (['factory', 'newFactory'] as $method) {
+            if (! $model->hasMethod($method) || $model->getMethod($method)->getFileName() !== $trait) {
+                // The model builds its factory itself; which one cannot be told without running it.
+                return false;
+            }
         }
 
-        file_put_contents($path, $stub);
-        $this->line("  ✓ Factory: <info>database/factories/{$this->domainPath}Factory.php</info>");
+        try {
+            // The order of HasFactory::newFactory().
+            $useFactory = $model->getAttributes(UseFactory::class)[0] ?? null;
+            $factory = $model->getStaticPropertyValue('factory', null)
+                ?? $useFactory?->newInstance()->factoryClass
+                ?? Factory::resolveFactoryName($class);
+        } catch (Throwable) {
+            // The application's own name resolver does not know the model.
+            return true;
+        }
+
+        if (! class_exists($factory)) {
+            return true;
+        }
+
+        $file = (new ReflectionClass($factory))->getFileName();
+
+        return $file !== false && is_file($file)
+            && preg_match('/function\s+definition\s*\([^{]*\{\s*return\s*\[\s*\];/', php_strip_whitespace($file)) === 1;
     }
 
     private function createSeeder(): void
@@ -139,7 +199,7 @@ class {$this->dn}Seeder extends Seeder
 PHP;
 
         $this->putFile($path, $stub);
-        $this->line("  ✓ Seeder: <info>database/seeders/{$this->dn}Seeder.php</info>");
+        $this->step("  ✓ Seeder: <info>database/seeders/{$this->dn}Seeder.php</info>");
     }
 
     private function createTest(): void
@@ -180,7 +240,7 @@ it('can delete a {$v}', function () {
 PHP;
 
         $this->putFile($path, $stub);
-        $this->line("  ✓ Test: <info>tests/Feature/{$this->domainPath}Test.php</info>");
+        $this->step("  ✓ Test: <info>tests/Feature/{$this->domainPath}Test.php</info>");
     }
 
     /**
@@ -195,16 +255,20 @@ PHP;
     {
         $path = config_path('permission-resources.php');
 
-        if (! file_exists($path)) {
+        if (! $this->fileExists($path)) {
             $this->warn('  ⏭  config/permission-resources.php not found');
 
             return;
         }
 
-        $content = file_get_contents($path);
+        $content = $this->readFile($path);
 
         if (str_contains($content, "'{$this->dnPSnake}' =>")) {
-            $this->warn("  ⏭  '{$this->dnPSnake}' already registered in permission-resources.php");
+            $this->skipFile($path, "'{$this->dnPSnake}' already registered in permission-resources.php");
+
+            if ($this->withExport) {
+                $this->warnAboutMissingExportAbility($path);
+            }
 
             return;
         }
@@ -227,8 +291,28 @@ PHP;
             1,
         );
 
-        file_put_contents($path, $content);
-        $this->line("  ✓ Permissions: <info>config/permission-resources.php</info> ('{$this->dnPSnake}' registered, not yet assigned to a role)");
+        $this->writeFile($path, $content);
+        $this->step("  ✓ Permissions: <info>config/permission-resources.php</info> ('{$this->dnPSnake}' registered, not yet assigned to a role)");
+    }
+
+    /**
+     * An existing entry is the operator's own, so it is not edited: say what to add
+     * when the ability list it carries would leave `{resource}.export` unseeded.
+     */
+    private function warnAboutMissingExportAbility(string $path): void
+    {
+        $resources = (require $path)['resources'] ?? [];
+        $registered = array_key_exists($this->dnPSnake, $resources);
+        $abilities = $resources[$this->dnPSnake] ?? null;
+
+        // Like PermissionEnum::allFor(): null and an empty list both mean every ability.
+        if ($registered && (! $abilities || in_array('export', $abilities, true))) {
+            return;
+        }
+
+        $this->warn($registered
+            ? "  ⚠  '{$this->dnPSnake}' has no 'export' ability. Add 'export' to its list under 'resources' in config/permission-resources.php, then run: php artisan sk:seed-permissions"
+            : "  ⚠  '{$this->dnPSnake}' is not listed under 'resources' in config/permission-resources.php. Add '{$this->dnPSnake}' => null there, then run: php artisan sk:seed-permissions");
     }
 
     /**
@@ -253,6 +337,151 @@ PHP;
     }
 
     /**
+     * Give every belongsTo relation its column as a field: without it the
+     * generated forms and requests cannot save a record.
+     */
+    private function addForeignKeyFields(): void
+    {
+        foreach ($this->relations as $relation) {
+            if ($relation['type'] !== 'belongsTo') {
+                continue;
+            }
+
+            $column = "{$relation['name']}_id";
+            $index = array_search($column, array_column($this->fields, 'name'), true);
+
+            // An existing table is not changed, so a column it lacks must not be written to.
+            if ($index === false && $this->fromMigration) {
+                continue;
+            }
+
+            $this->fields[$index === false ? count($this->fields) : $index] = [
+                'name' => $column,
+                'type' => $this->foreignKeyMethodOf($column, $relation['related']) === 'foreignId' ? 'unsignedBigInteger' : 'string',
+            ];
+            $this->foreignKeys[$column] = $relation['related'];
+        }
+    }
+
+    /**
+     * Class of a related model. A nested model lives in App\Models\{Sub}, but can
+     * point at a top-level one.
+     */
+    private function relatedClass(string $related): string
+    {
+        return class_exists("App\\Models\\{$related}") ? "App\\Models\\{$related}" : "{$this->modelNamespace()}\\{$related}";
+    }
+
+    /** Table of a related model; one that does not exist yet gets Laravel's default name. */
+    private function relatedTable(string $related): string
+    {
+        $class = $this->relatedClass($related);
+
+        return is_subclass_of($class, Model::class) ? (new $class)->getTable() : Str::snake(Str::pluralStudly($related));
+    }
+
+    /** Primary key of a related model; one that does not exist yet gets `id`. */
+    private function relatedKey(string $related): string
+    {
+        $class = $this->relatedClass($related);
+
+        return is_subclass_of($class, Model::class) ? (new $class)->getKeyName() : 'id';
+    }
+
+    /** Resource name of a related model, as its own module has it: the table may be called otherwise. */
+    private function relatedResource(string $related): string
+    {
+        $segments = explode('\\', Str::after($this->relatedClass($related), 'App\\Models\\'));
+
+        return Str::plural(implode('_', array_map(Str::snake(...), $segments)));
+    }
+
+    /**
+     * What the form's select of each belongsTo relation reads its options from,
+     * by resource: the controller method and its name. Empty without generated forms.
+     *
+     * The route is named {resource}.{related resource}.options, so it needs the
+     * related resource's own `read` permission.
+     *
+     * @return array<string, array{action: string, method: string}>
+     */
+    private function relationOptions(): array
+    {
+        if (! $this->withAdmin || $this->vueMode !== 'full' || ! $this->withVueFields) {
+            return [];
+        }
+
+        $options = [];
+
+        foreach ($this->foreignKeys as $related) {
+            $resource = $this->relatedResource($related);
+            $key = $this->relatedKey($related);
+            $value = $key === 'id' ? '' : "\n            value: '{$key}',";
+            $class = '\\'.$this->relatedClass($related);
+            $action = Str::camel($related).'Options';
+            $note = 'Narrow the query if some records must stay hidden.';
+
+            if ($related === 'User') {
+                $note = 'Lists the users the Users table shows.';
+                $query = "\\App\\Domain\\User\\Queries\\UserDatatableQuery::applyVisibilityScope({$class}::query(), request()->user())->orderBy('first_name')";
+                [$search, $label] = ["'first_name', 'last_name', 'email'", 'full_name'];
+            } else {
+                $label = $this->labelColumn($related);
+                $translatable = $this->isTranslatable($related, $label);
+                $query = "{$class}::query()->orderBy('".($translatable ? $key : $label)."')";
+                $search = $translatable ? $this->translatableSearch($label) : "'{$label}'";
+                $note .= $label === $key ? "\n     * TODO: no name column was found; set `search` and `label`, or the select shows ids." : '';
+            }
+
+            $options[$resource] = ['action' => $action, 'method' => <<<METHOD
+
+    /**
+     * Options of the {$this->attributeLabel(Str::snake($related).'_id')} select. Gated by {$resource}.read.
+     * {$note}
+     */
+    public function {$action}(): ApiResponse
+    {
+        return to_api(RemoteOptions::from(
+            {$query},
+            search: [{$search}],
+            label: '{$label}',{$value}
+        ));
+    }
+
+METHOD];
+        }
+
+        return $options;
+    }
+
+    /** The column that names a record of the related model; its key when there is none. */
+    private function labelColumn(string $related): string
+    {
+        try {
+            $types = array_column(Schema::getColumns($this->relatedTable($related)), 'type_name', 'name');
+        } catch (Throwable) {
+            $types = [];
+        }
+
+        foreach (self::LABEL_COLUMNS as $column) {
+            // A json column is only text when the model translates it.
+            if (isset($types[$column]) && ($this->isTranslatable($related, $column) || ! in_array(strtolower($types[$column]), ['json', 'jsonb'], true))) {
+                return $column;
+            }
+        }
+
+        return $this->relatedKey($related);
+    }
+
+    /** Asks the model: SQLite and MariaDB report a json column as text. */
+    private function isTranslatable(string $related, string $column): bool
+    {
+        $class = $this->relatedClass($related);
+
+        return method_exists($class, 'isTranslatableAttribute') && (new $class)->isTranslatableAttribute($column);
+    }
+
+    /**
      * Apply relation methods to the generated model and (for belongsTo) add FK
      * columns to the migration file.
      */
@@ -266,20 +495,29 @@ PHP;
     {
         $modelPath = $this->modelPath();
 
-        if (! file_exists($modelPath)) {
+        if (! $this->fileExists($modelPath)) {
             $this->warn('  ⏭  Model file not found — cannot inject relations.');
 
             return;
         }
 
-        $content = file_get_contents($modelPath);
+        $content = $this->readFile($modelPath);
         $methods = [];
         $imports = [];
 
         foreach ($this->relations as $rel) {
+            // The model of an earlier run, or one the operator wrote.
+            if (preg_match("/function\s+{$rel['name']}\s*\(/i", $content) === 1) {
+                continue;
+            }
+
             [$method, $import] = $this->buildRelationMethod($rel);
             $methods[] = $method;
             $imports[] = $import;
+        }
+
+        if ($methods === []) {
+            return;
         }
 
         // Add missing use imports before the class declaration
@@ -298,8 +536,8 @@ PHP;
         $methodsBlock = "\n".implode("\n\n", $methods)."\n";
         $content = preg_replace('/\}\s*$/', $methodsBlock."}\n", $content) ?? $content;
 
-        file_put_contents($modelPath, $content);
-        $this->line('  ✓ Relations injected into: <info>app/Models/'.str_replace(app_path('Models/').'/', '', $modelPath).'</info>');
+        $this->writeFile($modelPath, $content);
+        $this->step('  ✓ Relations injected into: <info>app/Models/'.str_replace(app_path('Models/').'/', '', $modelPath).'</info>');
     }
 
     /**
@@ -312,21 +550,23 @@ PHP;
     {
         $type = $rel['type'];
         $related = $rel['related'];
+        $class = $this->relatedClass($related);
 
-        // A nested model lives in App\Models\{Sub}; a bare `User::class` there
-        // would mean App\Models\{Sub}\User.
-        if ($this->domainDirectoryNamespace() !== '' && class_exists("App\\Models\\{$related}")) {
-            $related = "\\App\\Models\\{$related}";
+        // In a nested model a bare `User::class` would mean App\Models\{Sub}\User.
+        if ($class !== "{$this->modelNamespace()}\\{$related}") {
+            $related = "\\{$class}";
         }
 
         $name = $rel['name'];
+        // Eloquent would derive the column from the related key's name.
+        $foreignKey = $type === 'belongsTo' && $this->relatedKey($rel['related']) !== 'id' ? ", '{$name}_id'" : '';
 
         return match ($type) {
             'belongsTo' => [
                 <<<PHP
     public function {$name}(): \\Illuminate\\Database\\Eloquent\\Relations\\BelongsTo
     {
-        return \$this->belongsTo({$related}::class);
+        return \$this->belongsTo({$related}::class{$foreignKey});
     }
 PHP,
                 'use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;',
@@ -356,7 +596,8 @@ PHP,
     /**
      * Add FK columns and morph columns to the generated migration file.
      * Only belongsTo adds a foreign key column. hasMany does not (FK is on the other side).
-     * morphTo adds a morphs() column pair.
+     * morphTo adds a nullableMorphs() column pair: the target is a class name, so the
+     * forms do not ask for it and the application sets it.
      */
     private function applyRelationsToMigration(): void
     {
@@ -364,28 +605,33 @@ PHP,
             return; // migration was pre-existing — do not touch it
         }
 
-        $pattern = database_path('migrations/*_create_'.$this->dnPSnake.'_table.php');
-        $files = glob($pattern);
+        $migPath = $this->findMigration();
 
-        if (empty($files)) {
+        if ($migPath === null) {
             return;
         }
 
-        $migPath = end($files);
-        $content = file_get_contents($migPath);
+        $content = $this->readFile($migPath);
         $extra = '';
 
         foreach ($this->relations as $rel) {
             if ($rel['type'] === 'belongsTo') {
                 $fkColumn = Str::snake($rel['related']).'_id';
-                $line = "            \$table->{$this->foreignKeyMethod($rel['related'])}('{$fkColumn}')->constrained()->cascadeOnDelete();";
+                $table = $this->relatedTable($rel['related']);
+                $key = $this->relatedKey($rel['related']);
+                $table = match (true) {
+                    $key !== 'id' => "'{$table}', '{$key}'",
+                    $table === Str::plural(Str::snake($rel['related'])) => '',
+                    default => "'{$table}'",
+                };
+                $line = "            \$table->{$this->foreignKeyMethod($rel['related'])}('{$fkColumn}')->constrained({$table})->cascadeOnDelete();";
 
                 if (! str_contains($content, $line)) {
                     $extra .= "{$line}\n";
                 }
             } elseif ($rel['type'] === 'morphTo') {
                 $morphName = $rel['name'];
-                $line = "            \$table->morphs('{$morphName}');";
+                $line = "            \$table->nullableMorphs('{$morphName}');";
 
                 if (! str_contains($content, $line)) {
                     $extra .= "{$line}\n";
@@ -406,8 +652,23 @@ PHP,
             1
         ) ?? $content;
 
-        file_put_contents($migPath, $content);
-        $this->line('  ✓ Migration updated with relation columns.');
+        $this->writeFile($migPath, $content);
+        $this->step('  ✓ Migration updated with relation columns.');
+    }
+
+    /** Like foreignKeyMethod(), but an existing column knows better than a model that may not exist yet. */
+    private function foreignKeyMethodOf(string $column, string $related): string
+    {
+        $imported = $this->importedKeyMethods[$column] ?? null;
+
+        if ($imported !== null && $imported !== 'string') {
+            return $imported;
+        }
+
+        $method = $this->foreignKeyMethod($related);
+
+        // A text column holds no integer key.
+        return $imported === 'string' && $method === 'foreignId' ? 'foreignUuid' : $method;
     }
 
     /**
@@ -416,7 +677,7 @@ PHP,
      */
     private function foreignKeyMethod(string $related): string
     {
-        $class = "App\\Models\\{$related}";
+        $class = $this->relatedClass($related);
 
         if (! is_subclass_of($class, Model::class)) {
             return 'foreignId';
@@ -440,6 +701,12 @@ PHP,
     {
         $name = $field['name'];
         $type = $field['type'];
+
+        if ($type === 'translatable') {
+            $text = in_array($name, ['name', 'title'], true) ? $this->fakeExpression(['name' => $name, 'type' => 'string']) : 'fake()->sentence()';
+
+            return "[ContentLocales::default() => {$text}]";
+        }
 
         // Named field heuristics
         if ($name === 'name') {

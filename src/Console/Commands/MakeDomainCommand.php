@@ -3,12 +3,16 @@
 namespace Lvntr\StarterKit\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Lvntr\StarterKit\Console\Commands\Concerns\MakeDomain\AsksDomainQuestions;
 use Lvntr\StarterKit\Console\Commands\Concerns\MakeDomain\GeneratesDomainLayer;
 use Lvntr\StarterKit\Console\Commands\Concerns\MakeDomain\GeneratesFrontend;
 use Lvntr\StarterKit\Console\Commands\Concerns\MakeDomain\GeneratesHttpLayer;
 use Lvntr\StarterKit\Console\Commands\Concerns\MakeDomain\GeneratesOptionalParts;
 use Lvntr\StarterKit\Console\Commands\Concerns\RefusesPackageSourceTree;
+use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 /**
  * Scaffold a new domain with all layers following the DDD-inspired architecture.
@@ -19,10 +23,13 @@ use Lvntr\StarterKit\Console\Commands\Concerns\RefusesPackageSourceTree;
  *   3. Admin layer (Controller + Routes)
  *   4. API layer (Controller + Routes)
  *   5. Events & Listeners
+ *   6. Optional extras (policy, factory, seeder, test, permissions, relations, export)
  *
  * All prompts can be bypassed with arguments/options for CI or scripting:
  *   php artisan make:sk-domain Student --fields="name:string,email:string" --admin --api --events
  *   php artisan make:sk-domain Student --fields="name:string" --no-api --no-events
+ *
+ * --dry-run lists the files a run would create, update or skip (-v prints their contents).
  */
 class MakeDomainCommand extends Command
 {
@@ -55,9 +62,11 @@ class MakeDomainCommand extends Command
         {--with-seeder : Generate a Seeder class (opt-in)}
         {--with-test : Generate a Pest feature test file (opt-in)}
         {--with-permissions : Register the resource in config/permission-resources.php (opt-in)}
+        {--with-export : Add a CSV export to the datatable; needs --admin and --vue=full, implies --with-permissions (opt-in)}
         {--with-relations : Interactively define Eloquent relations (opt-in)}
         {--relations= : Comma-separated relations, e.g. "belongsTo:User,hasMany:Comment,morphTo:commentable"}
-        {--with= : Comma-separated shorthand for multiple opt-in flags (e.g. policy,factory,test,seeder,relations)}';
+        {--with= : Comma-separated shorthand for multiple opt-in flags (e.g. policy,factory,test,seeder,permissions,relations,export)}
+        {--dry-run : List the files that would be created, updated or skipped, without writing anything (-v prints contents)}';
 
     protected $description = 'Scaffold a complete domain interactively (Model, DTO, Actions, Events, Controllers, Routes)';
 
@@ -120,6 +129,21 @@ class MakeDomainCommand extends Command
 
     private bool $withRelations = false;
 
+    private bool $withExport = false;
+
+    /** Whether the operator typed the fields in the wizard (not --fields, a migration, a table or -n) */
+    private bool $askedFields = false;
+
+    private bool $dryRun = false;
+
+    /**
+     * What a --dry-run would leave on disk: path → content, or null for content
+     * another generator writes. Empty in a real run.
+     *
+     * @var array<string, string|null>
+     */
+    private array $plannedFiles = [];
+
     /**
      * Parsed relation definitions.
      *
@@ -128,6 +152,16 @@ class MakeDomainCommand extends Command
      * @var list<array{type: string, related: string, name: string}>
      */
     private array $relations = [];
+
+    /**
+     * Foreign key column of each belongsTo relation → name of the related model.
+     *
+     * @var array<string, string>
+     */
+    private array $foreignKeys = [];
+
+    /** @var array<string, string> Blueprint key method of the columns read from an existing table or migration */
+    private array $importedKeyMethods = [];
 
     /** Available field types for the interactive prompt */
     private const FIELD_TYPES = [
@@ -144,7 +178,24 @@ class MakeDomainCommand extends Command
         'date',
         'dateTime',
         'timestamp',
+        'translatable',
+        'media',
     ];
+
+    /**
+     * Upload limits of a `media` field, written into the generated requests and the form.
+     */
+    private const MEDIA_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+
+    private const MEDIA_MAX_KILOBYTES = 10240;
+
+    private const MEDIA_MAX_FILES = 20;
+
+    /** Short names accepted in --fields, although the wizard does not offer them */
+    private const FIELD_TYPE_ALIASES = ['int' => 'integer', 'bool' => 'boolean', 'double' => 'float'];
+
+    /** Columns that can name a related record in the form's select, best first */
+    private const LABEL_COLUMNS = ['name', 'title', 'label', 'email', 'code'];
 
     /**
      * Database column type → field type (--from-table). Keys are lowercase driver type names
@@ -192,9 +243,21 @@ class MakeDomainCommand extends Command
 
     public function handle(): int
     {
-        if ($this->isPackageSourceTree()) {
+        // Artisan::call() runs the same object again, e.g. a preview and then the real run.
+        $this->fields = $this->relations = $this->foreignKeys = $this->importedKeyMethods = $this->plannedFiles = [];
+        $this->tableName = null;
+        $this->idType = 'id';
+        $this->vueMode = 'none';
+        $this->fromMigration = $this->askedFields = $this->withVueFields = $this->withSoftDeletes = false;
+        $this->withPolicy = $this->withFactory = $this->withSeeder = $this->withTest = false;
+        $this->withPermissions = $this->withRelations = $this->withExport = false;
+        $this->dryRun = (bool) $this->option('dry-run');
+
+        if (! $this->dryRun && $this->isPackageSourceTree()) {
             return $this->renderPackageSourceTreeStop();
         }
+
+        $this->keepPipedAnswersWorking();
 
         $tableOption = $this->option('from-table');
 
@@ -213,27 +276,49 @@ class MakeDomainCommand extends Command
 
         if ($tableOption) {
             // The table already exists — reuse the --from-migration path (no migration, no id/soft-delete prompts)
-            if (! $this->parseFieldsFromTable($tableOption)) {
+            if (! $this->parseFieldsFromTable($tableOption) || ! $this->fieldNamesAreFree()) {
                 return self::FAILURE;
             }
 
             $this->fromMigration = true;
         } elseif ($migrationOption) {
-            if (! $this->parseFieldsFromMigration($migrationOption)) {
+            if (! $this->parseFieldsFromMigration($migrationOption) || ! $this->fieldNamesAreFree()) {
                 return self::FAILURE;
             }
 
             $this->fromMigration = true;
         } else {
             $this->askFields();
+
+            if (! $this->fieldNamesAreFree()) {
+                return self::FAILURE;
+            }
+
             $this->askIdType();
+
+            if (! $this->mediaFitsIdType()) {
+                return self::FAILURE;
+            }
         }
 
         $this->askLayers();
         $this->resolveOptInFlags();
 
+        if ($this->withExport && ! ($this->withAdmin && $this->vueMode === 'full')) {
+            $this->error('--with-export needs the Admin layer and full Vue pages (--admin --vue=full). Nothing was written.');
+
+            return self::FAILURE;
+        }
+
         if ($this->withRelations) {
             $this->askRelations();
+            $this->addForeignKeyFields();
+        }
+
+        if ($this->fieldsOfType('media') !== [] && in_array('media', array_column($this->relations, 'name'), true)) {
+            $this->error("A relation cannot be named 'media' next to a media field: it would replace the relation that holds the files. Nothing was written.");
+
+            return self::FAILURE;
         }
 
         if (! $this->showSummaryAndConfirm()) {
@@ -241,7 +326,9 @@ class MakeDomainCommand extends Command
         }
 
         $this->newLine();
-        $this->info("🏗  Creating domain: {$this->domainPath}");
+        $this->info($this->dryRun
+            ? "🔎 Dry run — files for domain: {$this->domainPath}"
+            : "🏗  Creating domain: {$this->domainPath}");
         $this->newLine();
 
         $this->createModel();
@@ -312,6 +399,12 @@ class MakeDomainCommand extends Command
             $this->applyRelations();
         }
 
+        if ($this->dryRun) {
+            $this->showPlannedFiles();
+
+            return self::SUCCESS;
+        }
+
         $this->newLine();
         $this->info("✅ Domain '{$this->domainPath}' created successfully!");
         $this->newLine();
@@ -353,8 +446,20 @@ class MakeDomainCommand extends Command
         $modelClass = $this->modelClass();
 
         $resourceFields = collect($this->fields)
-            ->map(fn ($f) => "            '{$f['name']}' => \$this->{$f['name']},")
+            ->reject(fn (array $field): bool => $field['name'] === 'password')
+            ->map(fn ($f) => match ($f['type']) {
+                // The form edits the locale map, the table shows one string.
+                'translatable' => "            '{$f['name']}' => \$this->getTranslations('{$f['name']}'),\n"
+                    ."            '{$f['name']}_current' => TranslatableQueryHelpers::resourceShape(\$this->resource, '{$f['name']}')['current'],",
+                // Without the relation (the table) neither key is sent and no query runs.
+                'media' => "            '{$f['name']}' => \$this->whenLoaded('media', fn () => \$this->getMedia('{$f['name']}')->pluck('id')->all()),\n"
+                    ."            '{$f['name']}_media' => \$this->whenLoaded('media', fn () => \$this->getMediaForForm('{$f['name']}')),",
+                default => "            '{$f['name']}' => \$this->{$f['name']},",
+            })
             ->implode("\n");
+        $helperImport = $this->fieldsOfType('translatable') === []
+            ? ''
+            : "\nuse Lvntr\\StarterKit\\Support\\TranslatableQueryHelpers;";
 
         $this->putFile("{$dir}/{$this->dn}Resource.php", <<<PHP
 <?php
@@ -363,7 +468,7 @@ namespace {$namespace};
 
 use {$modelClass};
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Resources\Json\JsonResource;{$helperImport}
 
 /**
  * @mixin {$this->dn}
@@ -385,7 +490,7 @@ class {$this->dn}Resource extends JsonResource
 }
 PHP);
 
-        $this->line('  ✓ Admin Resource: <info>'.str_replace(base_path().'/', '', "{$dir}/{$this->dn}Resource.php").'</info>');
+        $this->step('  ✓ Admin Resource: <info>'.str_replace(base_path().'/', '', "{$dir}/{$this->dn}Resource.php").'</info>');
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -490,21 +595,155 @@ PHP);
         return implode('\\', array_slice($this->domainSegments, 0, -1));
     }
 
+    // ── File access ──────────────────────────────────────────────────────
+    // Every generated file is written, read and looked up through the methods
+    // below. With --dry-run they work on $plannedFiles instead of the disk, so
+    // the preview runs the same steps as a real run.
+
+    /** Create $path; an existing file is left alone. */
     private function putFile(string $path, string $content): void
     {
-        $dir = dirname($path);
-
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-
-        if (file_exists($path)) {
-            $this->warn('  ⏭  Already exists: '.str_replace(base_path().'/', '', $path));
+        if ($this->fileExists($path)) {
+            $this->skipFile($path, 'Already exists: '.str_replace(base_path().'/', '', $path));
 
             return;
         }
 
+        $this->writeFile($path, $content);
+    }
+
+    /** Create or overwrite $path. */
+    private function writeFile(string $path, string $content): void
+    {
+        if ($this->dryRun) {
+            $this->plannedFiles[$path] = $content;
+
+            return;
+        }
+
+        $this->ensureDirectory(dirname($path));
+
         file_put_contents($path, $content);
+    }
+
+    /** Leave an existing file as it is; a dry run lists it as skipped. */
+    private function skipFile(string $path, ?string $notice = null): void
+    {
+        if ($this->dryRun) {
+            if (! array_key_exists($path, $this->plannedFiles)) {
+                $this->plannedFiles[$path] = (string) file_get_contents($path);
+            }
+
+            return;
+        }
+
+        if ($notice !== null) {
+            $this->warn("  ⏭  {$notice}");
+        }
+    }
+
+    private function fileExists(string $path): bool
+    {
+        return array_key_exists($path, $this->plannedFiles) || file_exists($path);
+    }
+
+    private function readFile(string $path): string
+    {
+        return $this->plannedFiles[$path] ?? (string) file_get_contents($path);
+    }
+
+    /** The newest create-table migration of this domain, planned or on disk. */
+    private function findMigration(): ?string
+    {
+        $directory = database_path('migrations');
+        $suffix = "_create_{$this->dnPSnake}_table.php";
+
+        $files = array_merge(
+            glob("{$directory}/*{$suffix}") ?: [],
+            array_filter(
+                array_keys($this->plannedFiles),
+                fn (string $path): bool => dirname($path) === $directory && str_ends_with($path, $suffix),
+            ),
+        );
+
+        sort($files);
+
+        return array_pop($files);
+    }
+
+    /**
+     * Let Laravel's generators create the default factory and the empty migration.
+     * A dry run plans both without calling them.
+     */
+    private function runModelGenerators(): void
+    {
+        if ($this->dryRun) {
+            $factory = database_path("factories/{$this->domainPath}Factory.php");
+
+            if ($this->fileExists($factory)) {
+                $this->skipFile($factory);
+            } else {
+                $this->plannedFiles[$factory] = null;
+            }
+
+            if (! $this->fromMigration) {
+                $this->plannedFiles[database_path('migrations').'/'.date('Y_m_d_His')."_create_{$this->dnPSnake}_table.php"] = null;
+            }
+
+            return;
+        }
+
+        // Without app/Models, make:model would write the model to app/ instead.
+        $this->ensureDirectory(dirname($this->modelPath()));
+
+        $this->callSilently('make:model', ['name' => $this->domainPath, '-f' => true]);
+
+        if (! $this->fromMigration) {
+            $this->callSilently('make:migration', ['name' => "create_{$this->dnPSnake}_table", '--create' => $this->dnPSnake]);
+        }
+    }
+
+    private function ensureDirectory(string $directory): void
+    {
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+    }
+
+    /** Progress line of a finished step; silent in a dry run, which lists the files instead. */
+    private function step(string $message): void
+    {
+        if (! $this->dryRun) {
+            $this->line($message);
+        }
+    }
+
+    /** Print what a real run would do with each file, by comparing the plan with the disk. */
+    private function showPlannedFiles(): void
+    {
+        $counts = ['create' => 0, 'update' => 0, 'skip' => 0];
+
+        foreach ($this->plannedFiles as $path => $content) {
+            $action = match (true) {
+                ! file_exists($path) => 'create',
+                $content === file_get_contents($path) => 'skip',
+                default => 'update',
+            };
+            $color = ['create' => 'green', 'update' => 'yellow', 'skip' => 'gray'][$action];
+            $relativePath = preg_replace('#/+#', '/', str_replace([base_path(), '\\'], ['', '/'], $path));
+
+            $counts[$action]++;
+            $this->line(sprintf('  <fg=%s>%-6s</> %s', $color, $action, ltrim((string) $relativePath, '/')));
+
+            if ($action !== 'skip' && $this->output->isVerbose()) {
+                // Raw: generated Vue and PHP hold tags the console formatter would swallow.
+                $this->output->writeln($content ?? '(default content of make:factory)', OutputInterface::OUTPUT_RAW);
+                $this->newLine();
+            }
+        }
+
+        $this->newLine();
+        $this->info("Dry run: {$counts['create']} to create, {$counts['update']} to update, {$counts['skip']} skipped. Nothing was written.");
     }
 
     /**
@@ -559,6 +798,8 @@ PHP);
             'integer', 'int', 'bigInteger', 'unsignedBigInteger' => 'int',
             'float', 'double', 'decimal' => 'float',
             'boolean', 'bool' => 'bool',
+            'translatable' => 'array',
+            'media' => '?array',
             default => 'string',
         };
     }
@@ -568,9 +809,105 @@ PHP);
         return preg_match('/^[A-Za-z][A-Za-z0-9_-]*(?:[\/\\\\][A-Za-z][A-Za-z0-9_-]*)*$/', $raw) === 1;
     }
 
+    /** Whether a field of this name holds a plain value, i.e. is not translatable or media. */
     private function hasField(string $name): bool
     {
-        return collect($this->fields)->contains(fn (array $field) => $field['name'] === $name);
+        return in_array($name, array_column($this->plainFields(), 'name'), true);
+    }
+
+    /**
+     * Names of the fields of one type.
+     *
+     * @return list<string>
+     */
+    private function fieldsOfType(string $type): array
+    {
+        return array_column(array_filter($this->fields, fn (array $field): bool => $field['type'] === $type), 'name');
+    }
+
+    /**
+     * The fields that are neither translatable nor media.
+     *
+     * @return array<int, array{name: string, type: string}>
+     */
+    private function plainFields(): array
+    {
+        return array_filter($this->fields, fn (array $field): bool => ! in_array($field['type'], ['translatable', 'media'], true));
+    }
+
+    /**
+     * The fields with a database column: all but media.
+     *
+     * @return array<int, array{name: string, type: string}>
+     */
+    private function columnFields(): array
+    {
+        return array_filter($this->fields, fn (array $field): bool => $field['type'] !== 'media');
+    }
+
+    /** Refuse names that would collide with what a password, translatable or media field generates. */
+    private function fieldNamesAreFree(): bool
+    {
+        $names = array_column($this->fields, 'name');
+
+        if ($this->fieldsOfType('media') !== [] && in_array('media', $names, true)) {
+            $this->error("A field cannot be named 'media' in a domain with a media field: it would shadow the relation that holds the files. Nothing was written.");
+
+            return false;
+        }
+
+        if ($this->hasField('password') && in_array('password_confirmation', $names, true)) {
+            $this->error("A 'password' field brings its own confirmation input; 'password_confirmation' would be stored as plain text. Remove it from the fields or the table. Nothing was written.");
+
+            return false;
+        }
+
+        foreach (['translatable' => '_current', 'media' => '_media'] as $type => $suffix) {
+            foreach ($this->fieldsOfType($type) as $name) {
+                if (in_array($name.$suffix, $names, true)) {
+                    $this->error("Field '{$name}{$suffix}' collides with the key generated for '{$name}:{$type}'. Rename one of them. Nothing was written.");
+
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * `media.model_id` is a native uuid column on PostgreSQL and on MariaDB 10.7+: it
+     * cannot hold the integer or ULID key of the record a file belongs to.
+     */
+    private function mediaFitsIdType(): bool
+    {
+        if ($this->idType === 'uuid'
+            || $this->fieldsOfType('media') === []
+            || ! in_array(DB::connection()->getDriverName(), ['mariadb', 'pgsql'], true)) {
+            return true;
+        }
+
+        try {
+            if (! Schema::hasTable('media')) {
+                $this->error('The media table does not exist yet, so its key type cannot be checked. Run the migrations first, or use --id-type=uuid. Nothing was written.');
+
+                return false;
+            }
+
+            $column = Schema::getColumnType('media', 'model_id');
+        } catch (Throwable) {
+            $this->warn('⚠  The media table could not be read. If its model_id column is a uuid, a media field needs --id-type=uuid.');
+
+            return true;
+        }
+
+        if ($column !== 'uuid') {
+            return true;
+        }
+
+        $this->error("A media field needs --id-type=uuid on this database: the media table stores the owner in a uuid column, which cannot hold '{$this->idType}' keys. Nothing was written.");
+
+        return false;
     }
 
     /** @return array<int, array{string, string}> */
