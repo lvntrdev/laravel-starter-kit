@@ -64,6 +64,7 @@
 
 use App\Domain\Auth\Actions\LoginUserAction;
 use App\Domain\Auth\Actions\LogoutUserAction;
+use App\Models\Setting;
 use App\Models\User;
 use App\Providers\FortifyServiceProvider;
 use Illuminate\Auth\RequestGuard;
@@ -77,6 +78,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -87,7 +89,13 @@ use Laravel\Passport\PersonalAccessTokenFactory;
 use Laravel\Passport\PersonalAccessTokenResult;
 use Lvntr\StarterKit\Exceptions\ApiExceptionHandler;
 use Lvntr\StarterKit\Http\Middleware\ValidateTurnstile;
+use Lvntr\StarterKit\Tests\Stubs\TestSetting;
 use Spatie\Permission\PermissionRegistrar;
+
+// RegisterRequest reads a setting; same stand-in as the Settings tests.
+if (! class_exists(Setting::class)) {
+    class_alias(TestSetting::class, Setting::class);
+}
 
 $stubs = dirname(__DIR__, 3).'/stubs';
 
@@ -110,6 +118,9 @@ foreach ([
 
 /** Synthetic credential used by every fixture below. */
 const API_AUTH_PASSWORD = 'Synthetic-Password-1!';
+
+/** Invisible characters that pass the `email` rule and that a collation can ignore. */
+const API_AUTH_INVISIBLE = ["\u{034F}", "\u{FE00}", "\u{FE0F}"];
 
 /**
  * The shipped consumer User model on a table this file owns.
@@ -215,11 +226,18 @@ beforeEach(function (): void {
     config(['services.turnstile.enabled' => false]);
 
     // ── Schema ──────────────────────────────────────────────────────────────
+    // MySQL's unicode collations ignore some invisible characters when comparing;
+    // SQLite has no such collation, so the per-account cases bring their own.
+    DB::connection()->getPdo()->sqliteCreateCollation('ignores_invisible', fn (string $a, string $b): int => strcasecmp(
+        str_replace(API_AUTH_INVISIBLE, '', $a),
+        str_replace(API_AUTH_INVISIBLE, '', $b),
+    ));
+
     Schema::create('api_auth_users', function (Blueprint $table): void {
         $table->uuid('id')->primary();
         $table->string('first_name');
         $table->string('last_name');
-        $table->string('email')->unique();
+        $table->string('email')->collation('ignores_invisible')->unique();
         $table->timestamp('email_verified_at')->nullable();
         $table->string('password');
         $table->timestamp('password_changed_at')->nullable();
@@ -540,6 +558,45 @@ it('keeps one throttled account from locking out every other account', function 
     // Different email, different bucket. A limiter keyed on something coarser
     // (or an empty key) would turn one attacked account into a site-wide outage.
     apiLogin($bystander->email, API_AUTH_PASSWORD, '198.51.100.9')->assertOk();
+});
+
+it('counts spellings of an email the database treats as equal against one account', function (): void {
+    apiAuthUser(['email' => 'ada@example.test']);
+
+    // Each spelling finds the same row, so a bucket keyed on the typed text
+    // would hand the attacker a fresh budget per invisible character.
+    foreach (API_AUTH_INVISIBLE as $n => $character) {
+        apiLogin("a{$character}da@example.test", 'Wrong-Password-9!', '198.51.100.'.($n + 1))->assertStatus(401);
+    }
+
+    apiLogin('ada@example.test', API_AUTH_PASSWORD, '198.51.100.9')->assertStatus(429);
+});
+
+it('keys the web login limiter on the account the email resolves to', function (): void {
+    apiAuthUser(['email' => 'ada@example.test']);
+    apiAuthUser(['email' => 'grace@example.test']);
+
+    $keys = fn (mixed $email): array => array_column(
+        RateLimiter::limiter('login')(Request::create('/login', 'POST', ['email' => $email])),
+        'key',
+    );
+
+    expect($keys("a\u{034F}da@example.test"))->toBe($keys('ada@example.test'))
+        ->and($keys('grace@example.test'))->not->toBe($keys('ada@example.test'))
+        ->and($keys('Nobody@example.test'))->toBe($keys('nobody@example.test'))
+        ->and($keys('nobody@example.test'))->not->toBe($keys('somebody@example.test'))
+        ->and($keys(['ada@example.test']))->toBe($keys(''));
+});
+
+it('keeps throttling by the typed email while the users table cannot be read', function (): void {
+    Schema::drop('api_auth_users');
+
+    $keys = array_column(
+        RateLimiter::limiter('api-login')(Request::create('/', 'POST', ['email' => 'Ada@example.test'])),
+        'key',
+    );
+
+    expect($keys)->toHaveCount(2)->and($keys[1])->toContain('ada@example.test');
 });
 
 it('still enforces the endpoint 5-per-minute-per-IP ceiling it always had', function (): void {
