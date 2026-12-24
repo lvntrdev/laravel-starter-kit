@@ -211,11 +211,11 @@ php artisan sk:install --modules=telescope,pulse
 - `--without-ai-skill` skips publishing the Lvntr Starter Kit AI skills entirely — both the Claude Code copies (`.claude/skills/`) and their Codex mirror (`.codex/skills/`). Useful when the consumer uses neither Claude Code nor Codex with the kit's skill bundle
 - `--without-eject` skips the default `User` and `Role` domain eject; runtime stays in vendor and resolves via `class_alias`
 - `--resume` picks up an install that failed partway through: steps already checkpointed in `storage/starter-kit/install-progress.json` are skipped and the run continues from the failed step. Passed without a prior checkpoint, it just runs a full install with a warning.
-- `--modules=` selects optional observability packages to install alongside the kit (`telescope`, `pulse`, `horizon`, `sentry`, `reverb`, `backup`; comma-separated or repeated, e.g. `--modules=telescope --modules=pulse`). Left empty, you are prompted interactively in a TTY; in a non-interactive run (`--no-interaction` or no TTY) it is skipped and no optional module is installed. See [Optional Observability Recipes](#optional-observability-recipes) below.
+- `--modules=` selects optional packages to install alongside the kit (`telescope`, `pulse`, `horizon`, `sentry`, `reverb`, `backup`, `socialite`; comma-separated or repeated, e.g. `--modules=telescope --modules=pulse`). Left empty, you are prompted interactively in a TTY; in a non-interactive run (`--no-interaction` or no TTY) it is skipped and no optional module is installed. See [Optional Observability Recipes](#optional-observability-recipes) below.
 
 ### Optional Observability Recipes
 
-During installation `sk:install` can `composer require` and wire up one or more optional monitoring/debugging packages for you:
+During installation `sk:install` can `composer require` and wire up one or more optional packages for you:
 
 | Key | Package | Post-install |
 |-----|---------|--------------|
@@ -225,23 +225,26 @@ During installation `sk:install` can `composer require` and wire up one or more 
 | `sentry` | `sentry/sentry-laravel` | runs `vendor:publish --tag=sentry-config` |
 | `reverb` | `laravel/reverb` | runs `install:broadcasting --reverb --without-node`, then `reverb:install` |
 | `backup` | `spatie/laravel-backup` | runs `vendor:publish --tag=backup-config` |
+| `socialite` | `laravel/socialite` | none |
 
 Telescope is required as a **regular** dependency, not a dev one: `telescope:install` registers `App\Providers\TelescopeServiceProvider`, which extends Telescope's own provider, in `bootstrap/providers.php` — a production deploy running `composer install --no-dev` would boot into a missing parent class. Telescope's generated provider already filters recording down to exceptions and failed jobs outside `local`. If you want a genuinely local-only install instead, follow [Telescope's local-only instructions](https://laravel.com/docs/13.x/telescope#local-only-installation) by hand after the fact.
 
 Selection works two ways:
 
-- **Interactive** — when `--modules=` is not passed and the terminal is interactive, the installer prompts "Install optional monitoring/debugging modules?" with every recipe as a multi-select; picking none is a valid answer.
-- **Flag** — pass `--modules=telescope,pulse,horizon,sentry,reverb,backup` (or repeat the flag) to select recipes non-interactively, including under `--no-interaction`. An unrecognized key fails fast with an error before anything is written.
+- **Interactive** — when `--modules=` is not passed and the terminal is interactive, the installer prompts "Install optional modules?" with every recipe as a multi-select; picking none is a valid answer.
+- **Flag** — pass `--modules=telescope,pulse,horizon,sentry,reverb,backup,socialite` (or repeat the flag) to select recipes non-interactively, including under `--no-interaction`. An unrecognized key fails fast with an error before anything is written.
 
 Each recipe is attempted independently and best-effort: a `composer require` failure or a failing post-install command for one recipe does not abort the install or block the others. A recipe that installs and completes its post-install step cleanly is listed under "Optional modules" in the install summary; one that partially fails is reported in the failure list with a note to run the remaining step by hand.
 
 This step only requires the package and runs its own installer command — it does **not** configure the package (e.g. a Sentry DSN, Telescope's own gate/auth, Horizon's Redis queue connection and supervisor process). Follow that package's own documentation for its configuration step after `sk:install` finishes.
 
+**`socialite`:** Laravel Socialite, for Google, GitHub and Microsoft accounts. Keys are entered in Settings → Security, not in `.env`. An app that is already installed runs `composer require laravel/socialite` instead.
+
 **`reverb`:** `install:broadcasting` runs with `--without-node` (its npm step needs a TTY), but it still patches the frontend: when `vue` is in `package.json` it adds a `configureEcho` import and call to `resources/js/app.ts`. The recipe therefore adds `laravel-echo`, `pusher-js` and `@laravel/echo-vue` to `package.json` `devDependencies` (versions you already list are kept), and the installer's `npm install` step — or your own `npm install && npm run build` — installs them.
 
 The recipe also writes a `routes/channels.php` whose `App.Models.User.{id}` channel compares ids as strings, so UUID/ULID user keys authorize correctly (Laravel's default callback casts both sides to integers). An existing `routes/channels.php` is left untouched. It also connects the notification bell to Echo in `resources/js/app.ts` ([live updates](notifications.md#live-updates-reverb)). Once `config/reverb.php` exists the recipe counts as installed and a re-run skips it. If a first run fails part-way, check `resources/js/app.ts` for a duplicated `configureEcho` block before re-running.
 
-**`backup`:** publishes `config/backup.php`. Schedule `php artisan backup:run` (for example daily in `routes/console.php`); `sk:doctor` reports the age of the newest archive in its **Backup Status** row (`--only=backup-status`; OK when the package is not installed, warning when no archive exists or the newest one is older than the maximum age).
+**`backup`:** publishes `config/backup.php`. Schedule `php artisan backup:run --isolated` (for example daily in `routes/console.php`); `sk:doctor` reports the age of the newest archive in its **Backup Status** row (`--only=backup-status`; OK when the package is not installed, warning when no archive exists or the newest one is older than the maximum age). **Settings > Backups** takes, downloads and deletes backups from the panel; disks, encryption and the queue worker are covered in [backups-and-failed-jobs.md](backups-and-failed-jobs.md).
 
 ## 4. Build Frontend Assets
 

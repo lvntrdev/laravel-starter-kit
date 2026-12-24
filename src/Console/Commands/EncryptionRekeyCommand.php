@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Lvntr\StarterKit\Console\Concerns\HoldsEncryptionRotationLock;
 use Lvntr\StarterKit\Domain\Setting\SettingService;
+use Lvntr\StarterKit\Domain\Webhook\Models\WebhookEndpoint;
 use Lvntr\StarterKit\StarterKitServiceProvider;
 use Lvntr\StarterKit\Support\Encryption\DataCrypt;
 use Lvntr\StarterKit\Support\Encryption\DataEncrypterFactory;
@@ -51,7 +52,7 @@ use Throwable;
  *
  * ## Ciphertext-level, never value-level
  *
- * Both surfaces are re-encrypted through `decryptString()`/`encryptString()`
+ * Every surface is re-encrypted through `decryptString()`/`encryptString()`
  * (`$serialize = false`), which round-trips the INNER PLAINTEXT verbatim and
  * never interprets it. This matters for the 2FA columns: Fortify writes them
  * with `encrypt()`/`decrypt()` (`$serialize = true`), so the inner plaintext is
@@ -105,6 +106,8 @@ final class EncryptionRekeyCommand extends Command
 
     public const SURFACE_TWO_FACTOR = 'two-factor';
 
+    public const SURFACE_WEBHOOKS = 'webhooks';
+
     /**
      * Rows read, locked and rewritten per round trip.
      *
@@ -137,14 +140,16 @@ final class EncryptionRekeyCommand extends Command
         'two_factor' => self::SURFACE_TWO_FACTOR,
         'twofactor' => self::SURFACE_TWO_FACTOR,
         '2fa' => self::SURFACE_TWO_FACTOR,
+        'webhooks' => self::SURFACE_WEBHOOKS,
+        'webhook' => self::SURFACE_WEBHOOKS,
     ];
 
     protected $signature = 'encryption:rekey
         {--dry-run : Perform every decrypt attempt and print the identical summary without writing a single byte}
-        {--only= : Limit the run to one surface: settings or two-factor (comma-separated to combine)}
+        {--only= : Limit the run to one surface: settings, two-factor or webhooks (comma-separated to combine)}
         {--chunk=200 : Rows read, locked and rewritten per round trip (max 2000)}';
 
-    protected $description = 'Re-encrypt settings and 2FA secrets onto the primary data-encryption key. A row no key can read is left untouched and reported.';
+    protected $description = 'Re-encrypt settings, 2FA and webhook secrets onto the primary data-encryption key. A row no key can read is left untouched and reported.';
 
     /**
      * One single-key encrypter per chain entry, primary at index 0.
@@ -835,6 +840,7 @@ final class EncryptionRekeyCommand extends Command
     {
         [$settingsConnection, $settingsTable, $settingsKey] = $this->resolveTarget('App\\Models\\Setting', 'settings', 'id');
         [$userConnection, $userTable, $userKey] = $this->resolveTarget($this->userModel(), 'users', 'id');
+        [$webhookConnection, $webhookTable, $webhookKey] = $this->resolveTarget(WebhookEndpoint::class, 'sk_webhook_endpoints', 'id');
 
         return [
             [
@@ -862,6 +868,22 @@ final class EncryptionRekeyCommand extends Command
                 'table' => $userTable,
                 'key' => $userKey,
                 'columns' => ['two_factor_secret', 'two_factor_recovery_codes'],
+                'requires' => [],
+                'context' => [],
+                'where' => [],
+                'identifier' => static fn (object $row, string $keyName, string $column): string => sprintf(
+                    '%s=%s (%s)',
+                    $keyName,
+                    is_scalar($row->{$keyName} ?? null) ? (string) $row->{$keyName} : '?',
+                    $column,
+                ),
+            ],
+            [
+                'name' => self::SURFACE_WEBHOOKS,
+                'connection' => $webhookConnection,
+                'table' => $webhookTable,
+                'key' => $webhookKey,
+                'columns' => ['secret'],
                 'requires' => [],
                 'context' => [],
                 'where' => [],
@@ -960,7 +982,7 @@ final class EncryptionRekeyCommand extends Command
         $raw = $this->option('only');
 
         if ($raw === null || ! is_string($raw) || trim($raw) === '') {
-            return [self::SURFACE_SETTINGS, self::SURFACE_TWO_FACTOR];
+            return [self::SURFACE_SETTINGS, self::SURFACE_TWO_FACTOR, self::SURFACE_WEBHOOKS];
         }
 
         $selected = [];
@@ -974,10 +996,11 @@ final class EncryptionRekeyCommand extends Command
 
             if (! isset(self::SURFACE_ALIASES[$item])) {
                 $this->error(sprintf(
-                    'Unknown surface [%s] for --only. Valid values: %s, %s.',
+                    'Unknown surface [%s] for --only. Valid values: %s, %s, %s.',
                     $item,
                     self::SURFACE_SETTINGS,
                     self::SURFACE_TWO_FACTOR,
+                    self::SURFACE_WEBHOOKS,
                 ));
 
                 return null;

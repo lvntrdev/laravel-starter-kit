@@ -166,6 +166,7 @@ beforeEach(function (): void {
 afterEach(function (): void {
     Schema::dropIfExists('settings');
     Schema::dropIfExists('users');
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_100000_create_sk_webhook_tables.php')->down();
 });
 
 /*
@@ -278,6 +279,25 @@ it('moves 2FA secrets and recovery codes onto the primary key', function (): voi
         ->and($result['output'])->toContain('1 row(s) scanned')
         ->and($result['output'])->toContain('2 rekeyed');
 });
+
+it('moves webhook signing secrets onto the primary key without touching updated_at', function (array $options): void {
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_100000_create_sk_webhook_tables.php')->up();
+    erkConfigureKeys(primarySeed: 'primary', previousSeeds: ['retired']);
+
+    $row = ['name' => 'Receiver', 'url' => 'https://hooks.example.test/in', 'events' => '[]', 'updated_at' => '2026-01-01 00:00:00'];
+    $id = DB::table('sk_webhook_endpoints')->insertGetId([...$row, 'secret' => erkEncrypter('retired')->encryptString('whsec_old')]);
+    $lost = DB::table('sk_webhook_endpoints')->insertGetId([...$row, 'secret' => $unreadable = erkEncrypter('lost')->encryptString('whsec_lost')]);
+
+    $result = erkRekey($options);
+
+    $stored = DB::table('sk_webhook_endpoints')->find($id);
+
+    expect($result['status'])->toBe(1)
+        ->and($result['output'])->toContain("id={$lost} (secret)")
+        ->and(erkEncrypter('primary')->decryptString($stored->secret))->toBe('whsec_old')
+        ->and($stored->updated_at)->toBe('2026-01-01 00:00:00')
+        ->and(DB::table('sk_webhook_endpoints')->find($lost)->secret)->toBe($unreadable);
+})->with(['every surface' => [[]], 'webhooks only' => [['--only' => 'webhooks']]]);
 
 /*
 |--------------------------------------------------------------------------
@@ -563,6 +583,7 @@ it('skips the settings surface when the encrypted flag column is absent', functi
 
     expect($result['status'])->toBe(0)
         ->and($result['output'])->toContain('settings    skipped')
+        ->and($result['output'])->toContain('webhooks    skipped')
         ->and($result['output'])->toContain('has no [encrypted] column')
         // Nothing was read, so the plaintext row was never fed to a decrypt loop.
         ->and(DB::table('settings')->where('key', 'name')->value('value'))->toBe('Acme');

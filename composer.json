@@ -28,7 +28,7 @@
     "illuminate/support": "^13.0",
     "dedoc/scramble": "^0.13.22",
     "inertiajs/inertia-laravel": "^3.0",
-    "laravel/fortify": "^1.35",
+    "laravel/fortify": "^1.45",
     "laravel/passport": "^13.5",
     "laravel/wayfinder": "^0.1",
     "lvntr/api-dock": "~0.0.9",
@@ -43,6 +43,7 @@
   "require-dev": {
     "larastan/larastan": "3.15.0",
     "laravel/pint": "^1.29",
+    "laravel/socialite": "^5.28",
     "orchestra/testbench": "^11.0",
     "pestphp/pest": "^4.4",
     "phpstan/phpstan": "2.3.7"
@@ -53,7 +54,8 @@
     "laravel/horizon": "Enables the optional sk:install --modules=horizon recipe (Redis queue dashboard/supervisor).",
     "sentry/sentry-laravel": "Enables the optional sk:install --modules=sentry recipe (error tracking).",
     "laravel/reverb": "Enables the optional sk:install --modules=reverb recipe (WebSocket broadcasting).",
-    "spatie/laravel-backup": "Enables the optional sk:install --modules=backup recipe (database and file backups)."
+    "spatie/laravel-backup": "Enables the optional sk:install --modules=backup recipe (database and file backups).",
+    "laravel/socialite": "Enables the optional sk:install --modules=socialite recipe (sign in with Google, GitHub or Microsoft)."
   },
   "autoload": {
     "psr-4": {

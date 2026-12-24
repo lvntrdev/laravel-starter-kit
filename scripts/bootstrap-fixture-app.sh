@@ -2,7 +2,7 @@
 #
 # Provision a throwaway Laravel application with THIS checkout of the starter
 # kit installed into it, seed an E2E admin, build the frontend and leave a dev
-# server running. The fixture base URL is the ONLY thing printed on stdout, so
+# server and a queue worker running. The fixture base URL is the ONLY thing printed on stdout, so
 # a caller can do:
 #
 #   E2E_BASE_URL="$(bash scripts/bootstrap-fixture-app.sh)"
@@ -19,7 +19,8 @@
 #
 # Environment:
 #   FIXTURE_DIR       where the fixture app is provisioned (default: $TMPDIR/sk-e2e-fixture)
-#   E2E_HOST          dev-server host (default: 127.0.0.1)
+#   E2E_HOST          dev-server host (default: localhost — browsers refuse an IP
+#                     address as a passkey domain)
 #   E2E_PORT          dev-server port (default: 8000)
 #   E2E_BOOT_TIMEOUT  seconds to wait for /login to answer (default: 120)
 #   LARAVEL_SKELETON  skeleton package to create the app from (default: laravel/laravel:^13.0)
@@ -37,7 +38,7 @@ DEFAULT_FIXTURE_DIR="${TMPDIR:-/tmp}"
 DEFAULT_FIXTURE_DIR="${DEFAULT_FIXTURE_DIR%/}/sk-e2e-fixture"
 
 FIXTURE_DIR="${FIXTURE_DIR:-$DEFAULT_FIXTURE_DIR}"
-E2E_HOST="${E2E_HOST:-127.0.0.1}"
+E2E_HOST="${E2E_HOST:-localhost}"
 E2E_PORT="${E2E_PORT:-8000}"
 E2E_BOOT_TIMEOUT="${E2E_BOOT_TIMEOUT:-120}"
 LARAVEL_SKELETON="${LARAVEL_SKELETON:-laravel/laravel:^13.0}"
@@ -62,8 +63,10 @@ MARKER_FILE="$FIXTURE_DIR/.sk-e2e-fixture"
 PID_FILE="$FIXTURE_DIR/.e2e-server.pid"
 URL_FILE="$FIXTURE_DIR/.e2e-base-url"
 SERVE_LOG="$FIXTURE_DIR/storage/logs/e2e-serve.log"
+WORKER_LOG="$FIXTURE_DIR/storage/logs/e2e-worker.log"
 
 SERVER_PID=""
+WORKER_PID=""
 # Flips to 1 once the server is verified and handed to the caller; until then a
 # failure must not leave an orphaned server behind.
 HANDOFF=0
@@ -104,6 +107,7 @@ cleanup() {
     status=$?
 
     if [ "$status" -ne 0 ] && [ "$HANDOFF" -eq 0 ] && [ -n "$SERVER_PID" ]; then
+        stop_server "$WORKER_PID"
         if [ -f "$SERVE_LOG" ]; then
             printf '\n--- %s (last 40 lines) ---\n' "$SERVE_LOG" >&2
             tail -n 40 "$SERVE_LOG" >&2 || true
@@ -142,6 +146,12 @@ for tool in php composer node npm curl; do
     require_tool "$tool"
 done
 
+# backups.spec.ts takes a real backup, and spatie/laravel-backup dumps SQLite with
+# this binary. An upgraded fixture has no backup package.
+if [ -z "$SK_UPGRADE_FROM" ] && ! command -v sqlite3 >/dev/null 2>&1; then
+    die "\`sqlite3\` was not found on PATH — the backup spec needs it to dump the fixture database. Install the SQLite command-line tool."
+fi
+
 case "$FIXTURE_DIR" in
     /*) ;;
     *) die "FIXTURE_DIR must be an absolute path (got: $FIXTURE_DIR)." ;;
@@ -170,12 +180,13 @@ log "url:     $BASE_URL"
 step "Clearing the previous fixture"
 
 if [ -f "$PID_FILE" ]; then
-    previous_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-
-    if [ -n "$previous_pid" ] && kill -0 "$previous_pid" 2>/dev/null; then
-        log "Stopping the dev server from the previous run (pid $previous_pid)…"
-        stop_server "$previous_pid"
-    fi
+    # The server and the queue worker, one pid per line.
+    for previous_pid in $(cat "$PID_FILE" 2>/dev/null || true); do
+        if kill -0 "$previous_pid" 2>/dev/null; then
+            log "Stopping a process from the previous run (pid $previous_pid)…"
+            stop_server "$previous_pid"
+        fi
+    done
 fi
 
 reset_fixture_dir() {
@@ -250,7 +261,9 @@ touch "$SQLITE_PATH"
     printf 'SESSION_DRIVER=database\n'
     printf 'SESSION_LIFETIME=120\n'
     printf 'CACHE_STORE=file\n'
-    printf 'QUEUE_CONNECTION=sync\n'
+    printf 'QUEUE_CONNECTION=database\n'
+    # The webhook spec's receiver listens on this machine. Never open it in production.
+    printf 'STARTER_KIT_WEBHOOK_ALLOW_PRIVATE_HOSTS=true\n'
     printf 'BROADCAST_CONNECTION=log\n'
     printf 'FILESYSTEM_DISK=local\n'
     printf 'MAIL_MAILER=log\n'
@@ -301,7 +314,12 @@ step "Running sk:install${SK_UPGRADE_FROM:+ ($SK_UPGRADE_FROM)}"
 # --no-interaction auto-accepts every step (migrations, seeders, permissions,
 # passport, admin user, npm install + build) and takes the ADDITIVE migration
 # path — the destructive "fresh" branch is never offered without a TTY.
-artisan sk:install --no-interaction
+if [ -n "$SK_UPGRADE_FROM" ]; then
+    # The starting release may not know the modules, and rejects unknown names.
+    artisan sk:install --no-interaction
+else
+    artisan sk:install --no-interaction --modules=socialite,backup
+fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 5b. upgrade mode: customize → swap in this checkout → sk:update → verify
@@ -340,6 +358,86 @@ if [ -n "$SK_UPGRADE_FROM" ]; then
     log "No pending migrations."
 
     # The release's build is stale against the updated stubs and package.json.
+    rm -rf "$FIXTURE_DIR/public/build"
+fi
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5c. fresh mode: a generated domain (generated-domain.spec.ts drives its screens)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Every path of the app and the checksum of every file, without the trees that
+# change on their own.
+app_tree() {
+    in_fixture find . \( -path ./vendor -o -path ./node_modules -o -path ./storage \) -prune -o -print
+    in_fixture find . \( -path ./vendor -o -path ./node_modules -o -path ./storage \) -prune -o -type f -exec cksum {} +
+}
+
+if [ -z "$SK_UPGRADE_FROM" ]; then
+    step "Generating the Product domain"
+
+    make_domain=(
+        make:sk-domain Product
+        --fields="title:translatable,price:decimal,gallery:media"
+        --id-type=id --no-soft-deletes --admin --api --events --vue=full --vue-fields
+        --with=policy,factory,permissions,export --no-interaction
+    )
+
+    tree_before="$(app_tree | LC_ALL=C sort)"
+    artisan "${make_domain[@]}" --dry-run >&2
+    tree_after="$(app_tree | LC_ALL=C sort)"
+
+    if [ "$tree_before" != "$tree_after" ]; then
+        diff <(printf '%s\n' "$tree_before") <(printf '%s\n' "$tree_after") >&2 || true
+        die "make:sk-domain --dry-run changed the app."
+    fi
+    log "The dry run left the app as it was."
+
+    artisan "${make_domain[@]}" >&2
+    [ -f "$FIXTURE_DIR/resources/js/pages/Admin/Products/Index.vue" ] \
+        || die "make:sk-domain did not write the Products page."
+
+    artisan migrate --force --no-interaction >&2
+    artisan sk:seed-permissions --no-interaction >&2
+
+    step "Adding the multi-step product page"
+
+    # form-wizard.spec.ts drives it. It saves through the Product routes above.
+    cp "$SEEDER_SOURCE_DIR/ProductWizard.vue" "$FIXTURE_DIR/resources/js/pages/Admin/Products/Wizard.vue"
+    cat > "$FIXTURE_DIR/routes/web/product-wizard-route.php" <<'PHP'
+<?php
+
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+Route::get('product-wizard/{product?}', fn (?string $product = null) => Inertia::render('Admin/Products/Wizard', [
+    'productId' => $product === null ? null : (int) $product,
+]))->whereNumber('product')->middleware('check.permission:products.create')->name('products.wizard');
+PHP
+
+    step "Adding the page with editable prices"
+
+    # datatable-editing.spec.ts drives it. The generated update route wants the whole
+    # record, so one cell needs a route of its own.
+    cp "$SEEDER_SOURCE_DIR/ProductPrices.vue" "$FIXTURE_DIR/resources/js/pages/Admin/Products/Prices.vue"
+    cat > "$FIXTURE_DIR/routes/web/product-prices-route.php" <<'PHP'
+<?php
+
+use App\Models\Product;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+Route::get('product-prices', fn () => Inertia::render('Admin/Products/Prices'))
+    ->middleware('check.permission:products.read')->name('products.prices');
+
+Route::patch('product-prices/{product}', function (Request $request, Product $product) {
+    $product->update($request->validate(['price' => ['required', 'numeric', 'min:0', 'max:9999']]));
+
+    return to_api();
+})->middleware('check.permission:products.update')->name('products.price');
+PHP
+
+    # The installer's build does not have the new pages.
     rm -rf "$FIXTURE_DIR/public/build"
 fi
 
@@ -390,10 +488,21 @@ mkdir -p "$(dirname "$SERVE_LOG")"
 # Invoked by absolute path rather than through `cd`: ServeCommand sets its own
 # working directory (the app's public/), so $! is the artisan process itself and
 # not a wrapper subshell whose pid we could not use to reap the server.
-nohup php "$FIXTURE_DIR/artisan" serve --host="$E2E_HOST" --port="$E2E_PORT" >> "$SERVE_LOG" 2>&1 &
+#
+# A fresh install is served as "staging": the kit sends no Content-Security-Policy
+# in "local", so the specs would never notice a page or redirect the policy blocks.
+SERVE_ENV=staging
+[ -z "$SK_UPGRADE_FROM" ] || SERVE_ENV=local
+APP_ENV="$SERVE_ENV" nohup php "$FIXTURE_DIR/artisan" serve --host="$E2E_HOST" --port="$E2E_PORT" >> "$SERVE_LOG" 2>&1 &
 SERVER_PID=$!
 printf '%s\n' "$SERVER_PID" > "$PID_FILE"
 log "pid $SERVER_PID → $SERVE_LOG"
+
+# The queue connection is not "sync", so jobs (webhooks, notifications) need a worker.
+APP_ENV="$SERVE_ENV" nohup php "$FIXTURE_DIR/artisan" queue:work --sleep=1 > "$WORKER_LOG" 2>&1 &
+WORKER_PID=$!
+printf '%s\n' "$WORKER_PID" >> "$PID_FILE"
+log "worker pid $WORKER_PID → $WORKER_LOG"
 
 deadline=$(( $(date +%s) + E2E_BOOT_TIMEOUT ))
 
@@ -425,7 +534,7 @@ if [ -n "${GITHUB_ENV:-}" ] && [ -w "${GITHUB_ENV:-}" ]; then
 fi
 
 step "Ready"
-log "Stop the server with: kill \$(cat $PID_FILE)"
+log "Stop the server and the worker with: kill \$(cat $PID_FILE)"
 
 # The one and only stdout line: the base URL, for E2E_BASE_URL.
 printf '%s\n' "$BASE_URL"

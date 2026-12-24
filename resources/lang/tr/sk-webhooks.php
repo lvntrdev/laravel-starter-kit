@@ -1,0 +1,91 @@
+<?php
+
+return [
+    'title' => 'Webhook\'lar',
+    'tab_description' => 'Başka sistemlere imzalı istekler',
+    'subtitle' => 'Bu uygulamada bir şey olduğunda başka bir sisteme imzalı bir istek gönderin.',
+    'entity' => 'Webhook adresi',
+    'add_endpoint' => 'Adres ekle',
+    'edit_endpoint' => 'Adresi düzenle',
+    'send_test' => 'Test gönder',
+    'renew_secret' => 'Yeni anahtar',
+    'retry' => 'Yeniden gönder',
+    'event_count' => ':count olay',
+    'show_deliveries' => 'Teslimatları göster',
+    'inactive' => 'Devre dışı',
+    'delete_confirm' => '":name" ve teslimat geçmişi silinecek.',
+    'renew_confirm' => '":name" adresinin şimdiki anahtarı hemen geçersiz olur. Alıcıya yeni anahtarı vermeniz gerekir.',
+    'queue_sync_warning' => 'Kuyruk "sync" sürücüsüyle çalışıyor. Bu yüzden her teslimat yalnızca bir kez denenir ve onu tetikleyen isteği yavaşlatır.',
+
+    'fields' => [
+        'name' => 'Ad',
+        'url' => 'URL',
+        'url_hint' => 'https:// ile başlamalı ve internetten erişilebilir olmalıdır.',
+        'events' => 'Olaylar',
+        'is_active' => 'Aktif',
+        'is_active_hint' => 'Devre dışı adrese hiçbir şey gönderilmez, bekleyen teslimatlar da başarısız olur.',
+    ],
+
+    'deliveries' => [
+        'title' => 'Teslimatlar',
+        'detail_title' => 'Teslimat ayrıntıları',
+        'id' => 'Webhook kimliği',
+        'endpoint' => 'Adres',
+        'event' => 'Olay',
+        'status' => 'Durum',
+        'attempts' => 'Deneme',
+        'response_status' => 'HTTP durumu',
+        'duration' => 'Süre',
+        'duration_ms' => ':ms ms',
+        'error' => 'Hata',
+        'last_attempt_at' => 'Son deneme',
+        'next_attempt_at' => 'Sonraki deneme',
+        'created_at' => 'Oluşturulma',
+        'payload' => 'İstek gövdesi',
+        'response_excerpt' => 'Yanıtın başı',
+    ],
+
+    'statuses' => [
+        'pending' => 'Bekliyor',
+        'succeeded' => 'Başarılı',
+        'failed' => 'Başarısız',
+    ],
+
+    'secret_modal' => [
+        'title' => 'İmza anahtarı',
+        'description' => 'Alıcı, imzayı bu anahtarla doğrular. Anahtar yalnızca bu kez gösterilir: şimdi kopyalayın ve güvenli bir yerde saklayın.',
+        'copy' => 'Anahtarı kopyala',
+        'copied' => 'Kopyalandı!',
+        'confirm' => 'Anahtarı kaydettim',
+    ],
+
+    'messages' => [
+        'secret_renewed' => 'Yeni anahtar oluşturuldu. Eskisi artık çalışmıyor.',
+        'test_queued' => 'Test olayı gönderiliyor.',
+        'retry_queued' => 'Teslimat yeniden gönderiliyor.',
+    ],
+
+    'events' => [
+        'user_created' => 'Kullanıcı oluşturuldu',
+        'user_updated' => 'Kullanıcı güncellendi',
+        'user_deleted' => 'Kullanıcı silindi',
+        'role_created' => 'Rol oluşturuldu',
+        'role_updated' => 'Rol güncellendi',
+        'role_deleted' => 'Rol silindi',
+        'webhook_test' => 'Test olayı',
+    ],
+    'errors' => [
+        'url_invalid' => 'Adres geçerli bir URL değil.',
+        'url_scheme' => 'Adres https:// ile başlamalıdır.',
+        'url_credentials' => 'Adres kullanıcı adı veya parola içeremez.',
+        'host_invalid' => 'Adresteki sunucu adı geçerli değil. Uluslararası adları xn-- biçiminde, IP adresini alışılmış biçimde yazın.',
+        'host_private' => ':host özel, yerel veya ayrılmış bir adrese çözülüyor.',
+        'host_not_found' => ':host çözümlenemedi.',
+        'endpoint_disabled' => 'Webhook adresi devre dışı.',
+        'http_status' => 'Webhook adresi HTTP :status yanıtı verdi.',
+        'request_failed' => 'İstek başarısız oldu: :reason.',
+        'worker_stopped' => 'Kuyruk çalışanı teslimat bitmeden durdu.',
+        'queue_failed' => 'Teslimat kuyruğa eklenemedi.',
+        'already_pending' => 'Bu teslimat zaten gönderilmeyi bekliyor.',
+    ],
+];

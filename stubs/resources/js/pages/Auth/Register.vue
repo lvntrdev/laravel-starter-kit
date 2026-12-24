@@ -1,23 +1,29 @@
 <script setup lang="ts">
-    import { ref } from 'vue';
-    import { useForm } from '@inertiajs/vue3';
+    import { computed, ref } from 'vue';
+    import { useForm, usePage } from '@inertiajs/vue3';
     import AuthLayout from '@/layouts/AuthLayout.vue';
     import { withBasePath } from '@/composables/useBasePath';
+    import SkSocialLogin, { type SocialLoginProp } from '@lvntr/components/ui/SkSocialLogin.vue';
     import TurnstileWidget from '@lvntr/components/ui/TurnstileWidget.vue';
 
     const turnstileRef = ref<InstanceType<typeof TurnstileWidget>>();
 
+    // Set when the visitor came back from a provider without an account here.
+    const page = usePage<{ socialLogin?: SocialLoginProp }>();
+    const linkCancelled = ref(false);
+    const pending = computed(() => (linkCancelled.value ? null : (page.props.socialLogin?.pending ?? null)));
+
     const form = useForm({
-        first_name: '',
-        last_name: '',
-        email: '',
+        first_name: pending.value?.first_name ?? '',
+        last_name: pending.value?.last_name ?? '',
+        email: pending.value?.email ?? '',
         password: '',
         password_confirmation: '',
         cf_turnstile_response: '',
     });
 
     const submit = () => {
-        form.post(withBasePath('/register'), {
+        form.transform((data) => ({ ...data, social_token: pending.value?.token })).post(withBasePath('/register'), {
             onFinish: () => {
                 form.reset('password', 'password_confirmation');
                 turnstileRef.value?.reset();
@@ -36,6 +42,33 @@
         {{ $t('sk-auth.register.subtitle') }}
       </p>
     </template>
+
+    <Message
+      v-if="pending"
+      severity="info"
+      :closable="false"
+      class="mb-6"
+    >
+      <p>
+        {{
+          pending.email
+            ? $t('sk-auth.social_login.pending_email', { provider: pending.label, email: pending.email })
+            : $t('sk-auth.social_login.pending', { provider: pending.label })
+        }}
+      </p>
+      <p class="mt-2">
+        {{ $t('sk-auth.social_login.pending_existing', { provider: pending.label }) }}
+      </p>
+      <Button
+        type="button"
+        :label="$t('sk-auth.social_login.pending_cancel')"
+        severity="secondary"
+        size="small"
+        outlined
+        class="mt-3"
+        @click="linkCancelled = true"
+      />
+    </Message>
 
     <form
       class="auth-form"
@@ -215,6 +248,8 @@
         :loading="form.processing"
         class="auth-form__submit"
       />
+
+      <SkSocialLogin v-if="!pending" />
     </form>
 
     <template #footer>

@@ -74,6 +74,10 @@ class RegisterUserAction extends BaseAction
         // whatever they have.
         $user->forceFill(['email_verified_at' => now()])->save();
 
+        // Fired here too, like Fortify's web registration. The row is already
+        // verified, so no verification mail goes out.
+        event(new Registered($user));
+
         $token = $user->createToken('auth-token')->accessToken;
 
         return [

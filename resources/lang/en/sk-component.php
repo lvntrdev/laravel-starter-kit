@@ -206,7 +206,7 @@ return [
     'form' => [
         'title' => 'FormBuilder',
         'subtitle' => 'Declarative forms — every FB.* field type plus the card, aside and divided layout compositions.',
-        'intro' => 'Forms are configured declaratively with the FB builder and rendered by <SkForm>. Each example below is a live <SkForm> in v-model mode (no submit) — read the heading for the FB.* factory or layout method it demonstrates.',
+        'intro' => 'Forms are configured declaratively with the FB builder and rendered by <SkForm>. Each example below is a live <SkForm> in v-model mode (no submit), except the multi-step form — read the heading for the FB.* factory or layout method it demonstrates.',
         'docs' => 'FormBuilder Docs',
         'field_count' => ':count fields',
         'sections' => [
@@ -234,6 +234,16 @@ return [
                 'title' => 'Layout compositions',
                 'desc' => 'The same fields assembled into real layouts — card with action bar, aside section, divided horizontal rows and an inline filter bar.',
             ],
+            'wizard' => [
+                'title' => 'Multi-step form',
+                'desc' => 'FB.wizard() with FB.step(): one form split into steps. This example does not check the steps on the server and has no save button, so nothing is sent.',
+            ],
+        ],
+        'wizard' => [
+            'general' => 'General',
+            'general_help' => 'The workshop\'s name and who runs it.',
+            'schedule' => 'Schedule',
+            'about' => 'Description',
         ],
         'layouts' => [
             'card' => [

@@ -19,6 +19,8 @@ The starter kit includes a small set of reusable UI helpers built on top of Prim
 - `ToggleFeatureCard`
 - `SkPageLoader`
 - `TurnstileWidget`
+- `SkSystemBanner` (the announcement from [Settings > Announcement](settings.md#announcement), mounted in `AdminLayout.vue`; no props)
+- dashboard widgets: `SkStatCard`, `SkSparkline`, `SkLineChart`, `SkDonutChart`, `SkActivityList`
 - skeleton helpers: `PageLoading`, `SkeletonBox`, `SkeletonCard`, `SkeletonTable`, `SkeletonText`
 - `FileManager` component for media-oriented flows
 
@@ -441,6 +443,54 @@ Exposes (via `defineExpose`):
 - `loadFailed: Ref<boolean>` — `true` if the provider script failed to load
 
 The widget only renders when `page.props.turnstile.enabled` is `true`. If bot protection is disabled in the app settings, the component renders nothing. The active provider's script (Cloudflare or Google) is loaded lazily on mount and is shared across widget instances on the same page.
+
+## Dashboard Widgets
+
+Five components for dashboards, in `@lvntr/components/ui/widgets/`. They need no chart library. The shipped `Admin/Dashboard/Index.vue` uses them with demo data.
+
+```vue
+<script setup lang="ts">
+    import SkCard from '@lvntr/components/ui/SkCard.vue';
+    import SkLineChart from '@lvntr/components/ui/widgets/SkLineChart.vue';
+    import SkStatCard from '@lvntr/components/ui/widgets/SkStatCard.vue';
+
+    const money = (value: number) => `$${value}K`;
+</script>
+
+<template>
+    <SkStatCard
+        :label="$t('dashboard.orders')"
+        :value="1284"
+        delta="+12.4%"
+        trend="up"
+        icon="pi pi-shopping-cart"
+        color="emerald"
+        :spark="[22, 28, 26, 32, 38]"
+    />
+
+    <SkCard :title="$t('dashboard.revenue')">
+        <SkLineChart
+            :label="$t('dashboard.revenue')"
+            :labels="['Jan', 'Feb', 'Mar']"
+            :series="[
+                { label: '2026', values: [38, 52, null] },
+                { label: '2025', values: [28, 36, 42], muted: true },
+            ]"
+            :format="money"
+        />
+    </SkCard>
+</template>
+```
+
+- `SkStatCard`: one number in a card. `label`, `value` (a number is formatted for the active language, a string is shown as given), `delta`, `trend` (`up` / `down` / `flat`), `lowerIsBetter` (a fall is good, e.g. refunds), `icon`, `color`, `spark`.
+- `SkSparkline`: the small line alone. `values`, `color`, `label` (for screen readers; without it the line is decoration).
+- `SkLineChart`: one line per series on an axis that always contains zero. `label`, `labels`, `series` (`{ label, values, color?, muted? }`), `format`. `null` leaves a gap, `muted` draws a dashed comparison line. Hover, touch or the arrow keys show the values of a point.
+- `SkDonutChart`: parts of a whole with a legend. `segments` (`{ label, value, color? }`), `totalLabel`, `format`. Negative values count as zero.
+- `SkActivityList`: `items` (`{ icon, text, actor?, target?, time?, color?, id? }`). The `#text="{ item }"` slot replaces the sentence, e.g. for a link or another word order.
+
+`color` is one of `primary`, `indigo`, `amber`, `sky`, `rose`, `emerald`, `violet`, `gray`. Line and donut colors are set by position when you leave it out; from the seventh on they are gray, so group small parts into "Other".
+
+`SkLineChart`, `SkDonutChart` and `SkActivityList` draw no card; put them in an `SkCard`. Without data they show the `sk-common.no_records` text.
 
 ## Recommendation
 

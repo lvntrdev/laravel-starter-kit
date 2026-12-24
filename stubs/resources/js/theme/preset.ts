@@ -175,6 +175,14 @@ const AppPreset = definePreset(Material, {
                             focusRing: { color: '{sky.800}' },
                         },
                     },
+                    // Same reason for the outlined and text danger labels: red.500 on white is 3.68:1.
+                    // Outlined ve text danger yazısı için de aynı sebep: beyaz üstünde red.500 3.68:1.
+                    outlined: {
+                        danger: { color: '{red.700}', borderColor: '{red.700}' },
+                    },
+                    text: {
+                        danger: { color: '{red.700}' },
+                    },
                 },
             },
         },

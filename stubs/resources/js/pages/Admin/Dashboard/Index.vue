@@ -1,5 +1,17 @@
 <script setup lang="ts">
     import AdminLayout from '@/layouts/AdminLayout.vue';
+    import SkCard from '@lvntr/components/ui/SkCard.vue';
+    import SkActivityList from '@lvntr/components/ui/widgets/SkActivityList.vue';
+    import SkDonutChart from '@lvntr/components/ui/widgets/SkDonutChart.vue';
+    import SkLineChart from '@lvntr/components/ui/widgets/SkLineChart.vue';
+    import SkStatCard from '@lvntr/components/ui/widgets/SkStatCard.vue';
+    import type {
+        SkActivityItem,
+        SkDonutSegment,
+        SkLineSeries,
+        SkTrend,
+        SkWidgetColor,
+    } from '@lvntr/components/ui/widgets/widgets';
     import { Head, usePage } from '@inertiajs/vue3';
 
     interface Props {
@@ -25,15 +37,13 @@
         currentDate.value = new Date().toLocaleDateString(document.documentElement.lang || 'en-US', dateFormatOptions);
     });
 
-    type Trend = 'up' | 'down';
-
     interface Kpi {
         label: string;
         value: string;
         delta: string;
-        trend: Trend;
+        trend: SkTrend;
         icon: string;
-        accent: string;
+        color: SkWidgetColor;
         spark: number[];
     }
 
@@ -44,7 +54,7 @@
             delta: '+12.4%',
             trend: 'up',
             icon: 'pi pi-wallet',
-            accent: 'emerald',
+            color: 'emerald',
             spark: [22, 28, 26, 32, 30, 38, 44, 42, 48, 52, 50, 58],
         },
         {
@@ -53,7 +63,7 @@
             delta: '+8.1%',
             trend: 'up',
             icon: 'pi pi-users',
-            accent: 'sky',
+            color: 'sky',
             spark: [40, 42, 48, 45, 52, 55, 58, 62, 60, 68, 72, 78],
         },
         {
@@ -62,7 +72,7 @@
             delta: '-3.2%',
             trend: 'down',
             icon: 'pi pi-shopping-cart',
-            accent: 'amber',
+            color: 'amber',
             spark: [60, 58, 62, 55, 50, 52, 48, 52, 46, 42, 40, 44],
         },
         {
@@ -71,23 +81,25 @@
             delta: '+1.9%',
             trend: 'up',
             icon: 'pi pi-chart-line',
-            accent: 'violet',
+            color: 'violet',
             spark: [30, 32, 28, 34, 36, 40, 38, 44, 48, 46, 50, 54],
         },
     ];
 
     const revenueMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const revenueCurrent = [38, 52, 45, 62, 58, 72, 68, 84, 78, 92, 88, 104];
-    const revenuePrev = [28, 36, 42, 48, 44, 54, 58, 62, 66, 70, 74, 80];
-
-    const categories = [
-        { label: 'Software', value: 42, color: '#6366f1' },
-        { label: 'Hardware', value: 26, color: '#10b981' },
-        { label: 'Service', value: 18, color: '#f59e0b' },
-        { label: 'Consulting', value: 14, color: '#ef4444' },
+    const revenueSeries: SkLineSeries[] = [
+        { label: 'This year', values: [38, 52, 45, 62, 58, 72, 68, 84, 78, 92, 88, 104] },
+        { label: 'Last year', values: [28, 36, 42, 48, 44, 54, 58, 62, 66, 70, 74, 80], muted: true },
     ];
 
-    const categoryTotal = categories.reduce((sum, c) => sum + c.value, 0);
+    const categories: SkDonutSegment[] = [
+        { label: 'Software', value: 42 },
+        { label: 'Hardware', value: 26 },
+        { label: 'Service', value: 18 },
+        { label: 'Consulting', value: 14 },
+    ];
+
+    const thousands = (value: number): string => `$${value}K`;
 
     interface Order {
         id: string;
@@ -162,55 +174,45 @@
         failed: { label: 'Failed', severity: 'danger' },
     };
 
-    interface Activity {
-        user: string;
-        action: string;
-        target: string;
-        time: string;
-        icon: string;
-        color: string;
-    }
-
-    const activities: Activity[] = [
+    const activities: SkActivityItem[] = [
         {
-            user: 'Alice S.',
-            action: 'placed a new order',
+            actor: 'Alice S.',
+            text: 'placed a new order',
             target: '#ORD-4821',
-            time: '2 min',
+            time: '2 min ago',
             icon: 'pi pi-shopping-bag',
-            color: 'bg-emerald-500',
+            color: 'emerald',
         },
         {
-            user: 'Michael J.',
-            action: 'made a payment of',
+            actor: 'Michael J.',
+            text: 'made a payment of',
             target: '$8,900',
-            time: '12 min',
+            time: '12 min ago',
             icon: 'pi pi-credit-card',
-            color: 'bg-sky-500',
+            color: 'sky',
         },
         {
-            user: 'Sarah W.',
-            action: 'created an account',
-            target: '',
-            time: '38 min',
+            actor: 'Sarah W.',
+            text: 'created an account',
+            time: '38 min ago',
             icon: 'pi pi-user-plus',
-            color: 'bg-violet-500',
+            color: 'violet',
         },
         {
-            user: 'David B.',
-            action: 'upgraded plan',
+            actor: 'David B.',
+            text: 'upgraded plan',
             target: 'Pro → Enterprise',
-            time: '1 hr',
+            time: '1 hr ago',
             icon: 'pi pi-arrow-circle-up',
-            color: 'bg-amber-500',
+            color: 'amber',
         },
         {
-            user: 'Emma D.',
-            action: 'contacted support',
+            actor: 'Emma D.',
+            text: 'contacted support',
             target: '#TCK-1204',
-            time: '2 hr',
+            time: '2 hr ago',
             icon: 'pi pi-comments',
-            color: 'bg-rose-500',
+            color: 'rose',
         },
     ];
 
@@ -228,102 +230,6 @@
         { name: 'Chris Wilson', email: 'chris@example.com', total: '$19,200', orders: 9, avatar: 'CW' },
         { name: 'David Brown', email: 'david@example.com', total: '$14,600', orders: 7, avatar: 'DB' },
     ];
-
-    function sparkPath(points: number[], width = 120, height = 40): string {
-        const max = Math.max(...points);
-        const min = Math.min(...points);
-        const range = max - min || 1;
-        const step = width / (points.length - 1);
-        return points
-            .map((p, i) => {
-                const x = i * step;
-                const y = height - ((p - min) / range) * height;
-                return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(' ');
-    }
-
-    function sparkArea(points: number[], width = 120, height = 40): string {
-        return `${sparkPath(points, width, height)} L${width},${height} L0,${height} Z`;
-    }
-
-    const accentClass: Record<string, { text: string; bg: string; stroke: string; fill: string }> = {
-        emerald: {
-            text: 'text-emerald-600 dark:text-emerald-400',
-            bg: 'bg-emerald-50 dark:bg-emerald-500/10',
-            stroke: 'stroke-emerald-500',
-            fill: 'fill-emerald-500/20',
-        },
-        sky: {
-            text: 'text-sky-600 dark:text-sky-400',
-            bg: 'bg-sky-50 dark:bg-sky-500/10',
-            stroke: 'stroke-sky-500',
-            fill: 'fill-sky-500/20',
-        },
-        amber: {
-            text: 'text-amber-600 dark:text-amber-400',
-            bg: 'bg-amber-50 dark:bg-amber-500/10',
-            stroke: 'stroke-amber-500',
-            fill: 'fill-amber-500/20',
-        },
-        violet: {
-            text: 'text-violet-600 dark:text-violet-400',
-            bg: 'bg-violet-50 dark:bg-violet-500/10',
-            stroke: 'stroke-violet-500',
-            fill: 'fill-violet-500/20',
-        },
-    };
-
-    function polarPoint(cx: number, cy: number, r: number, angle: number) {
-        const rad = ((angle - 90) * Math.PI) / 180;
-        return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-    }
-
-    function donutSegment(startAngle: number, endAngle: number, cx = 80, cy = 80, r = 64, innerR = 44) {
-        const largeArc = endAngle - startAngle > 180 ? 1 : 0;
-        const outerStart = polarPoint(cx, cy, r, startAngle);
-        const outerEnd = polarPoint(cx, cy, r, endAngle);
-        const innerStart = polarPoint(cx, cy, innerR, endAngle);
-        const innerEnd = polarPoint(cx, cy, innerR, startAngle);
-        return [
-            `M${outerStart.x.toFixed(2)},${outerStart.y.toFixed(2)}`,
-            `A${r},${r} 0 ${largeArc} 1 ${outerEnd.x.toFixed(2)},${outerEnd.y.toFixed(2)}`,
-            `L${innerStart.x.toFixed(2)},${innerStart.y.toFixed(2)}`,
-            `A${innerR},${innerR} 0 ${largeArc} 0 ${innerEnd.x.toFixed(2)},${innerEnd.y.toFixed(2)}`,
-            'Z',
-        ].join(' ');
-    }
-
-    const donutSegments = computed(() => {
-        let acc = 0;
-        return categories.map((c) => {
-            const startAngle = (acc / categoryTotal) * 360;
-            acc += c.value;
-            const endAngle = (acc / categoryTotal) * 360;
-            return {
-                ...c,
-                path: donutSegment(startAngle, endAngle),
-                percent: Math.round((c.value / categoryTotal) * 100),
-            };
-        });
-    });
-
-    const revenueMax = Math.max(...revenueCurrent, ...revenuePrev);
-
-    function chartPath(points: number[], width = 600, height = 200): string {
-        const step = width / (points.length - 1);
-        return points
-            .map((p, i) => {
-                const x = i * step;
-                const y = height - (p / revenueMax) * (height - 20) - 10;
-                return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(' ');
-    }
-
-    function chartArea(points: number[], width = 600, height = 200): string {
-        return `${chartPath(points, width, height)} L${width},${height} L0,${height} Z`;
-    }
 </script>
 
 <template>
@@ -365,228 +271,63 @@
 
       <!-- KPI Grid -->
       <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div
+        <SkStatCard
           v-for="kpi in kpis"
           :key="kpi.label"
-          class="relative overflow-hidden rounded-xl border border-surface-200 bg-surface-0 p-5 transition hover:shadow-md dark:border-surface-700 dark:bg-surface-900"
-        >
-          <div class="flex items-start justify-between">
-            <div
-              class="flex h-10 w-10 items-center justify-center rounded-lg"
-              :class="accentClass[kpi.accent].bg"
-            >
-              <i
-                :class="[kpi.icon, accentClass[kpi.accent].text]"
-                class="text-lg"
-              />
-            </div>
-            <span
-              class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
-              :class="
-                kpi.trend === 'up'
-                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
-                  : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400'
-              "
-            >
-              <i
-                :class="kpi.trend === 'up' ? 'pi pi-arrow-up' : 'pi pi-arrow-down'"
-                class="text-[10px]"
-              />
-              {{ kpi.delta }}
-            </span>
-          </div>
-          <div class="mt-4">
-            <p class="text-sm text-surface-500 dark:text-surface-400">
-              {{ kpi.label }}
-            </p>
-            <p class="mt-1 text-2xl font-bold text-surface-900 dark:text-surface-0">
-              {{ kpi.value }}
-            </p>
-          </div>
-          <svg
-            viewBox="0 0 120 40"
-            class="mt-3 h-10 w-full"
-            preserveAspectRatio="none"
-          >
-            <path
-              :d="sparkArea(kpi.spark)"
-              :class="accentClass[kpi.accent].fill"
-              stroke="none"
-            />
-            <path
-              :d="sparkPath(kpi.spark)"
-              :class="accentClass[kpi.accent].stroke"
-              stroke-width="2"
-              fill="none"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </div>
+          v-bind="kpi"
+        />
       </section>
 
       <!-- Revenue + Category -->
       <section class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div
-          class="rounded-xl border border-surface-200 bg-surface-0 p-5 lg:col-span-2 dark:border-surface-700 dark:bg-surface-900"
+        <SkCard
+          class="lg:col-span-2"
+          :host-page-header="false"
         >
-          <div class="flex items-start justify-between">
-            <div>
-              <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-0">
-                Revenue Trend
-              </h2>
-              <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                Last 12 months — compared to previous year
-              </p>
-            </div>
-            <div class="flex items-center gap-4 text-xs">
-              <span class="flex items-center gap-1.5 text-surface-600 dark:text-surface-300">
-                <span class="h-2 w-2 rounded-full bg-indigo-500" /> This year
-              </span>
-              <span class="flex items-center gap-1.5 text-surface-600 dark:text-surface-300">
-                <span class="h-2 w-2 rounded-full bg-surface-300 dark:bg-surface-600" /> Last year
-              </span>
-            </div>
-          </div>
+          <template #title>
+            <h2>Revenue Trend</h2>
+          </template>
+          <template #subtitle>
+            Last 12 months — compared to previous year
+          </template>
 
-          <div class="mt-4">
-            <svg
-              viewBox="0 0 600 220"
-              class="h-56 w-full"
-              preserveAspectRatio="none"
-            >
-              <defs>
-                <linearGradient
-                  id="revFill"
-                  x1="0"
-                  x2="0"
-                  y1="0"
-                  y2="1"
-                >
-                  <stop
-                    offset="0%"
-                    stop-color="#6366f1"
-                    stop-opacity="0.35"
-                  />
-                  <stop
-                    offset="100%"
-                    stop-color="#6366f1"
-                    stop-opacity="0"
-                  />
-                </linearGradient>
-              </defs>
-              <g class="text-surface-200 dark:text-surface-700">
-                <line
-                  v-for="i in 4"
-                  :key="i"
-                  :x1="0"
-                  :x2="600"
-                  :y1="i * 50"
-                  :y2="i * 50"
-                  stroke="currentColor"
-                  stroke-dasharray="3 4"
-                  stroke-width="1"
-                />
-              </g>
-              <path
-                :d="chartArea(revenueCurrent)"
-                fill="url(#revFill)"
-              />
-              <path
-                :d="chartPath(revenuePrev)"
-                stroke="currentColor"
-                class="text-surface-300 dark:text-surface-600"
-                stroke-width="2"
-                fill="none"
-                stroke-dasharray="4 4"
-                stroke-linecap="round"
-              />
-              <path
-                :d="chartPath(revenueCurrent)"
-                stroke="#6366f1"
-                stroke-width="2.5"
-                fill="none"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <div class="mt-2 flex justify-between text-xs text-surface-500 dark:text-surface-400">
-              <span
-                v-for="m in revenueMonths"
-                :key="m"
-              >{{ m }}</span>
-            </div>
-          </div>
-        </div>
+          <SkLineChart
+            label="Revenue Trend"
+            :labels="revenueMonths"
+            :series="revenueSeries"
+            :format="thousands"
+          />
+        </SkCard>
 
-        <div
-          class="rounded-xl border border-surface-200 bg-surface-0 p-5 dark:border-surface-700 dark:bg-surface-900"
-        >
-          <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-0">
-            Category Distribution
-          </h2>
-          <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
+        <SkCard :host-page-header="false">
+          <template #title>
+            <h2>Category Distribution</h2>
+          </template>
+          <template #subtitle>
             This quarter
-          </p>
+          </template>
 
-          <div class="mt-4 flex items-center justify-center">
-            <div class="relative">
-              <svg
-                viewBox="0 0 160 160"
-                class="h-40 w-40"
-              >
-                <path
-                  v-for="seg in donutSegments"
-                  :key="seg.label"
-                  :d="seg.path"
-                  :fill="seg.color"
-                />
-              </svg>
-              <div class="absolute inset-0 flex flex-col items-center justify-center">
-                <span class="text-xs text-surface-500 dark:text-surface-400">Total</span>
-                <span class="text-xl font-bold text-surface-900 dark:text-surface-0">
-                  {{ categoryTotal }}K
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <ul class="mt-4 space-y-2">
-            <li
-              v-for="seg in donutSegments"
-              :key="seg.label"
-              class="flex items-center justify-between text-sm"
-            >
-              <span class="flex items-center gap-2 text-surface-700 dark:text-surface-300">
-                <span
-                  class="h-2.5 w-2.5 rounded-full"
-                  :style="{ backgroundColor: seg.color }"
-                />
-                {{ seg.label }}
-              </span>
-              <span class="font-medium text-surface-900 dark:text-surface-0">{{ seg.percent }}%</span>
-            </li>
-          </ul>
-        </div>
+          <SkDonutChart
+            :segments="categories"
+            total-label="Total"
+            :format="thousands"
+          />
+        </SkCard>
       </section>
 
       <!-- Orders + Activity -->
       <section class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div
-          class="rounded-xl border border-surface-200 bg-surface-0 lg:col-span-2 dark:border-surface-700 dark:bg-surface-900"
+        <SkCard
+          class="lg:col-span-2"
+          :host-page-header="false"
+          flush
         >
-          <div
-            class="flex items-center justify-between border-b border-surface-200 p-5 dark:border-surface-700"
-          >
-            <div>
-              <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-0">
-                Recent Orders
-              </h2>
-              <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                Last 24 hours
-              </p>
-            </div>
-          </div>
+          <template #title>
+            <h2>Recent Orders</h2>
+          </template>
+          <template #subtitle>
+            Last 24 hours
+          </template>
 
           <div class="overflow-x-auto">
             <table class="w-full text-sm">
@@ -594,19 +335,19 @@
                 <tr
                   class="text-left text-xs uppercase tracking-wider text-surface-500 dark:text-surface-400"
                 >
-                  <th class="px-5 py-3 font-medium">
+                  <th class="px-6 py-3 font-medium">
                     Order
                   </th>
-                  <th class="px-5 py-3 font-medium">
+                  <th class="px-6 py-3 font-medium">
                     Customer
                   </th>
-                  <th class="px-5 py-3 font-medium">
+                  <th class="px-6 py-3 font-medium">
                     Product
                   </th>
-                  <th class="px-5 py-3 font-medium">
+                  <th class="px-6 py-3 font-medium">
                     Amount
                   </th>
-                  <th class="px-5 py-3 font-medium">
+                  <th class="px-6 py-3 font-medium">
                     Status
                   </th>
                 </tr>
@@ -617,10 +358,10 @@
                   :key="order.id"
                   class="hover:bg-surface-50 dark:hover:bg-surface-800/30"
                 >
-                  <td class="px-5 py-3 font-mono text-xs text-surface-600 dark:text-surface-400">
+                  <td class="px-6 py-3 font-mono text-xs text-surface-600 dark:text-surface-400">
                     {{ order.id }}
                   </td>
-                  <td class="px-5 py-3">
+                  <td class="px-6 py-3">
                     <div class="font-medium text-surface-900 dark:text-surface-0">
                       {{ order.customer }}
                     </div>
@@ -628,13 +369,13 @@
                       {{ order.date }}
                     </div>
                   </td>
-                  <td class="px-5 py-3 text-surface-700 dark:text-surface-300">
+                  <td class="px-6 py-3 text-surface-700 dark:text-surface-300">
                     {{ order.product }}
                   </td>
-                  <td class="px-5 py-3 font-semibold text-surface-900 dark:text-surface-0">
+                  <td class="px-6 py-3 font-semibold text-surface-900 dark:text-surface-0">
                     {{ order.amount }}
                   </td>
-                  <td class="px-5 py-3">
+                  <td class="px-6 py-3">
                     <Tag
                       :value="statusMap[order.status].label"
                       :severity="statusMap[order.status].severity"
@@ -644,69 +385,30 @@
               </tbody>
             </table>
           </div>
-        </div>
+        </SkCard>
 
-        <div
-          class="rounded-xl border border-surface-200 bg-surface-0 dark:border-surface-700 dark:bg-surface-900"
-        >
-          <div class="border-b border-surface-200 p-5 dark:border-surface-700">
-            <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-0">
-              Activity Feed
-            </h2>
-            <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
-              Live updates
-            </p>
-          </div>
+        <SkCard :host-page-header="false">
+          <template #title>
+            <h2>Activity Feed</h2>
+          </template>
+          <template #subtitle>
+            Live updates
+          </template>
 
-          <ul class="space-y-4 p-5">
-            <li
-              v-for="(a, i) in activities"
-              :key="i"
-              class="flex gap-3"
-            >
-              <div
-                class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-white"
-                :class="a.color"
-              >
-                <i
-                  :class="a.icon"
-                  class="text-sm"
-                />
-              </div>
-              <div class="flex-1">
-                <p class="text-sm text-surface-800 dark:text-surface-200">
-                  <span class="font-medium">{{ a.user }}</span>
-                  {{ a.action }}
-                  <span
-                    v-if="a.target"
-                    class="font-medium"
-                  >{{ a.target }}</span>
-                </p>
-                <p class="mt-0.5 text-xs text-surface-500 dark:text-surface-400">
-                  {{ a.time }} ago
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
+          <SkActivityList :items="activities" />
+        </SkCard>
       </section>
 
       <!-- Top Customers -->
-      <section
-        class="rounded-xl border border-surface-200 bg-surface-0 dark:border-surface-700 dark:bg-surface-900"
-      >
-        <div class="flex items-center justify-between border-b border-surface-200 p-5 dark:border-surface-700">
-          <div>
-            <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-0">
-              Top Customers
-            </h2>
-            <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
-              Highest spenders
-            </p>
-          </div>
-        </div>
+      <SkCard :host-page-header="false">
+        <template #title>
+          <h2>Top Customers</h2>
+        </template>
+        <template #subtitle>
+          Highest spenders
+        </template>
 
-        <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div
             v-for="(c, i) in topCustomers"
             :key="c.email"
@@ -734,7 +436,7 @@
             </div>
           </div>
         </div>
-      </section>
+      </SkCard>
     </div>
   </AdminLayout>
 </template>

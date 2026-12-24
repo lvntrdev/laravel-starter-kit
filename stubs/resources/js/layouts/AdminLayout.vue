@@ -21,6 +21,7 @@
     import ConfirmDialogComponent from '@lvntr/components/ui/ConfirmDialogComponent.vue';
     import ImageLightbox from '@lvntr/components/ui/ImageLightbox.vue';
     import SkImpersonationBanner from '@lvntr/components/ui/SkImpersonationBanner.vue';
+    import SkSystemBanner from '@lvntr/components/ui/SkSystemBanner.vue';
     import { settingsTabConfig as vendorSettingsTabConfig } from '@lvntr/pages/Admin/Settings/settingsTabs';
     import settings from '@/routes/settings';
     import type { MenuItem } from '@/types';
@@ -277,6 +278,7 @@
         @set-accent="setAccent"
         @set-sidebar-style="setSidebarStyle"
       />
+      <SkSystemBanner />
     </template>
 
     <!-- Content -->

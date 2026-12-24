@@ -12,6 +12,8 @@ return [
         'storage' => 'Storage settings updated.',
         'file_manager' => 'File manager settings updated.',
         'turnstile' => 'Bot protection settings updated.',
+        'social_login' => 'Social login settings updated.',
+        'system_banner' => 'Announcement updated.',
         'postman' => 'Postman settings updated.',
         'apidog' => 'Apidog settings updated.',
         'logo_uploaded' => 'Logo uploaded.',
@@ -39,6 +41,7 @@ return [
         'api_tokens' => 'API Tokens',
         'system_health' => 'System Health',
         'appearance' => 'Appearance',
+        'system_banner' => 'Announcement',
     ],
 
     'tab_descriptions' => [
@@ -53,6 +56,7 @@ return [
         'api_tokens' => 'Personal access token management',
         'system_health' => 'System doctor checks',
         'appearance' => 'Theme, accent color and logos',
+        'system_banner' => 'A message shown to every signed-in user',
     ],
 
     'general' => [
@@ -85,6 +89,7 @@ return [
             'auth' => 'Authentication',
             'password' => 'Password Policy',
             'turnstile' => 'Bot Protection',
+            'social_login' => 'Social login',
         ],
     ],
 
@@ -101,6 +106,8 @@ return [
         'two_factor_hint' => 'Let users enable an extra verification step at login.',
         'two_factor_disable_title' => 'Disable two-factor authentication?',
         'two_factor_disable_warning' => 'Turning this off removes the extra login check for everyone. Existing 2FA secrets will be cleared and affected users will have to re-enroll if you enable it again later.',
+        'passkeys_label' => 'Sign in with a passkey',
+        'passkeys_hint' => 'Users can sign in with a fingerprint, face or security key instead of a password. A passkey sign-in skips the 2FA code. Needs HTTPS.',
         'login_throttle_label' => 'Login attempt limit',
         'login_throttle_hint' => 'Temporarily slows down sign-in after repeated failed attempts to deter brute-force attacks. Turning it off keeps a relaxed safety limit — sign-in is never left completely unlimited.',
         'password_min_length_label' => 'Minimum Characters',
@@ -216,6 +223,38 @@ return [
         'provider_turnstile' => 'Cloudflare Turnstile',
         'provider_recaptcha' => 'Google reCAPTCHA v2',
         'provider_changed_hint' => 'Switching the provider requires a new site key and secret key. Enter both before saving.',
+    ],
+
+    'social_login' => [
+        'enabled_hint' => 'Users can sign in with their :provider account.',
+        'callback_url_label' => ':provider callback URL',
+        'callback_url_hint' => 'Enter this address as the redirect URL when you create the keys at :provider.',
+        'callback_url_copy' => 'Copy the :provider callback URL',
+        'callback_url_copied' => 'Callback URL copied.',
+        'microsoft_tenant_label' => 'Microsoft tenant',
+        'microsoft_tenant_hint' => 'Who can sign in: common (everyone), organizations, consumers, or your own tenant ID or domain. Blank means common.',
+        'unsupported' => 'Social login needs one more package. Run this command on the server, then reload the page:',
+    ],
+
+    'system_banner' => [
+        'title' => 'Announcement',
+        'subtitle' => 'A message under the page header for every signed-in user. It appears the next time they open a page.',
+        'enabled' => 'Show the announcement',
+        'enabled_hint' => 'Outside the start and end times below it stays hidden.',
+        'message' => 'Message',
+        'message_hint' => 'Plain text, up to 500 characters. Shown as written, in one language.',
+        'severity' => 'Type',
+        'severity_info' => 'Information',
+        'severity_warn' => 'Warning',
+        'severity_danger' => 'Critical',
+        'dismissible' => 'Users can close it',
+        'dismissible_hint' => 'A closed announcement comes back when you change its text, type or times.',
+        'starts_at' => 'Start',
+        'starts_at_hint' => 'Your device\'s time. Blank means right away.',
+        'ends_at' => 'End',
+        'ends_at_hint' => 'Your device\'s time. Blank means until you turn it off.',
+        'region_label' => 'Announcement',
+        'dismiss' => 'Close the announcement',
     ],
 
     'postman' => [

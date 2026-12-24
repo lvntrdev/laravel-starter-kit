@@ -10,6 +10,7 @@ Settings modülü, operasyonel yapılandırmayı admin panel içinde merkezi hal
 - `storage` — media disk seçimi ve S3 uyumlu / AWS kimlik bilgileri
 - `file_manager` — yükleme boyutu, kabul edilen MIME listesi, ses/video toggle'ları
 - `turnstile` — özellik toggle'ı, sağlayıcı (`provider`: `turnstile` veya `recaptcha`), site key ve secret key
+- `system_banner` — giriş yapmış tüm kullanıcılara gösterilen duyuru: metin, tür, başlangıç ve bitiş, kapatılabilir veya sabit. Bkz. [Duyuru](#duyuru)
 - `api_integrations` — Postman ve Apidog senkronizasyon kimlik bilgileri; tek sekme içinde iki yapılandırma kartı
 - `api_clients` — Passport OAuth2 istemcilerini listeleme, oluşturma, güncelleme ve silme
 - `api_tokens` — Personal Access Token listeleme, iptal etme ve tek seferlik token oluşturma
@@ -52,6 +53,8 @@ Admin modülü şu route'ları sunar:
 - `settings.delete.logo` — `DELETE settings/logo`
 - `system-health.run` — **Settings → System Health** sekmesinden `POST /system-health/run`
 - `settings.definitions.{list,add,reorder,save,remove}` — `/settings/definitions`, **Tanımlar** sekmesi. Bkz. [definitions.tr.md](definitions.tr.md)
+- `settings.system-banner.save` — `PUT /settings/system-banner`, **Duyuru** sekmesi. `settings.update` ister; override dosyası `routes/web/system-banner-route.php`
+- `settings.maintenance.{show,enable,disable}` — `GET`, `POST` ve `DELETE /settings/maintenance`, **Bakım Modu** sekmesi. Yalnızca `system_admin`; override dosyası `routes/web/maintenance-route.php`. Bkz. [Bakım modu](#bakım-modu)
 
 ## Çalışma Zamanı Notları
 
@@ -85,6 +88,32 @@ Admin modülü şu route'ları sunar:
 - test-mail hataları sunucu tarafında loglanır ve ham SMTP exception detayı kullanıcıya gösterilmez
 - **Genel** sekmesindeki `welcome_message` alanı `FB.editor()` ile yazılır; içerik hem yazılırken (FormRequest `prepareForValidation` hook'u) hem okunurken (DashboardController defense-in-depth geçişi) `App\Support\HtmlSanitizer` üzerinden sanitize edilerek admin dashboard'da render edilir
 - `SettingService::setValue()` / `setGroup()` fonksiyonları `HTML_SAFE_KEYS` whitelist'indeki anahtarları `HtmlSanitizer::clean()`'den geçirir — FormRequest, tinker, scheduled command ve queue job'lar aynı sanitizer'ı kullanır, böylece normal setting API'si üzerinden sanitize edilmemiş HTML DB'ye yazılamaz
+
+## Duyuru
+
+**Ayarlar > Duyuru**, giriş yapmış tüm kullanıcılara admin başlığının altında tek bir mesaj gösterir. Giriş sayfasında görünmez.
+
+- Metin düz yazıdır, en fazla 500 karakterdir ve yazıldığı gibi görünür; dile göre çevrilmez.
+- Kullanıcılar yeni veya değişen duyuruyu bir sonraki sayfa açılışında görür. Açık bırakılan sayfa, bitiş zamanı geçse bile kendiliğinden değişmez.
+- Başlangıç ve bitiş cihazınızın saatiyle girilir, UTC olarak saklanır. Boş bırakılırsa duyuru hemen başlar ve siz kapatana kadar kalır.
+- Kapatılan duyuru o tarayıcıda, o kullanıcı için kapalı kalır. Metni, türü veya zamanı değiştirirseniz yeniden görünür; duyuruyu kapatıp açmak yetmez.
+
+Sunucu duyuruyu paylaşılan `systemBanner` Inertia prop'uyla gönderir (`{ version, message, severity, dismissible }` veya `null`); `AdminLayout.vue` içindeki `SkSystemBanner` çizer. PHP'de `Lvntr\StarterKit\Domain\Setting\SystemBanner::current()` aynı değeri döner.
+
+## Bakım modu
+
+**Ayarlar > Bakım Modu** (yalnızca `system_admin`) siteyi kapatır ve yeniden açar. Laravel'in kendi `php artisan down` ve `php artisan up` komutlarını çalıştırır; panel ile komut satırı bu yüzden hep aynı durumu gösterir.
+
+- Bakımı başlatmak parolanızı sorar. Sizin tarayıcınız içeride kalır; API dahil herkes 503 yanıtı alır. `/up` 200 dönmeyi sürdürür.
+- Bakım açıkken sekmede bir erişim bağlantısı görünür. Bağlantıyı açan herkes siteyi 12 saat kullanabilir, ama yine giriş yapması gerekir. Sizin erişiminiz de 12 saat sürer; sonrasında bağlantıyı yeniden açın. Bakım bitince bağlantı geçersiz olur.
+- İçeride olan herkes, duyurunun yerinde sabit bir uyarı görür.
+- Kuyruktaki işler bekler ve sonra çalışır (`--force` ile çalışan worker beklemez). Bakıma denk gelen zamanlanmış görevler atlanır ve sonradan çalışmaz; `evenInMaintenanceMode()` kullananlar bunun dışındadır.
+- **Siteye artık giremiyorsanız sunucuda `php artisan up` komutunu çalıştırın.**
+- Varsayılan sürücü yalnızca isteği yanıtlayan sunucuyu kapatır. Birden fazla sunucuda `APP_MAINTENANCE_DRIVER=cache` ayarlayın ve `APP_MAINTENANCE_STORE` ile sunucuların ortak kullandığı bir cache store'u gösterin. Bu sürücüde cache'i temizlemek bakımı bitirir.
+- `php artisan down` çalıştıran bir dağıtım betiği erişim bağlantısını değiştirir; betiğin `php artisan up` komutu panelden başlattığınız bakımı da bitirir.
+- Ziyaretçiler Laravel'in sade 503 sayfasını görür; sayfa dakikada bir yenilenir. Kendi sayfanız için `resources/views/errors/503.blade.php` ekleyin.
+
+Panelden başlatma ve bitirme, bağlantı yazılmadan denetim kaydına geçer. Başka bir kullanıcı taklit edilirken ikisi de kapalıdır.
 
 ## Auth ayar anahtarları
 

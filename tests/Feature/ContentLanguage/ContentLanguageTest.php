@@ -494,3 +494,14 @@ it('drops the locale cache after the commit, not while the old rows are still vi
 
     expect(ContentLocales::keys())->toBe(['de']);
 });
+
+it('shows the next filled text when the active language holds an empty one', function () {
+    app()->setLocale('en');
+    $model = new class extends Model
+    {
+        protected $casts = ['name' => 'array'];
+    };
+    $model->setAttribute('name', ['tr' => 'Merhaba', 'en' => '']);
+
+    expect(TranslatableQueryHelpers::resourceShape($model, 'name')['current'])->toBe('Merhaba');
+});

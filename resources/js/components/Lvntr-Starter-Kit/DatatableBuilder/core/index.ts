@@ -3,6 +3,8 @@
 export type {
     DataTableConfig,
     ColumnConfig,
+    EditableConfig,
+    EditableType,
     FilterConfig,
     ActionConfig,
     MenuActionConfig,
@@ -11,6 +13,7 @@ export type {
     FilterPlacement,
     ActionSeverity,
     MessageConfig,
+    SavedViewsOptions,
     TagColor,
     TagSeverity,
     DataTableResponse,

@@ -1,0 +1,91 @@
+<?php
+
+return [
+    'title' => 'Webhooks',
+    'tab_description' => 'Signed requests to other systems',
+    'subtitle' => 'Send a signed request to another system when something happens in this application.',
+    'entity' => 'Webhook endpoint',
+    'add_endpoint' => 'Add endpoint',
+    'edit_endpoint' => 'Edit endpoint',
+    'send_test' => 'Send test',
+    'renew_secret' => 'New secret',
+    'retry' => 'Send again',
+    'event_count' => ':count event(s)',
+    'show_deliveries' => 'Show deliveries',
+    'inactive' => 'Inactive',
+    'delete_confirm' => '":name" and its delivery history will be deleted.',
+    'renew_confirm' => 'The current secret of ":name" stops working at once. The receiver must be given the new one.',
+    'queue_sync_warning' => 'The queue runs on the "sync" driver, so each delivery is tried only once and slows down the request that caused it.',
+
+    'fields' => [
+        'name' => 'Name',
+        'url' => 'URL',
+        'url_hint' => 'Must start with https:// and be reachable from the internet.',
+        'events' => 'Events',
+        'is_active' => 'Active',
+        'is_active_hint' => 'A disabled endpoint receives nothing, and deliveries that are still waiting fail.',
+    ],
+
+    'deliveries' => [
+        'title' => 'Deliveries',
+        'detail_title' => 'Delivery details',
+        'id' => 'Webhook ID',
+        'endpoint' => 'Endpoint',
+        'event' => 'Event',
+        'status' => 'Status',
+        'attempts' => 'Attempts',
+        'response_status' => 'HTTP status',
+        'duration' => 'Duration',
+        'duration_ms' => ':ms ms',
+        'error' => 'Error',
+        'last_attempt_at' => 'Last attempt',
+        'next_attempt_at' => 'Next attempt',
+        'created_at' => 'Created',
+        'payload' => 'Request body',
+        'response_excerpt' => 'Start of the response',
+    ],
+
+    'statuses' => [
+        'pending' => 'Pending',
+        'succeeded' => 'Succeeded',
+        'failed' => 'Failed',
+    ],
+
+    'secret_modal' => [
+        'title' => 'Signing secret',
+        'description' => 'The receiver uses this secret to check the signature. It is shown only this once: copy it now and store it safely.',
+        'copy' => 'Copy secret',
+        'copied' => 'Copied!',
+        'confirm' => 'I have saved the secret',
+    ],
+
+    'messages' => [
+        'secret_renewed' => 'A new secret has been created. The old one no longer works.',
+        'test_queued' => 'The test event is on its way.',
+        'retry_queued' => 'The delivery is being sent again.',
+    ],
+
+    'events' => [
+        'user_created' => 'User created',
+        'user_updated' => 'User updated',
+        'user_deleted' => 'User deleted',
+        'role_created' => 'Role created',
+        'role_updated' => 'Role updated',
+        'role_deleted' => 'Role deleted',
+        'webhook_test' => 'Test event',
+    ],
+    'errors' => [
+        'url_invalid' => 'The address is not a valid URL.',
+        'url_scheme' => 'The address must start with https://.',
+        'url_credentials' => 'The address must not contain a user name or password.',
+        'host_invalid' => 'The host in the address is not valid. Write an international name in its xn-- form and an IP address in its usual form.',
+        'host_private' => ':host points to a private, local or reserved address.',
+        'host_not_found' => ':host could not be resolved.',
+        'endpoint_disabled' => 'The endpoint is disabled.',
+        'http_status' => 'The endpoint answered with HTTP :status.',
+        'request_failed' => 'The request failed: :reason.',
+        'worker_stopped' => 'The queue worker stopped before the delivery was finished.',
+        'queue_failed' => 'The delivery could not be queued.',
+        'already_pending' => 'This delivery is already waiting to be sent.',
+    ],
+];

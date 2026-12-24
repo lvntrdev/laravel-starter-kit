@@ -22,6 +22,12 @@ return [
         'submit' => 'Giriş Yap',
         'no_account' => 'Hesabınız yok mu?',
         'create_account' => 'Hesap oluştur',
+        'passkey' => [
+            'submit' => 'Passkey ile giriş yap',
+            'failed' => 'Passkey ile giriş yapılamadı. Tekrar deneyin veya parolanızı kullanın.',
+            'throttled' => 'Çok fazla deneme yapıldı. Bir dakika bekleyip tekrar deneyin.',
+            'expired' => 'Oturumunuzun süresi doldu. Sayfayı yenileyip tekrar deneyin.',
+        ],
     ],
 
     'register' => [
@@ -39,6 +45,22 @@ return [
         'submit' => 'Kayıt Ol',
         'has_account' => 'Zaten bir hesabınız var mı?',
         'sign_in' => 'Giriş yap',
+    ],
+
+    'social_login' => [
+        'divider' => 'veya',
+        'continue_with' => ':provider ile devam et',
+        'pending' => ':provider hesabınızla kaydoluyorsunuz. Bu hesap, yeni hesabınıza bağlanacak.',
+        'pending_email' => ':provider hesabınızla (:email) kaydoluyorsunuz. Bu hesap, yeni hesabınıza bağlanacak.',
+        'pending_existing' => 'Burada zaten hesabınız var mı? Parolanızla giriş yapın ve :provider hesabınızı profilinizden bağlayın.',
+        'pending_cancel' => 'Bağlamadan kaydol',
+        'cancelled' => ':provider ile giriş iptal edildi.',
+        'failed' => ':provider ile bağlantı kurulamadı. Lütfen tekrar deneyin.',
+        'unknown' => 'Bu :provider hesabı buradaki bir hesaba bağlı değil. Parolanızla giriş yapın, sonra profilinizden bağlayın.',
+        'link_expired' => ':provider bağlama isteği artık geçerli değil. Profilinizden yeniden başlatın.',
+        'taken' => 'Bu :provider hesabı zaten başka bir hesaba bağlı.',
+        'already_linked' => 'Hesabınıza zaten başka bir :provider hesabı bağlı. Önce onu kaldırın.',
+        'linked' => ':provider hesabınız bağlandı. Artık bu hesapla giriş yapabilirsiniz.',
     ],
 
     'forgot_password' => [

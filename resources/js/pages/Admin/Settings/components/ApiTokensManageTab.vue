@@ -89,7 +89,7 @@
                         day: 'numeric',
                     });
                     return isExpired
-                        ? `<span class="text-red-500">${formatted}</span>`
+                        ? `<span class="text-red-600 dark:text-red-400">${formatted}</span>`
                         : `<span>${formatted}</span>`;
                 }),
             DB.column<ApiToken>().label('sk-common.created_at').key('created_at'),

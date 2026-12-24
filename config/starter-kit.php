@@ -71,6 +71,30 @@ return [
     | line is emitted: it disables Excel's UTF-8 BOM detection. The builder
     | falls back to `,` when this key is absent.
     |
+    | `export_queued_max_rows` caps the queued CSV export, which takes over
+    | above `export_max_rows` on tables that offer it. A larger result is
+    | refused with a 422. Falls back to 100000 when this key is absent.
+    |
+    | `export_disk` is the filesystem disk the queued export files are stored
+    | on. It must be private, and shared by the web and worker servers when
+    | those are separate. Falls back to `local` when this key is absent.
+    |
+    | `export_retention_hours` is how long a queued export file can be
+    | downloaded before it expires. Falls back to 24 when this key is absent.
+    |
+    | `import_max_rows` caps the data rows of one CSV import; a longer file is
+    | refused with a 422. The import runs inside the request, so raise it with
+    | the request time limit in mind. Falls back to 1000 when this key is absent.
+    |
+    | `import_max_kilobytes` is the largest CSV file an import accepts. PHP's
+    | own `upload_max_filesize` and `post_max_size` still apply. Falls back to
+    | 2048 when this key is absent.
+    |
+    | `import_fallback_encoding` is the encoding assumed for a CSV file that is
+    | not valid UTF-8, as saved by Excel's plain "CSV" format. Any name listed by
+    | mb_list_encodings() works. Falls back to `Windows-1254` (Turkish) when this
+    | key is absent.
+    |
     */
 
     'datatable' => [
@@ -78,6 +102,12 @@ return [
         'max_per_page' => (int) env('STARTER_KIT_DATATABLE_MAX_PER_PAGE', 100),
         'export_max_rows' => (int) env('STARTER_KIT_DATATABLE_EXPORT_MAX_ROWS', 10000),
         'export_delimiter' => env('STARTER_KIT_DATATABLE_EXPORT_DELIMITER', ','),
+        'export_queued_max_rows' => (int) env('STARTER_KIT_DATATABLE_EXPORT_QUEUED_MAX_ROWS', 100000),
+        'export_disk' => env('STARTER_KIT_DATATABLE_EXPORT_DISK', 'local'),
+        'export_retention_hours' => (int) env('STARTER_KIT_DATATABLE_EXPORT_RETENTION_HOURS', 24),
+        'import_max_rows' => (int) env('STARTER_KIT_DATATABLE_IMPORT_MAX_ROWS', 1000),
+        'import_max_kilobytes' => (int) env('STARTER_KIT_DATATABLE_IMPORT_MAX_KILOBYTES', 2048),
+        'import_fallback_encoding' => env('STARTER_KIT_DATATABLE_IMPORT_FALLBACK_ENCODING', 'Windows-1254'),
     ],
 
     /*
@@ -491,6 +521,65 @@ return [
 
     'storage_migration' => [
         'rclone' => env('STARTER_KIT_RCLONE_BINARY', 'rclone'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Outgoing webhooks
+    |--------------------------------------------------------------------------
+    |
+    |   backoff              Seconds to wait before each retry; the number of
+    |                        entries is the number of retries. The env value is
+    |                        a comma-separated list, an empty one means no retry.
+    |   timeout              Seconds an endpoint has to answer.
+    |   retention_days       Age at which `webhooks:purge` deletes a delivery,
+    |                        at least 1.
+    |   queue                Queue the deliveries run on; null is the default one.
+    |   allow_private_hosts  Lets an endpoint point at a private, local or
+    |                        reserved address, and at plain http. Off by default:
+    |                        it opens the internal network to whoever may edit
+    |                        endpoints.
+    |
+    | Every reader repeats these defaults, so a published copy of this file
+    | without the block behaves the same.
+    |
+    */
+
+    'webhooks' => [
+        'backoff' => array_values(array_filter(array_map(
+            'intval',
+            explode(',', (string) env('STARTER_KIT_WEBHOOK_BACKOFF', '60,300,1800,7200,21600')),
+        ))),
+        'timeout' => (int) env('STARTER_KIT_WEBHOOK_TIMEOUT', 15),
+        'retention_days' => (int) env('STARTER_KIT_WEBHOOK_RETENTION_DAYS', 30),
+        'queue' => env('STARTER_KIT_WEBHOOK_QUEUE'),
+        // filter_var, not (bool): `off`, `no` or a typo must stay disabled (fail closed).
+        'allow_private_hosts' => filter_var(env('STARTER_KIT_WEBHOOK_ALLOW_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Backups from the panel
+    |--------------------------------------------------------------------------
+    |
+    | Settings > Backups runs the `backup:run` command of spatie/laravel-backup
+    | on the queue. What is backed up, and where to, is set in config/backup.php.
+    |
+    |   timeout  Seconds a backup may take. One that takes longer is stopped and
+    |            counts as failed. The lock shared with a scheduled
+    |            `backup:run --isolated` lasts one hour: above 3600, keep the
+    |            schedule away from the time a panel backup may run.
+    |   queue    Queue the backup runs on; null is the default one. The worker
+    |            takes no other job meanwhile, so a long backup deserves its own.
+    |
+    | Every reader repeats these defaults, so a published copy of this file
+    | without the block behaves the same.
+    |
+    */
+
+    'backups' => [
+        'timeout' => (int) env('STARTER_KIT_BACKUP_TIMEOUT', 3600),
+        'queue' => env('STARTER_KIT_BACKUP_QUEUE'),
     ],
 
 ];

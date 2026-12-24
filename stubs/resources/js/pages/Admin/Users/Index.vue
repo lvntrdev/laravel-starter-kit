@@ -46,7 +46,7 @@
             trans('sk-user.create'),
             {
                 icon: 'pi pi-user-plus',
-                subtitle: 'Yeni kullanıcı oluştur',
+                subtitle: trans('sk-user.create_subtitle'),
                 refreshKey: REFRESH_KEY,
             },
         );
@@ -61,7 +61,7 @@
             trans('sk-user.edit'),
             {
                 icon: 'pi pi-user-edit',
-                subtitle: 'Kullanıcı bilgilerini güncelle',
+                subtitle: trans('sk-user.edit_subtitle'),
                 refreshKey: REFRESH_KEY,
             },
         );
@@ -149,8 +149,9 @@
         .route(users.dtApi.url())
         // .searchable(true)
         .sortable(true)
-        .savedViews()
-        .exportable(can('users.export') && exportRoute ? exportRoute.url() : null)
+        .savedViews({ server: 'users' })
+        .exportable(can('users.export') && exportRoute ? exportRoute.url() : null, { queue: 'users' })
+        .importable(can('users.import') && can('users.create') ? 'users' : null)
         // .isCard(false)
         // .pagination(true)
         .addColumns(

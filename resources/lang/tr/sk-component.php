@@ -206,7 +206,7 @@ return [
     'form' => [
         'title' => 'FormBuilder',
         'subtitle' => 'Bildirimsel formlar — tüm FB.* alan tipleri ve kart, aside, ayraçlı layout düzenleri.',
-        'intro' => 'Formlar FB builder ile bildirimsel olarak yapılandırılır ve <SkForm> ile render edilir. Aşağıdaki her örnek v-model modunda canlı bir <SkForm>\'dur (submit yok) — başlık, gösterilen FB.* factory\'sini veya layout metodunu belirtir.',
+        'intro' => 'Formlar FB builder ile bildirimsel olarak yapılandırılır ve <SkForm> ile render edilir. Aşağıdaki her örnek v-model modunda canlı bir <SkForm>\'dur (submit yok), çok adımlı form hariç — başlık, gösterilen FB.* factory\'sini veya layout metodunu belirtir.',
         'docs' => 'FormBuilder Dokümanı',
         'field_count' => ':count alan',
         'sections' => [
@@ -234,6 +234,16 @@ return [
                 'title' => 'Layout düzenleri',
                 'desc' => 'Aynı alanlar gerçek düzenlerde — aksiyon çubuklu kart, aside bölüm, ayraçlı yatay satırlar ve satır içi filtre çubuğu.',
             ],
+            'wizard' => [
+                'title' => 'Çok adımlı form',
+                'desc' => 'FB.step() ile FB.wizard(): adımlara bölünmüş tek form. Bu örnek adımları sunucuda denetlemez ve kaydet düğmesi yoktur, yani hiçbir şey göndermez.',
+            ],
+        ],
+        'wizard' => [
+            'general' => 'Genel',
+            'general_help' => 'Atölyenin adı ve yürütücüsü.',
+            'schedule' => 'Takvim',
+            'about' => 'Tanıtım',
         ],
         'layouts' => [
             'card' => [

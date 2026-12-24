@@ -6,18 +6,65 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
 ### Eklendi
 
+- **Değeri doğrudan tabloda düzenleme.** `DB.column().editable()` metin, sayı veya durum değerini dialog açmadan hücrede değiştirir. Kaydeden route'u siz eklersiniz. Bkz. [datatable.tr.md](datatable.tr.md#hücre-düzenleme).
+- **Kayıtlı tablo görünümleri hesabınızda.** Kullanıcılar tablosunda görünümler artık hesabınızda saklanır, ekiple paylaşılabilir ve tablonun açılacağı görünüm seçilebilir. Paylaşılan görünüm arama metnini tabloyu açabilen herkese gösterir. Bkz. [datatable.tr.md](datatable.tr.md#hesapta-saklanan-görünümler); güncelleme yaparken [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Çok adımlı formlar.** `FB.wizard()` ve `FB.step()` bir formu adımlara böler; formu yine `<SkForm :config>` çizer. **İleri**, adımın alanları için submit route'unun FormRequest'ini kaydetmeden çalıştırır; `validateSteps(false)` bunu kapatır. Kayıt bütün alanlarla tek seferde yapılır. `SkForm` ayrıca `next`, `previous`, `activeStep` ve `isLastStep` değerlerini expose eder. Bkz. `docs/formbuilder.tr.md`.
 - **Cmd+K ile kayıt arama.** Bir ad yazıp doğrudan kullanıcıya veya role gidin. Sipariş gibi kendi kayıtlarınızı da ekleyebilirsiniz. Bkz. [composables.tr.md](composables.tr.md).
 - **Canlı bildirimler.** Reverb kuruluysa yeni bildirim, sayfa yenilenmeden ekranda belirir ve zil sayısı güncellenir. Bkz. [notifications.tr.md](notifications.tr.md).
 - **Bildirim tercihleri.** Kullanıcılar hangi bildirimi panelden, hangisini e-postayla alacağını profilinden seçer. Sekme, siz bir bildirim türü kaydedince görünür.
 - **Listeleri Ayarlar > Tanımlar'dan yönetme.** Müşteriler departman, etiket veya iptal nedeni gibi listeleri ekleyip sıralayabilir. Uygulamanın dayandığı listeler kilitlidir. **Önce `_02_DefinitionSeeder.php` dosyasını güncelleyin**, yoksa bir sonraki `db:seed` panelden eklenen listeleri siler: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Formlarda dosya yöneticisinden dosya seçme.** `FB.fileUpload().fileManager({ context: 'global' })` forma dosya yöneticisini açan bir seçme butonu ekler. Editöre de oradan görsel ve dosya eklenebilir. Bkz. [formbuilder.tr.md](formbuilder.tr.md).
 - **Editördeki görseller artık kırılmıyor.** Ortak dosya yöneticisindeki görseller kalıcı bir adres alır. Adresi bilen herkes görseli giriş yapmadan görebilir. Kapatmak için bkz. [file-manager.tr.md](file-manager.tr.md).
+- **Büyük listelerde aramalı seçim.** `FB.select().remoteSearch(url)` kullanıcı yazdıkça sunucuda arar; formda veya tablo filtresinde binlerce müşteri ya da ürün arasından seçim yapılabilir. Bkz. [formbuilder.tr.md](formbuilder.tr.md).
+- **Büyük tabloları dışa aktarma.** 10.000 satırı aşan CSV dışa aktarma arka planda hazırlanır; dosyayı bildirim zilinden indirirsiniz. Kullanıcılar tablosu bunu destekler. Sunucunuzda bir kuyruk worker'ı gerekir. Bkz. [datatable.tr.md](datatable.tr.md#büyük-dışa-aktarmalar-kuyruk).
+- **CSV'den içe aktarma.** Bir tabloya CSV dosyasından toplu kayıt ekleyin: şablonu indirin, kolonları eşleştirin, önizlemeyi kontrol edip içe aktarın. Tek satır bile hatalıysa hiçbir şey kaydedilmez. Kullanıcılar tablosu bunu destekler; kullanıcıyı içe aktarma ve oluşturma yetkisinin ikisi de gerekir. Bkz. [datatable.tr.md](datatable.tr.md).
+- **Passkey ile giriş.** Kullanıcılar parola yerine parmak izi, yüz tanıma veya güvenlik anahtarıyla giriş yapabilir. Ayarlar > Güvenlik altından açana kadar kapalıdır ve HTTPS ister. Passkey ile girişte 2FA kodu sorulmaz. Bkz. [auth.tr.md](auth.tr.md); güncelleme yaparken [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Google, GitHub veya Microsoft ile giriş.** Kullanıcılar sağlayıcı hesabını profilinden bağlayıp onunla giriş yapar; kayıt açıkken yeni kişiler de bu hesapla kaydolabilir. Ayarlar > Güvenlik altına anahtarları girene kadar kapalıdır; kurulu bir uygulamada önce `composer require laravel/socialite` gerekir. Bkz. [auth.tr.md](auth.tr.md#sosyal-giriş); güncelleme yaparken [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Webhook'lar.** Yeni kullanıcı veya ödenen sipariş gibi olayları başka sistemlere bildirin. Adresi Ayarlar > Webhook'lar altından ekleyin, her teslimatı izleyin ve yeniden gönderin. Kullanıcı olayları kullanıcılarınızın adını ve e-postasını gönderir. Kuyruk worker'ı gerekir. Bkz. [webhooks.tr.md](webhooks.tr.md).
+- **Bir sayfada iki tablo.** `DB.table().syncUrl(false)` ikinci tablonun sayfasını ve aramasını adres çubuğuna yazmaz; `SkDatatable` üzerindeki template ref artık filtreleri de ayarlayabilir. Bkz. [datatable.tr.md](datatable.tr.md#iki-tablo-ve-template-ref).
+- **Panelden yedekleme.** Ayarlar > Yedekler yedek alır, arşivleri listeler, indirmenizi veya silmenizi sağlar. Arşivde veritabanınız ve `.env` bulunduğu için indirme ve silme parolanızı yeniden sorar. `spatie/laravel-backup` ve bir kuyruk worker'ı gerekir; geri yükleme elle yapılır. Bkz. [backups-and-failed-jobs.tr.md](backups-and-failed-jobs.tr.md).
+- **Başarısız işleri görme ve yeniden deneme.** Ayarlar > Başarısız İşler kuyruğun tamamlayamadığı işleri gösterir; nedenini giderdikten sonra yeniden deneyebilir veya silebilirsiniz. Bkz. [backups-and-failed-jobs.tr.md](backups-and-failed-jobs.tr.md).
+- **Herkese duyuru.** Ayarlar > Duyuru, giriş yapmış tüm kullanıcılara üst başlığın altında bir mesaj gösterir; örneğin planlı bakımdan önce. Türünü, başlangıç ve bitiş zamanını, kullanıcıların kapatıp kapatamayacağını siz seçersiniz. Bkz. [settings.tr.md](settings.tr.md#duyuru).
+- **Panelden bakım modu.** Ayarlar > Bakım Modu siteyi ziyaretçilere kapatır, sizi içeride tutar, başkalarını içeri almanız için bir bağlantı verir ve siteyi tek düğmeyle yeniden açar. Bkz. [settings.tr.md](settings.tr.md#bakım-modu).
+- **Üretilen modüllerde çevrilebilir metin ve dosya yükleme.** `make:sk-domain` artık `translatable` ve `media` alan tiplerini kabul eder; formu, doğrulamayı ve kaydetmeyi sizin için kurar. Bkz. [artisan-commands.tr.md](artisan-commands.tr.md#makesk-domain).
+- **Yeni modüller için CSV dışa aktarma.** `make:sk-domain --with-export` dışa aktarma butonunu, route'u ve izni ekler.
+- **Yeni modülü önizleyin.** `make:sk-domain --dry-run` dosyaları yazmadan listeler.
+- **Hazır dashboard widget'ları.** Kendi verinizle dolduracağınız sayı kartları, çizgi grafik, halka grafik ve aktivite listesi. Örnek dashboard artık bunları kullanıyor. Bkz. [ui-components.tr.md](ui-components.tr.md#dashboard-widgetları).
 
 ### Değişti
 
+- **`Precognition` header'ı taşıyan istekler her route'ta yalnızca doğrulanır.** Kit eşleşen route'a `HandlePrecognitiveRequests` ekler; controller çalışmaz ve `Precognition-Success` artık istemciye ulaşır. Bkz. `docs/UPGRADE.tr.md`.
 - Editör araç çubuğu sadeleşti: metin stili, yazı tipi, boyut ve hizalama artık geçerli seçimi gösteren açılır menüler.
 - Yeni editör görsellerinin adresinde alan adınız yer almaz. Editör içeriğini e-postayla gönderiyor veya başka bir alan adında gösteriyorsanız adresin başına uygulama URL'nizi ekleyin.
 - Güvenlik başlıkları artık tarayıcının Reverb sunucunuza bağlanmasına izin veriyor.
+- Ekran okuyucular artık tablo satırlarındaki yalnızca ikonlu butonları, üç nokta butonu dahil, adıyla okuyor.
+- API üzerinden kayıt, e-posta doğrulama kapalıyken de Laravel'in `Registered` olayını tetikliyor. Bu olay için kendi listener'larınız varsa artık onlar da çalışır. Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- `make:sk-domain` sihirbazının görünümü yenilendi; hangi ek seçenekleri istediğinizi sorabilir.
+- Yeni üretilen modüller `password` alanını artık tarayıcıya göndermez. Daha önce ürettiğiniz bir modülde modele `protected $hidden = ['password'];` ekleyin ve Admin Resource dosyasından `password` satırını silin.
+- Çoklu yüklemede bir dosya reddedilirse form artık nedenini gösterir.
+- Ertelenmiş silme kullanan çoklu dosya alanında tüm dosyaları silmek artık sunucuya ulaşıyor. Doğrulama kuralınız `null` kabul etmeli: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+
+### Düzeltildi
+
+- **İlişkisi olan üretilmiş modüller artık kayıt yapabiliyor.** `make:sk-domain --relations="belongsTo:Customer"`, forma aranabilir bir müşteri alanı ekler. Önceden kaydetme her zaman hata veriyordu.
+- **`password` alanı olan üretilmiş modüller artık kayıt yapabiliyor.** Formda eksik olan şifre onay alanı eklendi.
+- **Üretilen ekranlar daha düzgün.** Butonlar ve başlıklar `button.edit` gibi adlar yerine çevrilmiş metin gösterir.
+- **Uzun dosya adları telefonda yükleme listesini artık bozmuyor.**
+- **Kullanıcı düzenleme formundaki şifre ipucu okunuyor.** Cümle yerine `sk-user.password_hint` yazıyordu.
+- **`0` araması çalışıyor.** Tablo araması ve "filtrelenmiş tümünü seç" `0` kelimesini yok sayıyordu: `Oda 0` bütün odaları listeliyordu.
+- **Bildirim zili ilk tıklamada açılıyor.** Sayfa yüklendikten sonraki ilk tıklama hiçbir şey yapmıyor gibi görünüyordu.
+- **Kullanılmayan passkey giriş adresleri kapatıldı.** Passkey ekranı olmadığı hâlde bu adresler her uygulamada açıktı. Artık yalnızca `User` modeliniz passkey destekliyor ve ayar açıksa açılır. Passkey'i kendiniz kurduysanız ayarı açın. Bkz. [auth.tr.md](auth.tr.md).
+- **Birkaç yüklemeden sonra şifre onayı artık takılmıyor.** Dosya yükleme ve benzeri işlemler, şifre formunun deneme sınırından düşüyordu.
+- **Tablolar telefonda okunuyor.** Yazılar artık satır butonlarının arkasından görünmüyor.
+- **Okuması ve ekran okuyucuyla kullanması daha kolay.** Pencereler başlığıyla okunuyor; formlarda seçilen öğelerin, bölüm açıklamalarının, ipuçlarının ve hata mesajlarının kontrastı arttı.
+- **Bakım modu artık günlüğü doldurmuyor.** Bakım sırasında geri çevrilen her API isteği hata olarak yazılıyordu. Diğer 503 hataları yazılmaya devam eder.
+- **Saatli tarih elle yazılabiliyor.** Tarih ve saat alanı olan formlarda (`FB.datePicker().showTime()`, 24 saat düzeni) elle yazılan değer kayboluyor, eski değer geri geliyordu. Yalnız takvimden seçmek işe yarıyordu.
+
+### Güvenlik
+
+- **Kitin dayandığı paketleri güncelleyin.** Kit artık bir güvenlik uyarısını gideren `laravel/fortify` 1.45 veya üstünü ister. Güncellemeden sonra `composer audit` çalıştırın; iki paketin daha güncellenmesi gerekebilir. Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Yeni üretilen modüller `password` alanını hash'leyerek saklar.** Önceden düz metin olarak kaydediliyordu. `password` alanı olan bir modül ürettiyseniz elle düzeltin: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Giriş deneme sınırı artık görünmez karakterlerle aşılamıyor.** E-postaya böyle bir karakter eklemek, saldırgana aynı hesap için yeni deneme hakkı veriyordu. `FortifyServiceProvider.php` dosyasını düzenlediyseniz değişikliği elle uygulayın: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 
 ## 2026-12-20 — v13.11.3
 

@@ -39,6 +39,7 @@
     "dependencies": {
         "@inertiajs/vite": "^3.0.3",
         "@inertiajs/vue3": "^3.0.3",
+        "@laravel/passkeys": "^0.4.2",
         "@primevue/themes": "^4.5.4",
         "@tiptap/core": "^3.31.3",
         "@tiptap/extension-bubble-menu": "^3.31.3",

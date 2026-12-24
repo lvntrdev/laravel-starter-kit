@@ -68,6 +68,31 @@ export interface ButtonStyleOptions {
     outlined?: boolean;
 }
 
+export type EditableType = 'text' | 'number' | 'select';
+
+/** In-cell editing of one column (DB.column().editable()). */
+export interface EditableConfig<T = unknown> {
+    type: EditableType;
+    /**
+     * Endpoint of the row, called with PATCH `{ [column key]: value }`. Any 2xx answer of
+     * `ApiResponse` / `to_api()` or a 204 counts as saved; a redirect or `back()` is a failure.
+     */
+    url: (row: T) => string;
+    /** Options of a `select`. Labels pass through the translator. */
+    options?: FilterOption[];
+    /** Definition behind a `select` without `options`. Default: the column's own definition `tagKey`. */
+    definitionKey?: string;
+    /** Rows this returns false for show no edit button. The server must check it again. */
+    when?: (row: T) => boolean;
+    /** Passed to the PrimeVue control, e.g. `{ maxFractionDigits: 2 }` for a price. */
+    props?: Record<string, unknown>;
+}
+
+/** Where `savedViews()` keeps the views: a key registered on the server, or `null` for this browser. */
+export interface SavedViewsOptions {
+    server: string | null;
+}
+
 export interface ColumnConfig {
     label?: string;
     key: string;
@@ -98,6 +123,8 @@ export interface ColumnConfig {
     tagOutlined?: boolean;
     /** Pin this column so it stays visible while scrolling horizontally. */
     sticky?: boolean;
+    /** Show an edit button in the cell. */
+    editable?: EditableConfig;
 }
 
 export interface IdColumnConfig {
@@ -117,6 +144,8 @@ export interface FilterConfig {
     definitionKey?: string;
     /** Load options from a remote URL (GET → { data: FilterOption[] }). */
     optionsUrl?: string;
+    /** Set by `remoteSearch()`: `optionsUrl` is searched while typing instead of loaded whole. */
+    remote?: boolean;
     placeholder?: string;
 }
 
@@ -182,8 +211,16 @@ export interface DataTableConfig<T = unknown> {
     columnToggle: boolean;
     /** Show the saved-views menu (named search/sort/filter/column snapshots, kept in localStorage). Default: false. */
     savedViews?: boolean;
+    /** Key registered with `DatatableViews::register()` (savedViews()'s `server` option). Set → the views live in the account. */
+    viewsKey?: string;
     /** Export endpoint (DB.table().exportable()). Set → toolbar CSV download button; null/absent → no export. */
     exportUrl?: string | null;
+    /** Key of the queued export (exportable()'s `queue` option), used above `export_max_rows`. */
+    exportQueue?: string;
+    /** Key registered with `DatatableImports::register()` (DB.table().importable()). Set → toolbar CSV import button. */
+    importKey?: string | null;
+    /** Keep search/sort/page/filters in the page URL. `false` for the second table of a page. Default: true. */
+    syncUrl?: boolean;
     perPage: number;
     idColumn: IdColumnConfig;
     columns: ColumnConfig[];
@@ -197,8 +234,10 @@ export interface DataTableConfig<T = unknown> {
 export interface DataTableResponse<T> {
     data: T[];
     total: number;
-    /** Row cap for exports (DatatableQueryBuilder); the export button is disabled above it. */
+    /** Row cap for direct exports (DatatableQueryBuilder); above it the export is queued or the button is disabled. */
     export_max_rows?: number;
+    /** Row cap for queued exports; the button is disabled above it. */
+    export_queued_max_rows?: number;
     per_page: number;
     current_page: number;
     last_page: number;

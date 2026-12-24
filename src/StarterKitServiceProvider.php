@@ -8,21 +8,27 @@ use App\Models\User;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Encryption\Encrypter as EncrypterContract;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Contracts\Log\ContextLogProcessor;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Console\ConfigCacheCommand;
+use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Context;
@@ -37,7 +43,13 @@ use Illuminate\Support\Str;
 use Illuminate\Translation\FileLoader;
 use Inertia\Inertia;
 use Laravel\Fortify\Events\PasswordUpdatedViaController;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
+use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
+use Laravel\Passkeys\Events\PasskeyDeleted;
+use Laravel\Passkeys\Events\PasskeyRegistered;
+use Laravel\Passkeys\Passkeys;
 use Laravel\Passport\Passport;
 use Lvntr\ApiDock\ApiDockServiceProvider;
 use Lvntr\StarterKit\Domain\ActivityLog\Queries\ActivityLogDatatableQuery;
@@ -51,6 +63,10 @@ use Lvntr\StarterKit\Domain\ApiRoute\Actions\SyncApidogAction;
 use Lvntr\StarterKit\Domain\ApiRoute\Actions\SyncPostmanAction;
 use Lvntr\StarterKit\Domain\ApiRoute\Queries\ApiRouteListQuery;
 use Lvntr\StarterKit\Domain\ApiRoute\Support\OpenApiExporter;
+use Lvntr\StarterKit\Domain\Backup\Jobs\RunBackupJob;
+use Lvntr\StarterKit\Domain\DatatableExport\DatatableExportRegistry;
+use Lvntr\StarterKit\Domain\DatatableImport\DatatableImportRegistry;
+use Lvntr\StarterKit\Domain\DatatableView\DatatableViewRegistry;
 use Lvntr\StarterKit\Domain\FileManager\Policies\MediaPolicy;
 use Lvntr\StarterKit\Domain\FileManager\Support\ContextRegistry;
 use Lvntr\StarterKit\Domain\GlobalSearch\GlobalSearchRegistry;
@@ -101,19 +117,27 @@ use Lvntr\StarterKit\Domain\Setting\DTOs\StorageSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\DTOs\TurnstileSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\Queries\SettingsDefaultsQuery;
 use Lvntr\StarterKit\Domain\Setting\SettingService;
+use Lvntr\StarterKit\Domain\Setting\SystemBanner;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
 use Lvntr\StarterKit\Domain\Shared\Contracts\PipeableAction;
 use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 use Lvntr\StarterKit\Domain\Shared\Pipelines\ActionPipeline;
 use Lvntr\StarterKit\Domain\Shared\Services\DefinitionService;
+use Lvntr\StarterKit\Domain\SocialLogin\Listeners\LinkPendingSocialAccount;
+use Lvntr\StarterKit\Domain\SocialLogin\Models\SocialAccount;
+use Lvntr\StarterKit\Domain\SocialLogin\PendingSocialIdentity;
+use Lvntr\StarterKit\Domain\SocialLogin\SocialProviders;
+use Lvntr\StarterKit\Domain\SocialLogin\SocialTwoFactorChallenge;
 use Lvntr\StarterKit\Domain\User\Actions\CreateUserAction;
 use Lvntr\StarterKit\Domain\User\Actions\DeleteUserAction;
+use Lvntr\StarterKit\Domain\User\Actions\ImportUsersAction;
 use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;
 use Lvntr\StarterKit\Domain\User\Actions\UpdateUserAction;
 use Lvntr\StarterKit\Domain\User\DTOs\UserDTO;
 use Lvntr\StarterKit\Domain\User\Events\UserCreated;
 use Lvntr\StarterKit\Domain\User\Events\UserDeleted;
 use Lvntr\StarterKit\Domain\User\Events\UserUpdated;
+use Lvntr\StarterKit\Domain\User\Listeners\LogPasskeyChange;
 use Lvntr\StarterKit\Domain\User\Listeners\LogUserCreated;
 use Lvntr\StarterKit\Domain\User\Listeners\LogUserDeleted;
 use Lvntr\StarterKit\Domain\User\Listeners\LogUserUpdated;
@@ -121,6 +145,8 @@ use Lvntr\StarterKit\Domain\User\Listeners\RevokeCredentialsOnPasswordChange;
 use Lvntr\StarterKit\Domain\User\Listeners\RevokeCredentialsOnPasswordReset;
 use Lvntr\StarterKit\Domain\User\Queries\UserBulkSelectionQuery;
 use Lvntr\StarterKit\Domain\User\Queries\UserDatatableQuery;
+use Lvntr\StarterKit\Domain\Webhook\KitWebhookEvents;
+use Lvntr\StarterKit\Domain\Webhook\WebhookEventRegistry;
 use Lvntr\StarterKit\Exceptions\ApiException;
 use Lvntr\StarterKit\Exceptions\ApiExceptionHandler;
 use Lvntr\StarterKit\Facades\FileManager as FileManagerFacade;
@@ -132,6 +158,7 @@ use Lvntr\StarterKit\Http\Middleware\SecurityHeaders;
 use Lvntr\StarterKit\Http\Middleware\SetLocale;
 use Lvntr\StarterKit\Http\Middleware\ValidateTurnstile;
 use Lvntr\StarterKit\Http\Responses\ApiResponse;
+use Lvntr\StarterKit\Http\Responses\DatatableQueryBuilder;
 use Lvntr\StarterKit\Support\CaptchaProvider;
 use Lvntr\StarterKit\Support\ContentLocales;
 use Lvntr\StarterKit\Support\DeferredDeleteMediaFilesystem;
@@ -139,8 +166,10 @@ use Lvntr\StarterKit\Support\Encryption\DataEncrypterFactory;
 use Lvntr\StarterKit\Support\Encryption\EncrypterCoverage;
 use Lvntr\StarterKit\Support\Encryption\KitOwnedEncrypter;
 use Lvntr\StarterKit\Support\HtmlSanitizer;
+use Lvntr\StarterKit\Support\LoginThrottleKey;
 use Lvntr\StarterKit\Support\MaskingLogProcessor;
 use Lvntr\StarterKit\Support\MediaPathGenerator;
+use Lvntr\StarterKit\Support\PasskeySupport;
 use Lvntr\StarterKit\Support\PersonalDataMasker;
 use Lvntr\StarterKit\Support\Scramble\ApiResponseExtension;
 use Lvntr\StarterKit\Support\TranslatableQueryHelpers;
@@ -241,6 +270,17 @@ class StarterKitServiceProvider extends ServiceProvider
 
         $this->registerLogMasking();
 
+        // A refused settings form is flashed to the session with its input;
+        // Laravel only leaves out fields named like a password.
+        $this->callAfterResolving(ExceptionHandler::class, static function (ExceptionHandler $handler): void {
+            if (method_exists($handler, 'dontFlash')) {
+                $handler->dontFlash(array_map(
+                    static fn (string $key): string => "{$key}_client_secret",
+                    SocialProviders::keys(),
+                ));
+            }
+        });
+
         $this->registerMediaFilesystem();
 
         // The kit's own providers go in while the registry is built, so an app
@@ -252,7 +292,39 @@ class StarterKitServiceProvider extends ServiceProvider
             return $registry;
         });
 
+        $this->app->singleton(DatatableExportRegistry::class, static function (): DatatableExportRegistry {
+            $registry = new DatatableExportRegistry;
+
+            // The App\ name on purpose (aliased to the vendor class unless the app
+            // ships its own copy): the queued file must hold what the table shows,
+            // and the Users controller resolves the query by that name.
+            $registry->register(
+                'users',
+                'users.export',
+                static fn (User $user): DatatableQueryBuilder => app('App\Domain\User\Queries\UserDatatableQuery')->builder($user),
+            );
+
+            return $registry;
+        });
+
+        $this->app->singleton(DatatableImportRegistry::class, static function (): DatatableImportRegistry {
+            $registry = new DatatableImportRegistry;
+
+            // The App\ name for the same reason: an app's own copy must win.
+            $registry->register('users', 'users.import', 'App\Domain\User\Actions\ImportUsersAction');
+
+            return $registry;
+        });
+
+        $this->app->singleton(DatatableViewRegistry::class, static function (): DatatableViewRegistry {
+            $registry = new DatatableViewRegistry;
+            $registry->register('users', 'users.read');
+
+            return $registry;
+        });
+
         $this->app->singleton(NotificationTypeRegistry::class);
+        $this->app->singleton(WebhookEventRegistry::class);
 
         // The kit's documentation UI is api-dock (`api-dock`, `api-dock/spec`),
         // which documents the SAME `default` Scramble API. Scramble's own
@@ -281,6 +353,109 @@ class StarterKitServiceProvider extends ServiceProvider
         }
 
         $this->secureApiDockDefaults();
+
+        // booting(): after every register() (Fortify has merged its config) and
+        // before any boot() (Fortify has not built its routes yet).
+        $this->app->booting(fn () => $this->gatePasskeys());
+    }
+
+    /**
+     * Make `fortify.features` list passkeys exactly when the user model has the
+     * contract and an admin switched `auth.passkeys` on.
+     *
+     * Fortify enables passkeys in its default config, so the entry has to be
+     * removed; it has to be added as well, because a config cache never holds
+     * a stored setting. No other entry is touched.
+     */
+    private function gatePasskeys(): void
+    {
+        $features = array_values(array_diff((array) config('fortify.features', []), ['passkeys']));
+
+        if (PasskeySupport::supported() && self::passkeysSwitchedOn()) {
+            $features[] = 'passkeys';
+        }
+
+        config(['fortify.features' => $features]);
+
+        // Fortify's route file reads the name at boot; null means no limit.
+        if (config('fortify.limiters.passkeys') === null) {
+            config(['fortify.limiters.passkeys' => 'passkeys']);
+        }
+
+        // Fortify's own default is `6,1`: without a prefix every such throttle
+        // counts on one key per user, so six uploads would lock this form.
+        if (config('fortify.limiters.confirm-password') === null) {
+            config(['fortify.limiters.confirm-password' => '6,1,confirm-password']);
+        }
+    }
+
+    /**
+     * A missing row or an unreadable settings store means off.
+     */
+    private static function passkeysSwitchedOn(): bool
+    {
+        if (SettingService::storedSettingsSuspended()) {
+            return false;
+        }
+
+        try {
+            // Not the Setting model: Eloquent has no connection before boot().
+            $value = DB::table('settings')->where('group', 'auth')->where('key', 'passkeys')->value('value');
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return (string) $value === '1';
+    }
+
+    /**
+     * Passkey login never reaches the app's `authenticateUsing` closure, so the
+     * "only an active account signs in" rule is enforced here as well.
+     *
+     * An app that calls Passkeys::authorizeLoginUsing() in its own provider
+     * replaces this gate and has to repeat the rule.
+     */
+    private function configurePasskeyLogin(): void
+    {
+        if (! class_exists(Passkeys::class)) {
+            return;
+        }
+
+        // Asked again per request: cached routes and long-lived workers outlive the switch.
+        Route::matched(static function (RouteMatched $event): void {
+            if (str_starts_with($event->route->getActionName(), 'Laravel\\Passkeys\\')
+                && ! (Features::enabled('passkeys') && self::passkeysSwitchedOn())) {
+                abort(404);
+            }
+        });
+
+        Passkeys::authorizeLoginUsing(
+            static fn (Request $request, mixed $user): bool => EnsureUserIsActive::maySignIn($user),
+        );
+
+        // Fortify computes this in register(), before the app sets `fortify.home`.
+        $this->app->booted(static fn () => config(['passkeys.redirect' => Fortify::redirects('login')]));
+    }
+
+    /**
+     * A precognitive request (a form asking for validation only) must never
+     * reach the controller body, on any route and in any middleware group.
+     */
+    private function keepPrecognitionFromWriting(): void
+    {
+        Route::matched(static function (RouteMatched $event): void {
+            if (! $event->request->isAttemptingPrecognition()) {
+                return;
+            }
+
+            if (! in_array(HandlePrecognitiveRequests::class, $event->route->middleware(), true)) {
+                $event->route->middleware(HandlePrecognitiveRequests::class);
+            }
+
+            // A long-lived worker keeps the route object. The middleware list an
+            // earlier request computed would be reused and the controller would run.
+            $event->route->computedMiddleware = null;
+        });
     }
 
     /**
@@ -604,6 +779,7 @@ class StarterKitServiceProvider extends ServiceProvider
             // class_alias eager-load).
             'App\Domain\User\Actions\CreateUserAction' => CreateUserAction::class,
             'App\Domain\User\Actions\DeleteUserAction' => DeleteUserAction::class,
+            'App\Domain\User\Actions\ImportUsersAction' => ImportUsersAction::class,
             'App\Domain\User\Actions\UpdateUserAction' => UpdateUserAction::class,
             'App\Domain\User\DTOs\UserDTO' => UserDTO::class,
             'App\Domain\User\Events\UserCreated' => UserCreated::class,
@@ -909,9 +1085,12 @@ class StarterKitServiceProvider extends ServiceProvider
         $this->configureGates();
         $this->configurePolicies();
         $this->configureRateLimiting();
+        $this->configurePasskeyLogin();
+        $this->keepPrecognitionFromWriting();
         $this->configureScramble();
         $this->registerCommands();
         $this->registerEventListeners();
+        $this->registerWebhookEvents();
         $this->registerTranslations();
         $this->registerPublishables();
         $this->registerMigrations();
@@ -933,6 +1112,12 @@ class StarterKitServiceProvider extends ServiceProvider
         $router->aliasMiddleware('check.resource.permission', CheckResourcePermission::class);
         $router->aliasMiddleware('sk.active', EnsureUserIsActive::class);
         $router->aliasMiddleware('sk.impersonation', PreventDuringImpersonation::class);
+
+        // The maintenance check runs before cookies are decrypted, so it can
+        // only read the bypass cookie of Settings > Maintenance Mode as it is.
+        // The cookie is signed by the framework and holds no secret.
+        EncryptCookies::except('laravel_maintenance');
+
         $this->app->booted(function () use ($router): void {
             $this->attachActiveUserMiddleware($router);
             $this->attachSessionAuthenticationMiddleware($router);
@@ -1141,6 +1326,63 @@ class StarterKitServiceProvider extends ServiceProvider
         // Inertia's page URL already contains it, so the client cannot derive
         // it by comparing that URL with location.pathname.
         Inertia::share('basePath', fn () => request()->getBaseUrl());
+
+        // The announcement from Settings > Announcement; signed-in users only.
+        Inertia::share('systemBanner', fn () => request()->user() === null ? null : SystemBanner::current());
+
+        // Sign-in buttons, and the provider account the register form is for.
+        Inertia::share('socialLogin', fn () => $this->socialLoginProp());
+    }
+
+    /**
+     * The `socialLogin` shared prop. `pending` carries personal data and is only
+     * filled on the register page; opening the login page drops it, so the next
+     * person at a shared computer does not find it.
+     *
+     * @return array{providers: list<array{key: string, label: string, icon: string, url: string}>, pending: array{label: string, email: string|null, first_name: string, last_name: string, token: string}|null, can_manage: bool}
+     */
+    private function socialLoginProp(): array
+    {
+        $request = request();
+        $pending = null;
+
+        if ($request->hasSession()) {
+            if ($request->routeIs('login')) {
+                PendingSocialIdentity::forget($request->session());
+            } elseif ($request->routeIs('register')) {
+                $pending = PendingSocialIdentity::forForm($request->session());
+            }
+        }
+
+        $enabled = SocialProviders::enabled();
+
+        return [
+            'providers' => array_map(static fn (string $key): array => [
+                'key' => $key,
+                'label' => SocialProviders::label($key),
+                'icon' => SocialProviders::icon($key),
+                // Root-relative: the client puts a deploy sub-path in front.
+                'url' => "/auth/{$key}/redirect",
+            ], $enabled),
+            'pending' => $pending,
+            'can_manage' => $enabled !== [] || $this->hasSocialAccounts($request),
+        ];
+    }
+
+    /**
+     * Whether the profile page still has links to show with every provider
+     * switched off. Asked there only, so other pages cost no query; false while
+     * the table is not migrated yet.
+     */
+    private function hasSocialAccounts(Request $request): bool
+    {
+        $user = $request->routeIs('profile') ? $request->user() : null;
+
+        return $user !== null && (bool) rescue(
+            fn (): bool => SocialAccount::query()->where('user_id', (string) $user->getAuthIdentifier())->exists(),
+            false,
+            false,
+        );
     }
 
     /**
@@ -1593,17 +1835,33 @@ class StarterKitServiceProvider extends ServiceProvider
             // limit at all rather than sharing one global empty-email bucket
             // that anyone could hold at 429; such a request is rejected by
             // validation moments later anyway.
-            $raw = $request->input('email');
-            $email = is_string($raw) ? Str::transliterate(Str::lower($raw)) : '';
+            $account = LoginThrottleKey::for('email', $request->input('email'));
 
             $limits = [Limit::perMinute(5)->by('ip:'.(string) $request->ip())];
 
-            if ($email !== '') {
-                $limits[] = Limit::perMinute(3)->by('email:'.$email);
+            if ($account !== '') {
+                $limits[] = Limit::perMinute(3)->by('email:'.$account);
             }
 
             return $limits;
         });
+
+        // `passkeys` is the default of `fortify.limiters.passkeys` (see
+        // gatePasskeys()); `social-login` is named in src/routes/social-login.php.
+        // Their own limiters, so the login-throttle setting cannot relax them.
+        foreach (['passkeys', 'social-login'] as $limiter) {
+            RateLimiter::for($limiter, function (Request $request) {
+                $limits = [Limit::perMinute(10)->by('ip:'.(string) $request->ip())];
+
+                $userId = $request->user()?->getAuthIdentifier();
+
+                if ($userId !== null) {
+                    $limits[] = Limit::perMinute(10)->by('user:'.$userId);
+                }
+
+                return $limits;
+            });
+        }
     }
 
     /**
@@ -1787,6 +2045,9 @@ class StarterKitServiceProvider extends ServiceProvider
                 // the source purge (destructive) — console-only on purpose.
                 Console\Commands\StorageMigrateCommand::class,
                 Console\Commands\StoragePurgeSourceCommand::class,
+
+                Console\Commands\PurgeDatatableExportsCommand::class,
+                Console\Commands\PurgeWebhookDeliveriesCommand::class,
             ];
 
             // Register the vendor PurgeFileManagerTrashCommand only when the
@@ -1847,6 +2108,7 @@ class StarterKitServiceProvider extends ServiceProvider
         Event::listen(UserCreated::class, LogUserCreated::class);
         Event::listen(UserUpdated::class, LogUserUpdated::class);
         Event::listen(UserDeleted::class, LogUserDeleted::class);
+        Event::listen([PasskeyRegistered::class, PasskeyDeleted::class], LogPasskeyChange::class);
 
         // ── Password reset → credential revocation ───────────────────────────
         // The FRAMEWORK event, not a Fortify hook: every reset path (Fortify's
@@ -1870,6 +2132,27 @@ class StarterKitServiceProvider extends ServiceProvider
                 );
 
                 self::rotateRememberToken($user);
+            }
+        });
+
+        // ── Registration with a provider account ─────────────────────────────
+        // Fortify fires Registered before it signs the new user in, so the
+        // identity is used before the second listener drops it.
+        Event::listen(TwoFactorAuthenticationChallenged::class, static function (): void {
+            if (request()->hasSession()) {
+                SocialTwoFactorChallenge::forget(request()->session());
+            }
+        });
+        $this->app->afterResolving(TwoFactorLoginRequest::class, static function (TwoFactorLoginRequest $request): void {
+            if ($request->hasSession()) {
+                SocialTwoFactorChallenge::check($request->session());
+            }
+        });
+        Event::listen(Registered::class, LinkPendingSocialAccount::class);
+        Event::listen(Login::class, static function (): void {
+            if (request()->hasSession()) {
+                PendingSocialIdentity::forget(request()->session());
+                SocialTwoFactorChallenge::forget(request()->session());
             }
         });
 
@@ -1911,6 +2194,10 @@ class StarterKitServiceProvider extends ServiceProvider
         Event::listen(RoleUpdated::class, LogRoleUpdated::class);
         Event::listen(RoleDeleted::class, LogRoleDeleted::class);
 
+        // ── Failed backup → its cause ────────────────────────────────────────
+        // By name: spatie/laravel-backup is optional.
+        Event::listen(RunBackupJob::FAILURE_EVENT, RunBackupJob::recordFailure(...));
+
         // ── schedule:run cron heartbeat ──────────────────────────────────────
         // Her `schedule:run` çağrısında (görev due olsun olmasın) bir timestamp
         // dosyası yazılır; sk:doctor ScheduleConfiguredCheck bununla cron'un
@@ -1927,6 +2214,16 @@ class StarterKitServiceProvider extends ServiceProvider
                 (string) time()
             );
         });
+    }
+
+    /**
+     * In boot(), not while the registry is built: nothing resolves it until an
+     * endpoint is edited, and the events have to be listened to before that. The
+     * app's providers boot later, so an app registering the same key wins.
+     */
+    private function registerWebhookEvents(): void
+    {
+        KitWebhookEvents::register($this->app->make(WebhookEventRegistry::class));
     }
 
     /**
@@ -2246,6 +2543,80 @@ class StarterKitServiceProvider extends ServiceProvider
                 },
             ],
             [
+                'name' => 'webhooks',
+                // Settings > Webhooks. The route file puts role:system_admin on
+                // every route.
+                'overrideStubs' => [
+                    base_path('routes/web/webhook-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/webhooks.php';
+                },
+            ],
+            [
+                'name' => 'failed-jobs',
+                // Settings > Failed jobs. The route file puts role:system_admin
+                // on every route.
+                'overrideStubs' => [
+                    base_path('routes/web/failed-job-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/failed-jobs.php';
+                },
+            ],
+            [
+                'name' => 'backups',
+                // Settings > Backups. The route file puts role:system_admin on
+                // every route and password.confirm on download and delete.
+                'overrideStubs' => [
+                    base_path('routes/web/backup-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/backups.php';
+                },
+            ],
+            [
+                'name' => 'maintenance',
+                // Settings > Maintenance Mode. The route file puts
+                // role:system_admin on every route and password.confirm on
+                // enable.
+                'overrideStubs' => [
+                    base_path('routes/web/maintenance-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/maintenance.php';
+                },
+            ],
+            [
+                'name' => 'social-login',
+                // Sign-in, linking and Settings > Security > Social login. The
+                // route file drops the auth layers from the two guest routes and
+                // puts check.permission:settings.update on the settings write.
+                'overrideStubs' => [
+                    base_path('routes/web/social-login-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/social-login.php';
+                },
+            ],
+            [
+                'name' => 'system-banner',
+                // Settings > Announcement. The route file puts
+                // check.permission:settings.update on the write.
+                'overrideStubs' => [
+                    base_path('routes/web/system-banner-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/system-banner.php';
+                },
+            ],
+            [
                 'name' => 'global-search',
                 // Cmd+K record search. Each provider checks its own permission
                 // inside GlobalSearchRegistry, so the route itself carries none
@@ -2256,6 +2627,42 @@ class StarterKitServiceProvider extends ServiceProvider
                 'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     require __DIR__.'/routes/global-search.php';
+                },
+            ],
+            [
+                'name' => 'datatable-exports',
+                // Queued CSV exports. The controller checks the permission each
+                // export was registered with, so the route itself carries none.
+                'overrideStubs' => [
+                    base_path('routes/web/datatable-export-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/datatable-exports.php';
+                },
+            ],
+            [
+                'name' => 'datatable-imports',
+                // CSV imports. The controller checks the permission each import
+                // was registered with, so the route itself carries none.
+                'overrideStubs' => [
+                    base_path('routes/web/datatable-import-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/datatable-imports.php';
+                },
+            ],
+            [
+                'name' => 'datatable-views',
+                // Saved table views. The controller checks the permission each
+                // table was registered with, so the route itself carries none.
+                'overrideStubs' => [
+                    base_path('routes/web/datatable-view-route.php'),
+                ],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/datatable-views.php';
                 },
             ],
         ];

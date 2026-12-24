@@ -245,7 +245,7 @@
                     class="w-full"
                     @update:model-value="(v) => handleUpdate(resolvedLocales[0].code, v)"
                 />
-                <small v-if="errorFor(resolvedLocales[0].code)" class="text-red-500 block mt-1">
+                <small v-if="errorFor(resolvedLocales[0].code)" class="text-red-600 dark:text-red-400 block mt-1">
                     {{ errorFor(resolvedLocales[0].code) }}
                 </small>
             </template>
@@ -273,7 +273,7 @@
                         :class="
                             activeTab === loc.code
                                 ? 'bg-white text-primary shadow-sm dark:bg-surface-700'
-                                : 'bg-transparent text-surface-500 hover:text-surface-700 dark:text-surface-400 dark:hover:text-surface-200'
+                                : 'bg-transparent text-surface-600 hover:text-surface-800 dark:text-surface-400 dark:hover:text-surface-200'
                         "
                         @click="activeTab = loc.code"
                     >
@@ -330,7 +330,7 @@
                     class="w-full"
                     @update:model-value="(v) => handleUpdate(activeLocale!.code, v)"
                 />
-                <small v-if="errorFor(activeLocale.code)" class="text-red-500 block mt-1">
+                <small v-if="errorFor(activeLocale.code)" class="text-red-600 dark:text-red-400 block mt-1">
                     {{ errorFor(activeLocale.code) }}
                 </small>
             </template>

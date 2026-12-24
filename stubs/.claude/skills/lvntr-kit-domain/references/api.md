@@ -161,8 +161,31 @@ Request params: `page`, `per_page` (clamped to `1..config('starter-kit.datatable
 Always call `applySearchWords()` / `applyCalendarDateRange()` for bulk "select all filtered" queries so the table and
 bulk sets cannot drift. Translatable JSON columns: `Lvntr\StarterKit\Support\TranslatableQueryHelpers`
 (alias `App\Support\TranslatableQueryHelpers`) — `searchFilter(string $column, ?string $locale = null): AllowedFilter`,
-`localeSort(string $column, ?string $locale = null): AllowedSort`, `resourceShape(Model $m, string $attr): array`
+`localeSort(string $column, ?string $locale = null): AllowedSort`, `currentSort(string $column): AllowedSort` (key `{column}_current`, sorts by the shown text), `resourceShape(Model $m, string $attr): array`
 (`['translations' => [...], 'current' => '…']`).
+
+---
+
+## CSV import
+
+`Lvntr\StarterKit\Domain\DatatableImport\BaseCsvImportAction` (no `App\` alias; import the vendor FQCN) extends `BaseAction`.
+Register it in `AppServiceProvider::boot()` with `Lvntr\StarterKit\Facades\DatatableImports`:
+`register(string $key, string $permission, string $action)` (class-string, resolved from the container) · `forget($key)` · `get($key)`.
+The table opts in with `DB.table().importable(key)`; no app route is needed.
+
+| Method | Contract |
+|---|---|
+| `abstract columns(Authenticatable $user): array` | `list<array{key, label, required?: bool, distinct?: bool, options?: array<value, label>}>`; `key` has no dots, `label` is a translation key or text |
+| `abstract rules(Authenticatable $user): array` | rules for ONE row, keyed by column key; `options` alone does not restrict a cell |
+| `abstract importRow(array $row, Authenticatable $user): void` | matched columns only, empty cell = `null` |
+| `authorize(Authenticatable $user): bool` | extra check on top of the registered permission; default `true` |
+| `maxRows(): int` | default `config('starter-kit.datatable.import_max_rows')`, 1000 |
+| `preview(string $path, ?array $mapping, Authenticatable $user): array` | writes nothing; does not call `authorize()` |
+| `execute(string $path, array $mapping, Authenticatable $user): int` | all or nothing in one transaction; returns rows written; does not call `authorize()` |
+
+Errors are a `ValidationException` on `file`, `mapping`, `rows.{row}.{column}` or `rows.{row}`.
+`importRow()` runs inside the transaction: send mails and jobs with `afterCommit()` / `DB::afterCommit()`.
+Full example: `docs/datatable.md` of the kit ("Import (CSV)").
 
 ---
 

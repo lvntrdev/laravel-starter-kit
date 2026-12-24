@@ -239,6 +239,44 @@ class CheckResourcePermission
         // already ships behind `check.permission:settings.update`.
         'settings.testMail' => 'settings.update',
 
+        // --- Webhooks (src/routes/webhooks.php)
+        // The route file and the controller let system_admin through only, so
+        // this gate is the looser one. The entries matter when an override stub
+        // (routes/web/webhook-route.php) is loaded under check.permission.
+        'settings.webhooks.dt' => 'settings.update',
+        'settings.webhooks.form' => 'settings.update',
+        'settings.webhooks.add' => 'settings.update',
+        'settings.webhooks.save' => 'settings.update',
+        'settings.webhooks.remove' => 'settings.update',
+        'settings.webhooks.secret' => 'settings.update',
+        'settings.webhooks.test' => 'settings.update',
+        'settings.webhooks.deliveries.dt' => 'settings.update',
+        'settings.webhooks.deliveries.detail' => 'settings.update',
+        'settings.webhooks.deliveries.retry' => 'settings.update',
+
+        // --- Failed jobs (src/routes/failed-jobs.php)
+        // As with the webhooks, the route file and the controller are stricter.
+        'settings.failed-jobs.summary' => 'settings.update',
+        'settings.failed-jobs.dt' => 'settings.update',
+        'settings.failed-jobs.detail' => 'settings.update',
+        'settings.failed-jobs.retry-all' => 'settings.update',
+        'settings.failed-jobs.flush' => 'settings.update',
+        'settings.failed-jobs.retry' => 'settings.update',
+        'settings.failed-jobs.remove' => 'settings.update',
+
+        // --- Backups (src/routes/backups.php)
+        // As with the webhooks, the route file and the controller are stricter.
+        'settings.backups.index' => 'settings.update',
+        'settings.backups.start' => 'settings.update',
+        'settings.backups.download' => 'settings.update',
+        'settings.backups.remove' => 'settings.update',
+
+        // --- Maintenance mode (src/routes/maintenance.php)
+        // As with the webhooks, the route file and the controller are stricter.
+        'settings.maintenance.show' => 'settings.update',
+        'settings.maintenance.enable' => 'settings.update',
+        'settings.maintenance.disable' => 'settings.update',
+
         // --- Roles (stubs/routes/web/role-route.php)
         // syncPermissions rewrites the permission table from config. It is a
         // write against the roles surface; the controller additionally rejects
@@ -347,6 +385,50 @@ class CheckResourcePermission
         // unresolved in production.
         'impersonation.start',
         'impersonation.leave',
+
+        // Queued CSV exports (src/routes/datatable-exports.php). Declared, not
+        // gated: DatatableExportController authorizes against the permission
+        // the export was registered with, which depends on `{key}`. The entries
+        // matter when an override stub (routes/web/datatable-export-route.php)
+        // is loaded under check.permission. Named `start`, not `store`: `store`
+        // would derive `datatable-exports.create`, a permission never seeded.
+        'datatable-exports.start',
+        'datatable-exports.download',
+
+        // CSV imports (src/routes/datatable-imports.php). Declared, not gated,
+        // like the exports: DatatableImportController authorizes against the
+        // permission the import was registered with and the action's own
+        // authorize(). The entries matter when an override stub
+        // (routes/web/datatable-import-route.php) is loaded under
+        // check.permission. Named `columns` and `run`, not `show`, `store` or
+        // `import`: those would derive a `datatable-imports.*` permission that
+        // is never seeded.
+        'datatable-imports.columns',
+        'datatable-imports.template',
+        'datatable-imports.preview',
+        'datatable-imports.run',
+
+        // Saved table views (src/routes/datatable-views.php). Declared, not
+        // gated, like the imports: DatatableViewController authorizes against
+        // the permission the table was registered with. The entries matter when
+        // an override stub (routes/web/datatable-view-route.php) is loaded under
+        // check.permission. Not named `index`, `store`, `update` or `destroy`:
+        // those would derive a `datatable-views.*` permission that is never seeded.
+        'datatable-views.list',
+        'datatable-views.save',
+        'datatable-views.default',
+        'datatable-views.share',
+        'datatable-views.remove',
+
+        // Social login (src/routes/social-login.php). `redirect` and `callback`
+        // serve guests; the rest only reach the signed-in user's own links. The
+        // entries matter when an override stub (routes/web/social-login-route.php)
+        // is loaded under check.permission.
+        'social-login.redirect',
+        'social-login.callback',
+        'social-login.accounts',
+        'social-login.link',
+        'social-login.unlink',
     ];
 
     /**

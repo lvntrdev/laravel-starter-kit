@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 
@@ -36,8 +36,8 @@ vi.mock('primevue/popover', () => ({
 
 const { default: SkNotificationPanel } = await import('../SkNotificationPanel.vue');
 
-async function follow(url: string): Promise<void> {
-    items.value = [{ id: '1', read_at: '2025-01-01', created_at: null, data: { title: 'Invoice', body: '', icon: 'pi', url } }];
+async function follow(url: string, extra: Record<string, unknown> = {}): Promise<void> {
+    items.value = [{ id: '1', read_at: '2025-01-01', created_at: null, data: { title: 'Invoice', body: '', icon: 'pi', url, ...extra } }];
     const wrapper = mount(SkNotificationPanel, {
         global: { mocks: { $t: (key: string) => key }, stubs: { Button: true } },
     });
@@ -58,5 +58,22 @@ describe('SkNotificationPanel — deploy sub-path', () => {
 
         await follow(`${window.location.origin}/panel/invoices/1`);
         expect(routerVisit).toHaveBeenLastCalledWith('/panel/invoices/1');
+    });
+});
+
+describe('SkNotificationPanel — file link', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('downloads the file instead of visiting the link', async () => {
+        const assign = vi.fn();
+        routerVisit.mockClear();
+        vi.stubGlobal('location', { origin: 'https://app.test', pathname: '/users', assign });
+
+        await follow('/datatable-exports/users/1', { download: true });
+
+        expect(assign).toHaveBeenCalledExactlyOnceWith('/datatable-exports/users/1');
+        expect(routerVisit).not.toHaveBeenCalled();
     });
 });

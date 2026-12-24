@@ -266,6 +266,38 @@
             )
             .build(),
     );
+
+    // A multi-step form always has a submit target. Nothing reaches this one: the
+    // steps are not checked on the server and there is no save button.
+    const wizardConfig = computed(() =>
+        FB.wizard()
+            .layout('vertical')
+            .cols(2)
+            .isCard(false)
+            .submit({ url: '#', method: 'post' })
+            .validateSteps(false)
+            .hideSubmit()
+            .confirmLeave(false)
+            .addSteps(
+                FB.step('sk-component.form.wizard.general')
+                    .key('general')
+                    .subtitle('sk-component.form.wizard.general_help')
+                    .addFields(
+                        FB.inputText().key('name').label('Atölye adı').trans(false).required().default('Yaz Atölyesi'),
+                        FB.inputText().key('trainer').label('Eğitmen').trans(false).optional().icon('pi pi-user').default('Ayşe Yıldız'),
+                    ),
+                FB.step('sk-component.form.wizard.schedule')
+                    .key('schedule')
+                    .addFields(
+                        FB.datePicker().key('start_date').label('Başlangıç tarihi').trans(false).optional(),
+                        FB.inputNumber().key('capacity').label('Kontenjan').trans(false).optional().min(0).default(24),
+                    ),
+                FB.step('sk-component.form.wizard.about')
+                    .key('about')
+                    .addFields(FB.textarea().key('description').label('Açıklama').trans(false).optional().rows(3).colSpan(2)),
+            )
+            .build(),
+    );
 </script>
 
 <template>
@@ -419,6 +451,19 @@
                         </div>
                     </div>
                 </div>
+            </SkCard>
+
+            <!-- 07 · Multi-step -->
+            <SkCard>
+                <div class="mb-5 flex items-start gap-3">
+                    <span class="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-md font-mono text-[11.5px] font-semibold"
+                          :style="{ color: 'var(--p-primary-color)', background: 'color-mix(in srgb, var(--p-primary-color) 10%, transparent)' }">07</span>
+                    <div>
+                        <h3 class="text-[14.5px] font-semibold tracking-tight text-surface-800 dark:text-surface-100">{{ $t('sk-component.form.sections.wizard.title') }}</h3>
+                        <p class="mt-0.5 text-[12.5px] leading-relaxed text-surface-500 dark:text-surface-400">{{ $t('sk-component.form.sections.wizard.desc') }}</p>
+                    </div>
+                </div>
+                <SkForm :config="wizardConfig" />
             </SkCard>
         </div>
         </template>

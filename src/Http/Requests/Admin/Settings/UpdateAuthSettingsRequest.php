@@ -13,7 +13,7 @@ class UpdateAuthSettingsRequest extends FormRequest
     }
 
     /**
-     * The newer keys (login throttle + password policy) are `sometimes`,
+     * The newer keys (login throttle, password policy, passkeys) are `sometimes`,
      * NOT `required`: a consumer with a customized SecurityTab may still
      * POST only the four legacy toggles and must not get a 422. Absent
      * keys are omitted from persistence (see AuthSettingsDTO) and fall
@@ -34,6 +34,7 @@ class UpdateAuthSettingsRequest extends FormRequest
             'password_require_mixed_case' => ['sometimes', 'boolean'],
             'password_require_numbers' => ['sometimes', 'boolean'],
             'password_require_symbols' => ['sometimes', 'boolean'],
+            'passkeys' => ['sometimes', 'boolean'],
         ];
     }
 }

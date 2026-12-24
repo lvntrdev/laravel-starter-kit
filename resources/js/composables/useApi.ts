@@ -43,7 +43,12 @@ export class ApiError extends Error {
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-async function request<T = unknown>(method: HttpMethod, url: string, payload?: unknown): Promise<T> {
+async function request<T = unknown>(
+    method: HttpMethod,
+    url: string,
+    payload?: unknown,
+    rejectRedirects = false,
+): Promise<T> {
     const headers: Record<string, string> = {
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
@@ -58,11 +63,25 @@ async function request<T = unknown>(method: HttpMethod, url: string, payload?: u
     const options: RequestInit = { method, headers, credentials: 'same-origin' };
 
     if (payload !== undefined && method !== 'GET') {
-        headers['Content-Type'] = 'application/json';
-        options.body = JSON.stringify(payload);
+        if (payload instanceof FormData) {
+            // The browser sets the multipart Content-Type itself: only it knows the boundary.
+            options.body = payload;
+        } else {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(payload);
+        }
     }
 
     const response = await fetch(withBasePath(url), options);
+
+    if (rejectRedirects && response.redirected) {
+        throw new ApiError(response.status, {
+            success: false,
+            status: response.status,
+            message: trans('sk-message.invalid_response'),
+            data: null as unknown as T,
+        });
+    }
 
     // 204 No Content — return null
     if (response.status === 204) {
@@ -95,10 +114,16 @@ async function request<T = unknown>(method: HttpMethod, url: string, payload?: u
 export interface UseApiOptions {
     /** Show toast on error (default: true). Pass false to handle errors manually. */
     toast?: boolean;
+    /**
+     * Fail when the browser followed a redirect (default: false). The answer then comes from
+     * another endpoint, so it says nothing about the request that was sent.
+     */
+    rejectRedirects?: boolean;
 }
 
 export function useApi(apiOptions: UseApiOptions = {}) {
     const showToast = apiOptions.toast !== false;
+    const rejectRedirects = apiOptions.rejectRedirects === true;
     let toast: ReturnType<typeof useToast> | null = null;
 
     if (showToast) {
@@ -135,18 +160,22 @@ export function useApi(apiOptions: UseApiOptions = {}) {
 
     return {
         /** GET request — returns unwrapped data */
-        get: <T = unknown>(url: string) => withErrorHandling(request<T>('GET', url)),
+        get: <T = unknown>(url: string) => withErrorHandling(request<T>('GET', url, undefined, rejectRedirects)),
 
         /** POST request — returns unwrapped data */
-        post: <T = unknown>(url: string, payload?: unknown) => withErrorHandling(request<T>('POST', url, payload)),
+        post: <T = unknown>(url: string, payload?: unknown) =>
+            withErrorHandling(request<T>('POST', url, payload, rejectRedirects)),
 
         /** PUT request — returns unwrapped data */
-        put: <T = unknown>(url: string, payload?: unknown) => withErrorHandling(request<T>('PUT', url, payload)),
+        put: <T = unknown>(url: string, payload?: unknown) =>
+            withErrorHandling(request<T>('PUT', url, payload, rejectRedirects)),
 
         /** PATCH request — returns unwrapped data */
-        patch: <T = unknown>(url: string, payload?: unknown) => withErrorHandling(request<T>('PATCH', url, payload)),
+        patch: <T = unknown>(url: string, payload?: unknown) =>
+            withErrorHandling(request<T>('PATCH', url, payload, rejectRedirects)),
 
         /** DELETE request — returns unwrapped data */
-        delete: <T = unknown>(url: string, payload?: unknown) => withErrorHandling(request<T>('DELETE', url, payload)),
+        delete: <T = unknown>(url: string, payload?: unknown) =>
+            withErrorHandling(request<T>('DELETE', url, payload, rejectRedirects)),
     };
 }

@@ -576,7 +576,7 @@
                       />
                       <small
                         v-if="confirmForm.errors.code"
-                        class="block text-red-500"
+                        class="block text-red-600 dark:text-red-400"
                       >
                         {{ confirmForm.errors.code }}
                       </small>
@@ -675,7 +675,7 @@
           />
           <small
             v-if="passwordConfirmError"
-            class="text-red-500"
+            class="text-red-600 dark:text-red-400"
           >
             {{ passwordConfirmError }}
           </small>

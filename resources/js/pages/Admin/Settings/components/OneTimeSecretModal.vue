@@ -15,7 +15,7 @@
 
     interface Props {
         secret: string;
-        type?: 'secret' | 'token';
+        type?: 'secret' | 'token' | 'webhook';
         /** useDialog() refreshKey ile otomatik inject edilir */
         onSuccess?: () => void;
     }
@@ -27,18 +27,16 @@
     const toast = useToast();
     const copied = ref(false);
 
-    const descriptionKey = computed(() =>
-        props.type === 'token' ? 'sk-api-tokens.token_modal.description' : 'sk-api-clients.secret_modal.description',
-    );
-    const copyKey = computed(() =>
-        props.type === 'token' ? 'sk-api-tokens.token_modal.copy' : 'sk-api-clients.secret_modal.copy',
-    );
-    const copiedKey = computed(() =>
-        props.type === 'token' ? 'sk-api-tokens.token_modal.copied' : 'sk-api-clients.secret_modal.copied',
-    );
-    const confirmKey = computed(() =>
-        props.type === 'token' ? 'sk-api-tokens.token_modal.confirm' : 'sk-api-clients.secret_modal.confirm',
-    );
+    const TEXTS = {
+        secret: 'sk-api-clients.secret_modal',
+        token: 'sk-api-tokens.token_modal',
+        webhook: 'sk-webhooks.secret_modal',
+    } as const;
+
+    const descriptionKey = computed(() => `${TEXTS[props.type]}.description`);
+    const copyKey = computed(() => `${TEXTS[props.type]}.copy`);
+    const copiedKey = computed(() => `${TEXTS[props.type]}.copied`);
+    const confirmKey = computed(() => `${TEXTS[props.type]}.confirm`);
 
     async function copyToClipboard() {
         try {

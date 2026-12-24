@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Schema;
 use Lvntr\StarterKit\Domain\Shared\Services\DefinitionService;
 use Lvntr\StarterKit\Exceptions\ApiException;
 use Lvntr\StarterKit\Http\Responses\DatatableQueryBuilder;
+use Spatie\QueryBuilder\Exceptions\InvalidFilterQuery;
+use Spatie\QueryBuilder\Exceptions\InvalidSortQuery;
 use Spatie\QueryBuilder\QueryBuilderRequest;
 
 /*
@@ -271,4 +273,156 @@ it('writes one audit activity row with rows and resource', function (): void {
         ->and($row->event)->toBe('export')
         ->and($props['rows'])->toBe(2)
         ->and($props['resource'])->toBe('users');
+});
+
+/*
+| exportTo() / assertQueueable() — kuyruklu export'un çekirdeği
+*/
+
+/** @return array{0: string, 1: int} written bytes and the returned row count */
+function dtxStream(DatatableQueryBuilder $builder, ?Closure $afterChunk = null): array
+{
+    $stream = fopen('php://memory', 'w+');
+    $count = $builder->exportTo($stream, 'users', $afterChunk);
+
+    // Fails when exportTo() closed the caller's stream.
+    rewind($stream);
+    $body = (string) stream_get_contents($stream);
+    fclose($stream);
+
+    return [$body, $count];
+}
+
+function dtxBulk(int $count): void
+{
+    $rows = array_map(fn (int $i): array => [
+        'name' => "Bulk {$i}",
+        'email' => "bulk{$i}@example.test",
+        'password' => 'x',
+    ], range(1, $count));
+
+    foreach (array_chunk($rows, 200) as $chunk) {
+        DatatableExportTestUser::query()->insert($chunk);
+    }
+}
+
+it('writes the same bytes to a stream as export() sends for the same request', function (): void {
+    dtxUser('Bob, "One"');
+    dtxUser('Bob Two');
+    dtxUser('=Bob');
+    dtxUser('Carl');
+    config(['starter-kit.datatable.export_delimiter' => ';']);
+    dtxRequest(['filter' => ['search' => 'Bob'], 'sort' => '-name', 'columns' => 'created_at,name']);
+
+    [$body, $count] = dtxStream(dtxBuilder());
+
+    expect($body)->toBe(dtxBody(dtxBuilder()))
+        ->and($count)->toBe(3)
+        ->and(dtxRows($body, ';'))->toHaveCount(4)
+        ->and(dtxRows($body, ';')[0])->toBe(['ID', 'Created At', 'Name']);
+});
+
+it('returns the rows it wrote, not the ones deleted while it was running', function (): void {
+    dtxBulk(502);
+
+    [$body, $count] = dtxStream(
+        dtxBuilder(),
+        fn () => DatatableExportTestUser::query()->orderByDesc('id')->limit(1)->delete(),
+    );
+
+    // One of the two rows of the second chunk is gone before it is read.
+    expect($count)->toBe(501)->and(dtxRows($body))->toHaveCount(502);
+});
+
+it('accepts a queued export above export_max_rows', function (): void {
+    dtxUser('A');
+    dtxUser('B');
+    dtxUser('C');
+    config(['starter-kit.datatable.export_max_rows' => 2]);
+
+    dtxBuilder()->assertQueueable();
+    [$body, $count] = dtxStream(dtxBuilder());
+
+    expect($count)->toBe(3)->and(dtxRows($body))->toHaveCount(4);
+});
+
+it('refuses a queued export above export_queued_max_rows, without an audit entry', function (Closure $run): void {
+    dtxUser('A');
+    dtxUser('B');
+    dtxUser('C');
+    config(['starter-kit.datatable.export_queued_max_rows' => 2]);
+
+    try {
+        $run();
+        $this->fail('Expected ApiException');
+    } catch (ApiException $e) {
+        expect($e->getStatusCode())->toBe(422)
+            ->and($e->getMessage())->toBe(__('sk-datatable.export_limit_exceeded', ['max' => 2]));
+    }
+
+    expect(DB::table('activity_log')->count())->toBe(0);
+})->with([
+    'exportTo()' => [fn () => dtxStream(dtxBuilder())],
+    'assertQueueable()' => [fn () => dtxBuilder()->assertQueueable()],
+]);
+
+it('counts only the filtered rows in assertQueueable() and writes no audit entry', function (): void {
+    dtxUser('Bob One');
+    dtxUser('Bob Two');
+    dtxUser('Carl');
+    config(['starter-kit.datatable.export_queued_max_rows' => 2]);
+    dtxRequest(['filter' => ['search' => 'Bob'], 'sort' => 'name']);
+
+    dtxBuilder()->assertQueueable();
+
+    expect(DB::table('activity_log')->count())->toBe(0);
+});
+
+it('rejects an invalid filter or sort in assertQueueable()', function (array $query, string $exception): void {
+    dtxRequest($query);
+
+    expect(fn () => dtxBuilder()->assertQueueable())->toThrow($exception);
+})->with([
+    'filter' => [['filter' => ['password' => 'x']], InvalidFilterQuery::class],
+    'sort' => [['sort' => 'password'], InvalidSortQuery::class],
+]);
+
+it('runs afterChunk once per 500-row chunk, and never for an empty set', function (int $rows, int $calls): void {
+    if ($rows > 0) {
+        dtxBulk($rows);
+    }
+
+    $seen = 0;
+    [$body, $count] = dtxStream(dtxBuilder(), function () use (&$seen): void {
+        $seen++;
+    });
+
+    expect($seen)->toBe($calls)
+        ->and($count)->toBe($rows)
+        ->and(dtxRows($body))->toHaveCount($rows + 1);
+})->with([
+    'empty' => [0, 0],
+    'exactly one chunk' => [500, 1],
+    'two full chunks and a rest' => [1001, 3],
+]);
+
+it('marks only the queued export in the audit entry', function (): void {
+    dtxUser('A');
+
+    dtxBody(dtxBuilder());
+    dtxStream(dtxBuilder());
+
+    [$direct, $queued] = DB::table('activity_log')->orderBy('id')->pluck('properties')
+        ->map(fn (string $json): array => json_decode($json, true))->all();
+
+    expect($direct)->toBe(['resource' => 'users', 'rows' => 1, 'filters' => [], 'columns' => ['id', 'name', 'email']])
+        ->and($queued)->toBe($direct + ['queued' => true]);
+});
+
+it('exposes export_queued_max_rows in the response payload, 100000 when unset', function (): void {
+    config(['starter-kit.datatable.export_queued_max_rows' => 456]);
+    expect(dtxBuilder()->response()->toResponse(request())->getData(true)['data']['export_queued_max_rows'])->toBe(456);
+
+    config(['starter-kit.datatable.export_queued_max_rows' => null]);
+    expect(dtxBuilder()->response()->toResponse(request())->getData(true)['data']['export_queued_max_rows'])->toBe(100000);
 });

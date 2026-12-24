@@ -8,7 +8,7 @@ use InvalidArgumentException;
 use Lvntr\StarterKit\Console\Commands\PublishCommand;
 
 /**
- * Static catalog of optional observability/monitoring recipes offered by
+ * Static catalog of optional package recipes offered by
  * `sk:install` (and, later, `sk:publish`/`sk:doctor`). Mirrors the shape of
  * {@see PublishCommand::PUBLISHABLE_TAGS}:
  * a single source-of-truth array read by whichever command needs it.
@@ -133,6 +133,18 @@ class RecipeRegistry
             'files' => [],
             'installed_when' => [],
         ],
+        // Nothing to run after the install: the kit ships the table and the
+        // settings screen, and the keys are entered in the panel.
+        'socialite' => [
+            'composer' => 'laravel/socialite',
+            'dev' => false,
+            'label' => 'Laravel Socialite (sign in with Google, GitHub or Microsoft)',
+            'post_install' => [],
+            'migrations' => [],
+            'npm_dev' => [],
+            'files' => [],
+            'installed_when' => [],
+        ],
     ];
 
     /**
@@ -149,7 +161,7 @@ class RecipeRegistry
     public static function get(string $key): array
     {
         if (! isset(self::RECIPES[$key])) {
-            throw new InvalidArgumentException("Unknown observability recipe: {$key}");
+            throw new InvalidArgumentException("Unknown recipe: {$key}");
         }
 
         return self::RECIPES[$key];

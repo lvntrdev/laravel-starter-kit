@@ -86,15 +86,18 @@ class UpdateUserAction extends BaseAction
         // can cut. Scheduled on the commit, so a rollback (this action inside an
         // outer transaction / ActionPipeline) revokes nothing; a no-op unless
         // the status actually moved onto the deny-list.
-        $revoked = $this->revokeAccess->execute($user, $previousStatus, $this->statusOf($user));
+        $this->revokeAccess->execute($user, $previousStatus, $this->statusOf($user));
 
         // A new password ends what the old one bought, on this door as on the
-        // reset door. Someone editing their own row keeps the session they are in.
-        if ($passwordChanged && ! $revoked) {
+        // reset door. Someone editing their own row keeps the session they are in
+        // and their passkeys and linked accounts. Runs after a deactivation too:
+        // that door keeps both.
+        if ($passwordChanged) {
             $this->revokeAccess->executeForCredentialRotation(
                 $user,
                 RevokeUserAccessAction::TRIGGER_PASSWORD_CHANGED,
                 $editsSelf && request()->hasSession() ? request()->session()->getId() : null,
+                dropLoginMethods: ! $editsSelf,
             );
         }
 

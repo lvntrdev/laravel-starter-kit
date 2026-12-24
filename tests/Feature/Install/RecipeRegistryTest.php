@@ -16,7 +16,7 @@ use Lvntr\StarterKit\Console\Support\RecipeRegistry;
 it('returns every recipe keyed by its identifier', function () {
     $recipes = RecipeRegistry::all();
 
-    expect($recipes)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry', 'reverb', 'backup']);
+    expect($recipes)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry', 'reverb', 'backup', 'socialite']);
 });
 
 it('defines the telescope recipe as a production dependency with its install step', function () {
@@ -83,6 +83,15 @@ it('defines the backup recipe with an unquoted config publish step', function ()
         ->and($recipe['migrations'])->toBe([]);
 });
 
+it('defines the socialite recipe as a production dependency with nothing to run afterwards', function () {
+    $recipe = RecipeRegistry::get('socialite');
+
+    expect($recipe['composer'])->toBe('laravel/socialite')
+        ->and($recipe['dev'])->toBeFalse()
+        ->and($recipe['post_install'])->toBe([])
+        ->and($recipe['migrations'])->toBe([]);
+});
+
 it('keeps every recipe on the exact five-key shape', function () {
     foreach (RecipeRegistry::all() as $key => $recipe) {
         expect(array_keys($recipe))->toEqualCanonicalizing(['composer', 'dev', 'label', 'post_install', 'migrations', 'npm_dev', 'files', 'installed_when'], $key);
@@ -96,7 +105,7 @@ it('throws for an unknown recipe key', function () {
 it('exposes a label per recipe for the multiselect prompt', function () {
     $labels = RecipeRegistry::labels();
 
-    expect($labels)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry', 'reverb', 'backup'])
+    expect($labels)->toHaveKeys(['telescope', 'pulse', 'horizon', 'sentry', 'reverb', 'backup', 'socialite'])
         ->and($labels['telescope'])->toBeString()->not->toBeEmpty()
         ->and($labels['reverb'])->toBeString()->not->toBeEmpty()
         ->and($labels['backup'])->toBeString()->not->toBeEmpty();

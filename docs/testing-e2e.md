@@ -4,7 +4,7 @@ This is developer-facing documentation for the package repository itself — it 
 
 ## What this suite covers
 
-Two Playwright specs drive a real Chromium browser through the kit's critical paths, each start to finish as one session.
+Ten Playwright specs drive a real Chromium browser through the kit's critical paths, each through the installed app.
 
 `admin-smoke.spec.ts`:
 
@@ -22,6 +22,22 @@ Two Playwright specs drive a real Chromium browser through the kit's critical pa
 
 It runs on its own seeded account (`e2e-2fa@example.test`), so a run that fails with 2FA still on never blocks the smoke spec's login. Re-running the seeder (`php artisan db:seed --class='Database\Seeders\E2EAdminSeeder'` in the fixture app) turns it off again.
 
+`passkeys.spec.ts`: add a passkey, sign in with it, delete it, and confirm it is refused afterwards.
+
+`social-login.spec.ts`: confirm that signing in and linking leave for the provider with the right request, and that a callback with a wrong state is refused. The provider is never contacted.
+
+`webhooks.spec.ts`: add an endpoint in Settings > Webhooks, send a test event to a receiver that runs inside the spec, check its signature with the secret the dialog showed, then an error answer, sending again, a user created in the panel (`user.created`) and deleting. It also checks the dialogs and the tab for accessibility problems.
+
+`backups.spec.ts`: take a backup in Settings > Backups with the real `spatie/laravel-backup`, download it behind the password question, open the archive, and delete it.
+
+`failed-jobs.spec.ts`: retry a failed job in Settings > Failed jobs, confirm that one the queue would lose cannot be retried, and delete the rest.
+
+`generated-domain.spec.ts`: use the Products screens that the bootstrap script generates with `make:sk-domain`: create a record with two languages and two files, edit it, remove the files, then sort, search and export. It is skipped in upgrade mode (`SK_UPGRADE_FROM`).
+
+`form-wizard.spec.ts`: use a multi-step form (`FB.wizard()`) that saves through those Product routes: a step with a server error holds the user back, checking a step saves nothing, and the last step saves the record. It is skipped in upgrade mode too.
+
+`datatable-editing.spec.ts`: change a product's price in the table with the keyboard, confirm that a refused value is not kept and that the edited row moves in a table sorted by price. Then save a view of the Users table in the account, make it the default, and share it with a second user (`e2e-viewer@example.test`), who can use it but not change it. The price test is skipped in upgrade mode. The seeder deletes the saved views of both users.
+
 This is a **smoke test, not coverage** — it exists to catch real-browser regressions (Inertia round-trips, redirects, session handling) that the jsdom-based `stubs/package.json` → `npm run test` (Vitest) suite structurally cannot see. It deliberately does not attempt per-page coverage, cross-browser runs (Firefox/WebKit), or visual regression — see `plan-docs/2026-09-06-playwright-e2e-smoke.md` for the scoping rationale.
 
 ## Running it locally
@@ -32,7 +48,9 @@ From the repo root:
 bash scripts/bootstrap-fixture-app.sh && npm run test:e2e
 ```
 
-`scripts/bootstrap-fixture-app.sh` provisions a throwaway Laravel skeleton, requires this checkout into it as a Composer path repository, runs the package installer non-interactively, migrates a scratch SQLite database, seeds the E2E admin users and switches two-factor authentication on (fresh installs ship with it off), builds frontend assets, and starts a dev server. It prints the fixture app's base URL, which `npm run test:e2e` (Playwright, `tests/e2e/`) reads via `E2E_BASE_URL`.
+`scripts/bootstrap-fixture-app.sh` provisions a throwaway Laravel skeleton, requires this checkout into it as a Composer path repository, runs the package installer non-interactively, migrates a scratch SQLite database, seeds the E2E admin users and switches two-factor authentication on (fresh installs ship with it off), builds frontend assets, and starts a dev server and a queue worker (the webhook, backup and failed job specs need them, and private webhook addresses are allowed there). It prints the fixture app's base URL, which `npm run test:e2e` (Playwright, `tests/e2e/`) reads via `E2E_BASE_URL`.
+
+The backup spec needs the `sqlite3` and `unzip` command-line tools. The bootstrap script stops early when `sqlite3` is missing; it does not check for `unzip`.
 
 The bootstrap script is safe to re-run against a fresh scratch directory; it does not touch this checkout beyond reading it as a path-repo source.
 
@@ -52,4 +70,4 @@ Playwright, the bootstrap script, and the seeder are this package repository's o
 
 ## CI
 
-A dedicated `e2e` job in `.github/workflows/ci.yml` runs the bootstrap script and both specs on every PR, independently of (and in parallel with) the existing test jobs. On failure it uploads the Playwright test report as a build artifact for post-mortem review.
+A dedicated `e2e` job in `.github/workflows/ci.yml` runs the bootstrap script and every spec on each PR, independently of (and in parallel with) the existing test jobs. On failure it uploads the Playwright test report as a build artifact for post-mortem review.

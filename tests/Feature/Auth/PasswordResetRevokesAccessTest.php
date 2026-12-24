@@ -48,9 +48,11 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Events\PasswordUpdatedViaController;
+use Lvntr\StarterKit\Domain\SocialLogin\Models\SocialAccount;
 use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;
 use Lvntr\StarterKit\Domain\User\Listeners\RevokeCredentialsOnPasswordReset;
 
@@ -69,6 +71,12 @@ if (! class_exists(User::class)) {
 class PasswordResetUser extends User
 {
     protected $table = 'password_reset_users';
+
+    // The passkeys() relation derives its key from the class name.
+    public function getForeignKey(): string
+    {
+        return 'user_id';
+    }
 }
 
 const PRR_CLIENT_ID = '9d0f7777-8888-4999-8aaa-bbbbccccdddd';
@@ -155,6 +163,26 @@ function prrSession(?string $userId): string
     ]);
 
     return $id;
+}
+
+function prrPasskey(PasswordResetUser $user): void
+{
+    $user->passkeys()->create([
+        'name' => 'Laptop',
+        'credential_id' => Str::random(32),
+        'credential' => ['aaguid' => null],
+    ]);
+}
+
+/** Quiet: the audit event looks the owner up in `users`, which this file does not have. */
+function prrSocialAccount(PasswordResetUser $user, string $provider): void
+{
+    SocialAccount::query()->createQuietly([
+        'user_id' => $user->getKey(),
+        'provider' => $provider,
+        'provider_user_id' => 'synthetic-'.Str::random(16),
+        'email' => 'synthetic-link@example.test',
+    ]);
 }
 
 /** Whether every credential class seeded for this account is still usable. */
@@ -265,6 +293,30 @@ beforeEach(function (): void {
         $table->dateTime('user_approved_at')->nullable();
         $table->dateTime('last_polled_at')->nullable();
         $table->dateTime('expires_at')->nullable();
+    });
+
+    // Same columns as the laravel/passkeys migration, with a UUID owner.
+    Schema::create('passkeys', function (Blueprint $table): void {
+        $table->id();
+        $table->uuid('user_id')->index();
+        $table->string('name');
+        $table->string('credential_id')->unique();
+        $table->json('credential');
+        $table->timestamp('last_used_at')->nullable();
+        $table->timestamps();
+    });
+
+    // Same columns as the kit's migration, without the foreign key.
+    Schema::create('sk_social_accounts', function (Blueprint $table): void {
+        $table->id();
+        $table->uuid('user_id');
+        $table->string('provider', 32);
+        $table->string('provider_user_id', 191);
+        $table->string('email')->nullable();
+        $table->timestamp('last_used_at')->nullable();
+        $table->timestamps();
+        $table->unique(['user_id', 'provider']);
+        $table->unique(['provider', 'provider_user_id']);
     });
 
     DB::table('oauth_clients')->insert([
@@ -451,3 +503,108 @@ it('leaves the session of an operator impersonating the account to the middlewar
     'web guard enforced' => [['web', 'api'], 1],
     'nothing would cut it later' => [['api'], 0],
 ]);
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 6. Passkeys
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('drops the passkeys of the account on a reset and on a delete, and logs how many', function (Closure $trigger, string $message): void {
+    $user = prrUser();
+    prrPasskey($user);
+    prrPasskey($user);
+
+    $bystander = prrUser('grace-reset@example.test');
+    prrPasskey($bystander);
+
+    Log::spy();
+    $trigger($user);
+
+    expect(DB::table('passkeys')->pluck('user_id')->all())->toBe([$bystander->getKey()]);
+
+    Log::shouldHaveReceived('info')
+        ->withArgs(fn (string $line, array $context): bool => str_contains($line, $message) && $context['passkeys'] === 2)
+        ->once();
+})->with([
+    'password reset' => [fn (User $user) => event(new PasswordReset($user)), 'password was reset'],
+    'soft delete' => [function (User $user): void {
+        $user->delete();
+        event('eloquent.deleted: '.User::class, $user);
+    }, 'user was deleted'],
+]);
+
+it('keeps the passkeys when the owner changes the password on the profile screen', function (): void {
+    $user = prrUser();
+    $tokenId = prrCredentials($user);
+    prrPasskey($user);
+
+    event(new PasswordUpdatedViaController($user));
+
+    expect($user->passkeys()->count())->toBe(1)
+        // The listener did run.
+        ->and(DB::table('oauth_access_tokens')->where('id', $tokenId)->value('revoked'))->toBeTruthy();
+});
+
+it('completes a reset whose passkeys cannot be deleted', function (): void {
+    $user = prrUser();
+    $tokenId = prrCredentials($user);
+    Schema::drop('passkeys');
+
+    event(new PasswordReset($user));
+
+    expect(prrCredentialsRevoked($user, $tokenId))->toBeTrue();
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 7. Linked social accounts
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('drops the linked social accounts on a reset and on a delete, and logs how many', function (Closure $trigger, string $message): void {
+    $user = prrUser();
+    prrSocialAccount($user, 'google');
+    prrSocialAccount($user, 'github');
+
+    $bystander = prrUser('grace-reset@example.test');
+    prrSocialAccount($bystander, 'google');
+
+    Log::spy();
+    $trigger($user);
+
+    expect(DB::table('sk_social_accounts')->pluck('user_id')->all())->toBe([$bystander->getKey()]);
+
+    Log::shouldHaveReceived('info')
+        ->withArgs(fn (string $line, array $context): bool => str_contains($line, $message) && $context['social_accounts'] === 2)
+        ->once();
+})->with([
+    'password reset' => [fn (User $user) => event(new PasswordReset($user)), 'password was reset'],
+    'soft delete' => [function (User $user): void {
+        $user->delete();
+        event('eloquent.deleted: '.User::class, $user);
+    }, 'user was deleted'],
+]);
+
+it('keeps the linked social accounts on an own password change and on deactivation', function (Closure $trigger): void {
+    $user = prrUser();
+    $tokenId = prrCredentials($user);
+    prrSocialAccount($user, 'google');
+
+    $trigger($user);
+
+    expect(DB::table('sk_social_accounts')->where('user_id', $user->getKey())->count())->toBe(1)
+        // The revocation did run.
+        ->and(DB::table('oauth_access_tokens')->where('id', $tokenId)->value('revoked'))->toBeTruthy();
+})->with([
+    'own password change' => [fn (User $user) => event(new PasswordUpdatedViaController($user))],
+    'deactivation' => [fn (User $user) => app(RevokeUserAccessAction::class)->execute($user, 'active', 'inactive')],
+]);
+
+it('completes a reset while the social accounts table is not migrated yet', function (): void {
+    $user = prrUser();
+    $tokenId = prrCredentials($user);
+    prrPasskey($user);
+    Schema::drop('sk_social_accounts');
+
+    event(new PasswordReset($user));
+
+    expect(prrCredentialsRevoked($user, $tokenId))->toBeTrue()
+        ->and($user->passkeys()->count())->toBe(0);
+});

@@ -6,6 +6,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,12 @@ class ApiExceptionHandler
                 return null;
             }
 
+            // The 204 abort that ends a passed precognitive request carries the
+            // `Precognition-Success` header; Laravel's own rendering keeps it.
+            if ($request->isPrecognitive() && $e instanceof HttpExceptionInterface && $e->getStatusCode() === 204) {
+                return null;
+            }
+
             return self::handle($e, $request);
         });
     }
@@ -65,8 +72,8 @@ class ApiExceptionHandler
         // 2. Status + Message mapping
         [$status, $message] = self::resolve($e);
 
-        // 3. Logging — 500+ non-validation errors
-        if ($status >= 500 && ! ($e instanceof ValidationException)) {
+        // 3. Logging — 500+ non-validation errors, except the planned refusals of maintenance mode
+        if ($status >= 500 && ! ($e instanceof ValidationException) && ! self::isMaintenanceRefusal($e)) {
             Log::error("[API {$status}] {$message}", [
                 'trace_id' => $traceId,
                 'client_request_id' => $clientRequestId,
@@ -118,6 +125,16 @@ class ApiExceptionHandler
         return $response
             ->header('X-Request-ID', $traceId)
             ->toResponse($request);
+    }
+
+    /**
+     * Whether the maintenance middleware refused the request. Told by where it was
+     * thrown: `down --status` changes the code, and another 503 is still an error.
+     */
+    private static function isMaintenanceRefusal(Throwable $e): bool
+    {
+        return $e instanceof HttpExceptionInterface
+            && ($e->getTrace()[0]['class'] ?? null) === PreventRequestsDuringMaintenance::class;
     }
 
     /**

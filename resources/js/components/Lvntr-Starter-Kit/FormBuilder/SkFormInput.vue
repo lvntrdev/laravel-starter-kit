@@ -22,11 +22,14 @@
         TranslatableEditorFieldConfig,
     } from './core';
     import { controlId, describedById, labelId, passwordUsesWrapper } from './core/ids';
+    import { SK_FORM_RENDER_CTX } from './core/renderContext';
     import ColorSelector from './SkColorSelector.vue';
+    import DatePicker from './inputs/datePicker';
     import EditorInput from './inputs/EditorInput.vue';
     import TranslatableInput from './inputs/TranslatableInput.vue';
     import RepeaterInput from './inputs/RepeaterInput.vue';
     import SkIcon from '../ui/SkIcon.vue';
+    import SkRemoteSelect from '../ui/SkRemoteSelect.vue';
     import { generatePassword } from './utils/passwordGenerator';
     import FileManagerPicker from '../FileManager/components/FileManagerPicker.vue';
     import type { FileItem } from '../FileManager/types';
@@ -155,6 +158,16 @@
     );
     const controlPosition = computed(() => props.field.controlPosition ?? 'left');
 
+    const formCtx = inject(SK_FORM_RENDER_CTX, null);
+
+    /** Search endpoint of a `remoteSearch()` field; the form resolves the function form. */
+    const remoteUrl = computed<string | null>(() => {
+        const fromForm = formCtx?.value.remoteUrl?.(props.field);
+        if (fromForm !== undefined) return fromForm;
+
+        return typeof asSelect.value.optionsUrl === 'string' ? asSelect.value.optionsUrl : null;
+    });
+
     /**
      * Render password fields as plain InputText + our own eye/generate
      * addons by default. Only fall back to PrimeVue's `<Password>` when the
@@ -224,10 +237,10 @@
         score = Math.min(4, Math.max(1, score));
 
         const meta = [
-            { label: 'sk-common.password_strength_weak', bar: 'bg-red-500', text: 'text-red-500' },
-            { label: 'sk-common.password_strength_fair', bar: 'bg-orange-500', text: 'text-orange-500' },
-            { label: 'sk-common.password_strength_good', bar: 'bg-amber-500', text: 'text-amber-500' },
-            { label: 'sk-common.password_strength_strong', bar: 'bg-green-500', text: 'text-green-500' },
+            { label: 'sk-common.password_strength_weak', bar: 'bg-red-500', text: 'text-red-600 dark:text-red-400' },
+            { label: 'sk-common.password_strength_fair', bar: 'bg-orange-500', text: 'text-orange-700 dark:text-orange-400' },
+            { label: 'sk-common.password_strength_good', bar: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' },
+            { label: 'sk-common.password_strength_strong', bar: 'bg-green-500', text: 'text-green-700 dark:text-green-400' },
         ][score - 1];
 
         return { score, label: meta.label, barClass: meta.bar, textClass: meta.text, length: len };
@@ -891,6 +904,25 @@
             :invalid="forcedInvalid"
         />
 
+        <!-- Select / MultiSelect searched on the server -->
+        <SkRemoteSelect
+            v-else-if="(field.type === 'select' || field.type === 'multiselect') && asSelect.remote"
+            :id="field.key"
+            v-model="anyVal"
+            :url="remoteUrl"
+            :multiple="field.type === 'multiselect'"
+            :option-label="asSelect.optionLabel"
+            :option-value="asSelect.optionValue"
+            :placeholder="asSelect.placeholder ? $t(asSelect.placeholder) : $t('sk-common.select')"
+            :show-clear="asSelect.showClear"
+            class="w-full"
+            :input-id="controlId(field)"
+            :pt="field.type === 'multiselect' ? { hiddenInput: controlAria } : { label: controlAria }"
+            v-bind="wrappedExtraProps"
+            :disabled="forcedDisabled || !remoteUrl"
+            :invalid="forcedInvalid"
+        />
+
         <!-- Select -->
         <Select
             v-else-if="field.type === 'select'"
@@ -1277,6 +1309,7 @@
                         v-if="!forcedDisabled"
                         type="button"
                         class="sk-fb__file-remove"
+                        :aria-label="`${$t('sk-button.delete')}: ${media.name}`"
                         @click="removeExistingFile(media)"
                     >
                         <i class="pi pi-times text-sm" />
@@ -1325,7 +1358,13 @@
                             {{ formatFileSize(item.file.size) }}
                         </p>
                     </div>
-                    <button v-if="!forcedDisabled" type="button" class="sk-fb__file-remove" @click="removeNewFile(index)">
+                    <button
+                        v-if="!forcedDisabled"
+                        type="button"
+                        class="sk-fb__file-remove"
+                        :aria-label="`${$t('sk-button.delete')}: ${item.file.name}`"
+                        @click="removeNewFile(index)"
+                    >
                         <i class="pi pi-times text-sm" />
                     </button>
                 </div>

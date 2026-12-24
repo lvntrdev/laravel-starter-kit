@@ -6,18 +6,65 @@ Newly added features and improvements to the starter kit are listed here.
 
 ### Added
 
+- **Edit a value right in the table.** `DB.column().editable()` changes a text, number or status in the cell without opening a dialog. You add the route that saves it. See [datatable.md](datatable.md#cell-editing).
+- **Saved table views follow your account.** On the Users table, saved views are now kept in your account, can be shared with the team and can be set as the one the table opens with. A shared view shows its search text to everyone who can open the table. See [datatable.md](datatable.md#views-in-the-account) and, when updating, [UPGRADE.md](UPGRADE.md).
+- **Multi-step forms.** `FB.wizard()` with `FB.step()` splits a form into steps, rendered by the same `<SkForm :config>`. **Next** runs the submit route's FormRequest for the fields of the step without saving; `validateSteps(false)` turns this off. The record is saved once, with every field. `SkForm` also exposes `next`, `previous`, `activeStep` and `isLastStep`. See `docs/formbuilder.md`.
 - **Search records with Cmd+K.** Type a name to jump straight to a user or a role. You can add your own records, such as orders. See [composables.md](composables.md).
 - **Live notifications.** With Reverb installed, a new notification shows a toast and updates the bell without a page reload. See [notifications.md](notifications.md).
 - **Notification preferences.** Users choose in their profile which notifications they get in the panel and by email. The tab appears once you register a notification type.
 - **Manage lists in Settings > Definitions.** Customers can add and order lists such as departments, tags or cancel reasons. Lists the application relies on are locked. **Update `_02_DefinitionSeeder.php` first**, or the next `db:seed` deletes the lists added in the panel: see [UPGRADE.md](UPGRADE.md).
 - **Pick files from the File Manager in forms.** `FB.fileUpload().fileManager({ context: 'global' })` adds a **Choose from file manager** button. The editor can also insert images and files from there. See [formbuilder.md](formbuilder.md).
 - **Editor images no longer break.** Images from the shared file manager get a permanent address. Anyone who has the address can view the image without signing in. To turn this off, see [file-manager.md](file-manager.md#embed-urls-embed).
+- **Search large lists in selects.** `FB.select().remoteSearch(url)` searches on the server while the user types, so a form or table filter can pick from thousands of customers or products. See [formbuilder.md](formbuilder.md#searching-large-tables-remotesearch).
+- **Export large tables.** A CSV export above 10,000 rows is prepared in the background, and you download it from the notification bell. The Users table supports it. Your server needs a queue worker. See [datatable.md](datatable.md#large-exports-queue).
+- **Import from CSV.** Add many records to a table from a CSV file: download the template, match the columns, check the preview and import. If any row has an error, nothing is saved. The Users table supports it for people who may both import and create users. See [datatable.md](datatable.md#import-csv).
+- **Sign in with a passkey.** Users can sign in with a fingerprint, face or security key instead of a password. It is off until you turn it on in Settings > Security, and it needs HTTPS. A passkey sign-in does not ask for the 2FA code. See [auth.md](auth.md) and, when updating, [UPGRADE.md](UPGRADE.md).
+- **Sign in with Google, GitHub or Microsoft.** Users link a provider account on their profile and then sign in with it; new people can register with one while registration is open. It is off until you enter the keys in Settings > Security, and an installed app first needs `composer require laravel/socialite`. See [auth.md](auth.md#social-login) and, when updating, [UPGRADE.md](UPGRADE.md).
+- **Webhooks.** Tell other systems when something happens, such as a new user or a paid order. Add the address in Settings > Webhooks, follow every delivery and send it again. User events send the name and email of your users. Needs a queue worker. See [webhooks.md](webhooks.md).
+- **Two tables on one page.** `DB.table().syncUrl(false)` keeps the second table's page and search out of the address bar, and a template ref on `SkDatatable` can now set its filters. See [datatable.md](datatable.md#two-tables-and-template-refs).
+- **Backups from the panel.** Settings > Backups takes a backup, lists the archives and lets you download or delete them. An archive holds your database and `.env`, so download and delete ask for your password again. Needs `spatie/laravel-backup` and a queue worker; restoring is done by hand. See [backups-and-failed-jobs.md](backups-and-failed-jobs.md).
+- **See and retry failed jobs.** Settings > Failed jobs shows what the queue could not finish, so you can retry it once the cause is fixed, or delete it. See [backups-and-failed-jobs.md](backups-and-failed-jobs.md#failed-jobs).
+- **Announcements for everyone.** Settings > Announcement shows a message under the header to every signed-in user, for example before planned maintenance. You choose the type, when it starts and ends, and whether users can close it. See [settings.md](settings.md#announcement).
+- **Maintenance mode from the panel.** Settings > Maintenance Mode closes the site to visitors while you stay in, gives you a link to let others in, and opens the site again with one button. See [settings.md](settings.md#maintenance-mode).
+- **Translated texts and file uploads in generated modules.** `make:sk-domain` accepts the `translatable` and `media` field types and builds the form, validation and saving for you. See [artisan-commands.md](artisan-commands.md#makesk-domain).
+- **CSV export for new modules.** `make:sk-domain --with-export` adds the export button, route and permission.
+- **Preview a new module.** `make:sk-domain --dry-run` lists the files without writing them.
+- **Ready-made dashboard widgets.** Number cards, a line chart, a donut chart and an activity list that you fill with your own data. The sample dashboard now uses them. See [ui-components.md](ui-components.md#dashboard-widgets).
 
 ### Changed
 
+- **Requests with the `Precognition` header are validated only, on every route.** The kit adds `HandlePrecognitiveRequests` to the matched route, so the controller does not run, and `Precognition-Success` now reaches the client. See `docs/UPGRADE.md`.
 - The editor toolbar is tidier: text style, font, size and alignment are dropdowns that show the current choice.
 - New editor images use an address without your domain. If you send editor content by email or show it on another domain, add your app URL in front of it.
 - The security headers now let the browser connect to your Reverb server.
+- Screen readers now name the icon-only buttons in table rows, including the three-dot button.
+- Registering through the API now fires Laravel's `Registered` event even when email verification is off. If you have your own listeners for it, they now run too. See [UPGRADE.md](UPGRADE.md).
+- The `make:sk-domain` wizard has a new look and may ask which extras you want.
+- New generated modules no longer send a `password` field to the browser. In a module you generated earlier, add `protected $hidden = ['password'];` to the model and remove the `password` line from its Admin Resource.
+- When one file of a multiple upload is refused, the form now says why.
+- Removing every file from a multi-file field with deferred removal now reaches the server. Your validation rule must allow `null`: see [UPGRADE.md](UPGRADE.md).
+
+### Fixed
+
+- **Generated modules with a relation can save records.** `make:sk-domain --relations="belongsTo:Customer"` now adds a searchable customer field to the form. Before, saving always failed.
+- **Generated modules with a `password` field can save records.** The form now has the confirmation field it was missing.
+- **Generated screens are tidier.** Buttons and titles are translated instead of showing names like `button.edit`.
+- **Long file names no longer break the upload list on a phone.**
+- **The password hint in the user edit form is readable.** It showed `sk-user.password_hint` instead of a sentence.
+- **Searching for `0` works.** The table search and "select all filtered" ignored the word `0`: `Room 0` listed every room.
+- **The notification bell opens on the first click.** After a page load, the first click seemed to do nothing.
+- **Unused passkey sign-in addresses are closed.** They were open in every app even without passkey screens. They now open only while your `User` model supports passkeys and the setting is on. If you set passkeys up yourself, turn the setting on. See [auth.md](auth.md).
+- **Confirming your password no longer fails after a few uploads.** Uploads and similar actions counted toward the limit of the password form.
+- **Tables are readable on a phone.** Text no longer shows through behind the row buttons.
+- **Easier to read and to use with a screen reader.** Dialogs are announced by their title, and selected items, section descriptions, hints and error messages in forms have more contrast.
+- **Maintenance mode no longer fills the log.** Every API request turned away during maintenance was logged as an error. Other 503 errors are still logged.
+- **A date-time can be typed.** In forms with a date and time field (`FB.datePicker().showTime()`, 24-hour mode), typed text was dropped and the old value came back. Only picking from the calendar worked.
+
+### Security
+
+- **Update the packages the kit depends on.** The kit now needs `laravel/fortify` 1.45 or newer, which fixes a security advisory. Run `composer audit` after updating, because two more packages may need an update. See [UPGRADE.md](UPGRADE.md).
+- **New generated modules store a `password` field hashed.** Before, it was saved as plain text. If you generated a module with a `password` field, fix it by hand: see [UPGRADE.md](UPGRADE.md).
+- **The login attempt limit can no longer be avoided with invisible characters.** Adding such a character to the email gave an attacker new attempts for the same account. If you edited `FortifyServiceProvider.php`, apply the change by hand: see [UPGRADE.md](UPGRADE.md).
 
 ## 2026-12-20 — v13.11.3
 

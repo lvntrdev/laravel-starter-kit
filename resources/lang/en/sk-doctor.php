@@ -69,6 +69,19 @@ return [
         'connection_failed_hint' => 'Check DB_HOST, DB_DATABASE, DB_USERNAME, and DB_PASSWORD in your .env file.',
     ],
 
+    // FailedJobsCheck
+    'failed_jobs' => [
+        'name' => 'Failed Jobs',
+        'not_database' => 'Failed jobs are not stored in a database table (queue.failed.driver is ":driver"), so they are not counted.',
+        'table_missing' => 'The failed job table ":table" does not exist, so a job that fails leaves no record.',
+        'table_missing_hint' => 'Run `php artisan migrate`. If no migration creates the table, run `php artisan make:queue-failed-table` first.',
+        'recent' => ':recent job(s) failed in the last 24 hours (:total in total).',
+        'recent_hint' => 'Look at them under Settings → Failed jobs, or run `php artisan queue:failed`.',
+        'none_recent' => 'No job failed in the last 24 hours (:total in total).',
+        'error' => 'The failed jobs could not be counted: :error',
+        'error_hint' => 'Check the connection and table under queue.failed in config/queue.php.',
+    ],
+
     // FileManagerDiskCheck
     'file_manager_disk' => [
         'name' => 'FileManager Disk',

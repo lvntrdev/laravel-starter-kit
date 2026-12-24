@@ -285,7 +285,7 @@ trait InstallsModules
         }
 
         $selected = multiselect(
-            label: 'Install optional monitoring/debugging modules?',
+            label: 'Install optional modules?',
             options: RecipeRegistry::labels(),
             required: false,
             hint: 'Select none to skip — any of these can be added later by hand.',

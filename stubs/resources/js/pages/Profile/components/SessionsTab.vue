@@ -264,7 +264,7 @@
           />
           <small
             v-if="logoutPasswordError"
-            class="text-red-500"
+            class="text-red-600 dark:text-red-400"
           >
             {{ logoutPasswordError }}
           </small>

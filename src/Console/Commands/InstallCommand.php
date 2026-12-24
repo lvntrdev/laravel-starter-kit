@@ -49,7 +49,7 @@ class InstallCommand extends Command
         {--dry-run : Print what would be written and exit without writing anything}
         {--without-ai-skill : Skip .claude/skills/ and .codex/skills/ AI skill files}
         {--without-eject : Keep User/Role runtime in vendor (skip default domain eject)}
-        {--modules=* : Optional packages (telescope, pulse, horizon, sentry, reverb, backup) — left empty, prompted interactively in a TTY, skipped when non-interactive}
+        {--modules=* : Optional packages (telescope, pulse, horizon, sentry, reverb, backup, socialite) — left empty, prompted interactively in a TTY, skipped when non-interactive}
         {--resume : Resume a previously interrupted install, skipping already-completed steps}';
 
     protected $description = 'Install the Lvntr Starter Kit application skeleton (v13.5.0+: package runtime runs from vendor; User + Role are ejected into app/Domain on first install)';

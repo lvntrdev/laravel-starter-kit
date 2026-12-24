@@ -8,6 +8,7 @@ The starter kit encrypts a small set of sensitive database values. This document
 | --- | --- | --- |
 | Sensitive settings values (`mail.password`, `storage.spaces_secret`, `storage.aws_secret`, `storage.hetzner_secret`, `storage.r2_secret`, `turnstile.secret_key`, `postman.api_key`, `apidog.access_token`) | `settings.value` | `DataCrypt` (dedicated key) |
 | Two-factor secret and recovery codes | `users.two_factor_secret`, `users.two_factor_recovery_codes` | `DataCrypt` (dedicated key) |
+| Webhook signing secrets | `sk_webhook_endpoints.secret` | `DataCrypt` (dedicated key) |
 | Sessions, signed URLs, cookies, and any app code still calling the `Crypt` facade | — | `APP_KEY` (unchanged) |
 
 `DataCrypt` (`Lvntr\StarterKit\Support\Encryption\DataCrypt`) is a facade with the same API as Laravel's `Crypt` facade (`encryptString()`, `decryptString()`, `encrypt()`, `decrypt()`). The only difference is which key backs it.
@@ -17,7 +18,7 @@ The starter kit encrypts a small set of sensitive database values. This document
 These are two independent keys with two independent lifecycles:
 
 - **`APP_KEY`** — Laravel's own key. Backs sessions, cookies, signed URLs, and the `Crypt` facade. `php artisan key:generate` regenerates it.
-- **`DATA_ENCRYPTION_KEY`** — a dedicated key for the settings and 2FA data listed above. It has its own `.env` variable and its own commands (`encryption:key`, `encryption:rekey`, `encryption:health`). **`php artisan key:generate` never reads or writes `DATA_ENCRYPTION_KEY` or `DATA_ENCRYPTION_PREVIOUS_KEYS` — it touches only `APP_KEY`.**
+- **`DATA_ENCRYPTION_KEY`** — a dedicated key for the settings, 2FA and webhook data listed above. It has its own `.env` variable and its own commands (`encryption:key`, `encryption:rekey`, `encryption:health`). **`php artisan key:generate` never reads or writes `DATA_ENCRYPTION_KEY` or `DATA_ENCRYPTION_PREVIOUS_KEYS` — it touches only `APP_KEY`.**
 
 This split exists because `key:generate` used to silently break every encrypted setting and every user's 2FA secret the moment it ran (`Crypt`/Fortify's default encrypter is bound to `APP_KEY`, and `SettingService` swallows the resulting `DecryptException` and returns `null`, so the failure was invisible). A dedicated key removes that coupling.
 
@@ -41,7 +42,7 @@ This table is the whole safety property. It is implemented by `DataEncrypterFact
 | Command | Purpose | Writes to disk? |
 | --- | --- | --- |
 | `php artisan encryption:key` | Generate a new `DATA_ENCRYPTION_KEY` and preserve the key it replaces in `DATA_ENCRYPTION_PREVIOUS_KEYS` | Yes — `.env` |
-| `php artisan encryption:rekey` | Re-encrypt every settings/2FA row onto the current primary key | Yes — the database (not `.env`) |
+| `php artisan encryption:rekey` | Re-encrypt every settings, 2FA and webhook row onto the current primary key | Yes — the database (not `.env`) |
 | `php artisan encryption:health` | Report, per row, which key it needs and whether `DATA_ENCRYPTION_PREVIOUS_KEYS` is safe to clear | No — read-only |
 
 ### `encryption:key`
@@ -65,12 +66,13 @@ php artisan encryption:rekey
 php artisan encryption:rekey --dry-run
 php artisan encryption:rekey --only=settings
 php artisan encryption:rekey --only=two-factor
+php artisan encryption:rekey --only=webhooks
 php artisan encryption:rekey --chunk=200
 ```
 
-- Re-encrypts every settings and 2FA row that decrypts with a non-primary key onto the current primary key. A row that no configured key can read is left untouched and reported — it is never deleted or blanked.
+- Re-encrypts every settings, 2FA and webhook row that decrypts with a non-primary key onto the current primary key. A row that no configured key can read is left untouched and reported — it is never deleted or blanked.
 - `--dry-run` performs every decrypt attempt and prints the identical summary without writing a single byte.
-- `--only=settings` or `--only=two-factor` (comma-separated to combine) limits the run to one surface.
+- `--only=settings`, `--only=two-factor` or `--only=webhooks` (comma-separated to combine) limits the run to one surface.
 - `--chunk=<n>` (default 200, max 2000) controls how many rows are read, locked, and rewritten per round trip.
 - This command belongs in a **maintenance window**. It re-reads and locks each chunk under a transaction so a concurrent write is not clobbered by a stale rewrite, but a busy production database under a large rekey should not run this outside a planned window.
 - No `updated_at` is bumped by a rekey — it is a storage-format change, not a business change.
@@ -96,6 +98,8 @@ Verdicts (exit code is the machine-readable half):
 | `key-error` | 2 | The key chain itself does not resolve; nothing could be attributed. |
 
 The verdict only ever downgrades, never upgrades — a false "safe to clear" is the one output of this command that destroys data.
+
+The `webhooks` surface is the signing secrets of your [webhook](webhooks.md) endpoints. Until `php artisan migrate` has created `sk_webhook_endpoints`, `encryption:health` reports `incomplete` (exit code 1).
 
 ### Surface coverage
 

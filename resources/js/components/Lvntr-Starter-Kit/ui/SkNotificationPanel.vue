@@ -83,7 +83,8 @@
 
     async function open(item: SkNotificationItem): Promise<void> {
         if (!item.read_at) await markRead(item.id);
-        if (item.data.url && openNotificationUrl(item.data.url)) popoverRef.value?.hide();
+        const { url, download } = item.data;
+        if (url && openNotificationUrl(url, download === true)) popoverRef.value?.hide();
     }
 
     async function handleMarkAll(): Promise<void> {

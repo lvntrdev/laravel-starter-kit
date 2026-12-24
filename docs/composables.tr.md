@@ -202,7 +202,7 @@ Oturum açmış kullanıcının veritabanı bildirimleri; üst çubuktaki zilin 
 - `useNotifications({ autoRefresh: true })` (zil), sayıyı mount'ta ve pencere yeniden odak aldığında ya da görünür olduğunda yeniler; 30 saniyede en fazla bir kez. Polling yoktur.
 - Sayı yenilemesi **sessizce** başarısız olur: herhangi bir hata son bilinen sayıyı korur; toast ve yeniden deneme yoktur. `load()` toast yerine `loadError` ayarlar.
 - `load(page = 1)` 1. sayfada listeyi değiştirir, sonraki sayfaları ekler; `loadMore()` sonraki sayfayı yükler. `markRead(id)` ve `markAllRead()` istek başarısız olursa `false` döndürür (hata toast'ı gösterilir).
-- `resources/js/app.ts` içinde bir kez çağrılan `connectNotifications(() => echo())`, Laravel Echo üzerinden canlı güncelleme ekler: gelen her bildirim için toast ve güncel sayı. `openNotificationUrl(url)`, bir bildirim bağlantısını zilin yaptığı gibi izler.
+- `resources/js/app.ts` içinde bir kez çağrılan `connectNotifications(() => echo())`, Laravel Echo üzerinden canlı güncelleme ekler: gelen her bildirim için toast ve güncel sayı. `openNotificationUrl(url, download?)`, bir bildirim bağlantısını zilin yaptığı gibi izler; bağlantı dosya indirmesiyse `true` geçin.
 - Endpoint'ler, `data` sözleşmesi, canlı güncelleme ve kullanıcı tercihleri: `docs/notifications.tr.md`.
 
 ```ts

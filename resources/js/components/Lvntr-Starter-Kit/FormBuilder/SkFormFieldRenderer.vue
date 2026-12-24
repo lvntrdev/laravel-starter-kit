@@ -51,6 +51,8 @@
         isVisible: (field: FieldConfig) => boolean;
         isDisabled: (field: FieldConfig) => boolean;
         isLoading: (field: FieldConfig) => boolean;
+        /** Resolved search endpoint of a `remoteSearch()` field. */
+        remoteUrl?: (field: FieldConfig) => string | null;
         /** True when a dynamic `optionsUrl` fetch failed for this field. */
         optionError: (field: FieldConfig) => boolean;
         hasInlineLabel: (field: FieldConfig) => boolean;

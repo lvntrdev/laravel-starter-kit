@@ -40,6 +40,7 @@ return [
         'api-tokens' => 'API Tokenleri',
         'dashboard' => 'Panel',
         'system.health' => 'Sistem Sağlığı',
+        'saved-views' => 'Kayıtlı Tablo Görünümleri',
     ],
 
     'abilities' => [
@@ -50,5 +51,6 @@ return [
         'import' => 'İçe Aktar',
         'export' => 'Dışa Aktar',
         'view' => 'Görüntüle',
+        'share' => 'Paylaş',
     ],
 ];

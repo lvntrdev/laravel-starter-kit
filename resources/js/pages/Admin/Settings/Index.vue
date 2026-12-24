@@ -3,14 +3,21 @@
     import ApiClientsManageTab from './components/ApiClientsManageTab.vue';
     import ApiTokensManageTab from './components/ApiTokensManageTab.vue';
     import AppearanceTab from './components/AppearanceTab.vue';
+    import BackupsTab from './components/BackupsTab.vue';
     import ContentLanguagesTab from './components/ContentLanguagesTab.vue';
     import DefinitionsTab from './components/DefinitionsTab.vue';
+    import FailedJobsTab from './components/FailedJobsTab.vue';
     import FileManagerTab from './components/FileManagerTab.vue';
     import GeneralTab from './components/GeneralTab.vue';
     import MailTab from './components/MailTab.vue';
+    import MaintenanceTab from './components/MaintenanceTab.vue';
     import SecurityTab from './components/SecurityTab.vue';
     import StorageTab from './components/StorageTab.vue';
+    import SystemBannerTab from './components/SystemBannerTab.vue';
     import SystemHealthTab from './components/SystemHealthTab.vue';
+    import WebhooksTab from './components/WebhooksTab.vue';
+    import type { SocialLoginSettings } from './components/SocialLoginForm.vue';
+    import type { SystemBannerSettings } from './components/SystemBannerTab.vue';
     import { settingsTabConfig } from './settingsTabs';
 
     interface ScopeOption {
@@ -61,6 +68,8 @@
                 password_require_mixed_case: boolean;
                 password_require_numbers: boolean;
                 password_require_symbols: boolean;
+                passkeys: boolean;
+                passkeys_supported: boolean;
             };
             mail: {
                 mailer: string;
@@ -121,6 +130,8 @@
                 secret_key: null;
                 secret_key_is_set: boolean;
             };
+            social_login: SocialLoginSettings;
+            system_banner?: SystemBannerSettings;
         };
         timezones: string[];
         availableLanguages: Record<string, string>;
@@ -146,8 +157,16 @@
                 <AppearanceTab :settings="props.settings.appearance" />
             </template>
 
+            <template #system_banner>
+                <SystemBannerTab :settings="props.settings.system_banner" />
+            </template>
+
             <template #auth>
-                <SecurityTab :auth-settings="props.settings.auth" :turnstile-settings="props.settings.turnstile" />
+                <SecurityTab
+                    :auth-settings="props.settings.auth"
+                    :turnstile-settings="props.settings.turnstile"
+                    :social-login-settings="props.settings.social_login"
+                />
             </template>
 
             <template #mail>
@@ -176,6 +195,22 @@
 
             <template #api_tokens>
                 <ApiTokensManageTab :available-scopes="props.availableScopes" />
+            </template>
+
+            <template #webhooks>
+                <WebhooksTab />
+            </template>
+
+            <template #maintenance>
+                <MaintenanceTab />
+            </template>
+
+            <template #backups>
+                <BackupsTab />
+            </template>
+
+            <template #failed_jobs>
+                <FailedJobsTab />
             </template>
 
             <template #system_health>

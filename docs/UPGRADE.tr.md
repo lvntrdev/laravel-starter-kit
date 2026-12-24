@@ -6,7 +6,30 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ## v13.11.3 → v13.12.0 — Kayıt araması, canlı bildirimler, panelden yönetilen tanımlar
 
-`php artisan migrate` çalıştırın: `definitions` tablosuna iki kolon ve `notification_opt_outs` tablosu eklenir.
+`php artisan migrate` çalıştırın: `definitions` tablosuna iki kolon, ayrıca `notification_opt_outs`, `passkeys`, `sk_social_accounts`, `sk_datatable_views` ve `sk_datatable_view_defaults` tabloları eklenir.
+
+**Kayıtlı tablo görünümlerini paylaşma — permission'ı ekleyin.** `sk:update`, `config/permission-resources.php` dosyasına yazmaz. `saved-views.share` değerini dosyanıza ekleyip seed edin; o zamana kadar yalnız `system_admin` paylaşabilir.
+
+```php
+// config/permission-resources.php
+'custom_permissions' => [
+    // ...
+    'saved-views.share',
+],
+
+'role_permissions' => [
+    'admin' => [
+        // ...
+        'saved-views.share',
+    ],
+],
+```
+
+```bash
+php artisan sk:seed-permissions
+```
+
+Rol formundaki etiket için gönderilen config'ten `permission_groups` ve `display_names.resources` içindeki `saved-views` girdilerini ve `display_names.abilities.share` girdisini de kopyalayın. Bkz. [datatable.tr.md](datatable.tr.md#hesapta-saklanan-görünümler).
 
 **`database/seeders/_02_DefinitionSeeder.php` (stub) — Ayarlar → Tanımlar kullanılmadan önce düzeltin.** Eski seeder, kendi dizisinde olmayan her anahtarı soft-delete eder; bir sonraki `db:seed`, müşterinin panelden oluşturduğu listeleri siler. Bu dosyayı büyük ihtimalle düzenlediniz; bu yüzden `sk:update` kopyanızı korur, `sk:doctor` ise uyarır. `definitions()` dizinizi koruyun, `cleanRemovedRows()` metodunu silin ve `run()` metodunu değiştirin:
 
@@ -27,13 +50,190 @@ private function starters(): array
 
 Mevcut tüm listeler sistem listesi olarak başlar. Birini müşteriye açmak için anahtarını `definitions()`'tan `starters()`'a taşıyıp seeder'ı çalıştırın.
 
+**Uygulamanız için geçerliyse bunları kontrol edin:**
+
+- **`.multiple().deferExistingRemoval()` kullanan dosya alanları:** tüm dosyaları silmek artık alan için `null` gönderir. Önceden hiçbir şey gönderilmiyor, sunucu da hiçbir şeyi silmiyordu. Kurala `nullable` ekleyin ve `null` değerini, yalnız anahtar gönderildiyse, `[]` olarak aktarın:
+
+```php
+'attachments' => ['nullable', 'array'],
+
+if ($request->has('attachments')) {
+    $user->syncMediaCollection('attachments', $request->validated('attachments') ?? []);
+}
+```
+
+- **`make:sk-domain` sihirbazı:** alanları terminalde yazıp `--with*` seçeneği ya da `--relations` vermediğinizde bir soru daha sorar (ek seçenekler). Cevapları pipe ile veren veya `--no-interaction` kullanan çalışmalarda sorulmaz.
+- **`password` alanıyla ürettiğiniz bir modül şifreyi düz metin olarak saklar.** Yalnızca yeni modüller düzeldi. Kendi modülünüzde:
+  1. Modele `protected function casts(): array { return ['password' => 'hashed']; }` ekleyin.
+  2. `Update…Action` içinde, `$data = $dto->toArray();` satırından sonra değişmeyen şifreye dokunmayın:
+
+     ```php
+     if ($data['password'] === $model->password) {
+         unset($data['password']);
+     }
+     ```
+  3. Kayıtlı değerleri bir migration içinde bir kez hash'leyin (`accounts` sizin tablonuz; geri alınamaz):
+
+     ```php
+     DB::table('accounts')->orderBy('id')->each(function (object $row): void {
+         if ($row->password !== null && ! Hash::isHashed($row->password)) {
+             DB::table('accounts')->where('id', $row->id)->update(['password' => Hash::make($row->password)]);
+         }
+     });
+     ```
+  4. Forma `FB.password().key('password_confirmation')` ekleyin.
+- **`belongsTo` ile ürettiğiniz bir modül kayıt yapamaz**; foreign key'in modelin `$fillable` listesinde, DTO'da, request'lerde ve formda olması gerekir. Aynı modülü deneme amaçlı bir projede üretip bu satırları kopyalayın.
+
 Kalanı isteğe bağlıdır:
 
+- **Yedekler ve Başarısız İşler sekmeleri.** Paket güncellemesi ve `npm run build` sonrasında ikisi de Ayarlar'da `system_admin` için görünür; migration veya izin gerekmez. Yedekler için `spatie/laravel-backup` ve bir kuyruk worker'ı gerekir; bkz. `docs/backups-and-failed-jobs.tr.md`. Settings'i eject etmiş (`sk:eject Settings`) bir uygulama kendi kopyasını korur: `settingsTabs.ts` dosyasına `backups` ve `failed_jobs` öğelerini, Settings `Index.vue` dosyasına slot'larını ekleyin; `BackupsTab.vue`, `FailedJobsTab.vue`, `FailedJobDetail.vue` ve `failedJobs.ts` dosyalarını `Settings/components/` klasörüne kopyalayın.
+- **Bakım Modu sekmesi.** Paket güncellemesi ve `npm run build` sonrasında Ayarlar'da `system_admin` için görünür; migration veya izin gerekmez. Bakım sırasındaki sabit uyarı duyuru bandını kullanır; özelleştirilmiş bir `AdminLayout.vue` bu yüzden aynı satırı ister (aşağıda **Duyuru bandı**). Settings'i eject etmiş bir uygulama `settingsTabs.ts` dosyasına `maintenance` öğesini, Settings `Index.vue` dosyasına slot'unu ekler ve `MaintenanceTab.vue` dosyasını `Settings/components/` klasörüne kopyalar.
 - **Canlı bildirimler.** Reverb'i zaten olan bir uygulama, `resources/js/app.ts` dosyasına `connectNotifications(() => echo())`, bildirimin `via()` metoduna `broadcast` ekler; bkz. `docs/notifications.tr.md`.
 - **Tercihler sekmesi.** `resources/js/pages/Profile/Index.vue` (stub) yeni bir `notifications` sekmesi içerir. Özelleştirilmiş bir kopyada sekmeyi ve `<SkNotificationPreferences />` bileşenini ekleyin. Sekme, `NotificationTypes::register()` ile bir tür kaydedince görünür.
 - **Cmd+K kayıt araması** değişiklik gerektirmez. Kendi kayıt türlerinizi `GlobalSearch::register()` ile ekleyin; bkz. `docs/composables.tr.md`.
 - **Editör görselleri.** Ortak `global` dosya yöneticisinden eklenen yeni görseller `/file-manager/embed/{uuid}` olarak kaydedilir; adreste alan adı yoktur ve görsel giriş yapmadan görülebilir. Editör içeriğini e-postayla gönderdiğiniz veya başka bir sunucuda gösterdiğiniz yerde uygulama URL'nizi başa ekleyin. Eski davranış için `file-manager.embed.enabled` değerini `false` yapın; bkz. `docs/file-manager.tr.md`.
 - Bildirim rotalarını değiştirmiş bir uygulama (`routes/web/notification-route.php`) iki `preferences` rotasını ekler.
+- **Kuyruklu CSV dışa aktarma** bir kuyruk worker'ı, 600 saniyenin üstünde `retry_after` ve web ile worker'ın ortak kullandığı özel bir disk ister; bkz. `docs/datatable.tr.md`. Aşağıdaki dosyaları özelleştirmiş bir uygulama her birine birer satır ekler:
+  - `routes/console.php`: `Schedule::command('datatable:purge-exports')->hourly()->withoutOverlapping();`. Bu satır yoksa eski dosyalar yalnız bir sonraki dışa aktarma çalışınca silinir.
+  - `resources/js/pages/Admin/Users/Index.vue`: `.exportable(can('users.export') && exportRoute ? exportRoute.url() : null, { queue: 'users' })`
+
+**CSV içe aktarma.** Kullanıcılar tablosu CSV dosyasından kullanıcı oluşturabilir; bkz. `docs/datatable.tr.md`.
+
+- `resources/js/pages/Admin/Users/Index.vue` dosyasını özelleştirmiş bir uygulama tablo builder'ına bir satır ekler: `.importable(can('users.import') && can('users.create') ? 'users' : null)`
+- Composable'ların kendi kopyasını kullanan bir uygulama (`sk:publish --tag=composables`) `resources/js/composables/useApi.ts` dosyasını günceller: `FormData` olduğu gibi, `Content-Type` başlığı eklenmeden gönderilmelidir. Eski kopya onu `{}` yapar ve her içe aktarma eksik dosya hatası verir.
+- İçe aktarılan kullanıcıların bildiği bir parola yoktur. Giriş sayfasındaki "Parolanızı mı unuttunuz?" bağlantısıyla girerler. Ayarlar'da parola sıfırlama kapalıyken parolayı bir yönetici kullanıcı formundan verir.
+- `UserCreated` artık veritabanı commit'inden sonra gönderilir. Transaction yoksa eskisi gibi hemen gönderilir.
+- User domain'ini eject etmiş bir uygulama kendi event'ini kullanır: `app/Domain/User/Events/UserCreated.php` sınıfına `implements ShouldDispatchAfterCommit` (`Illuminate\Contracts\Events\ShouldDispatchAfterCommit`) ekleyin. Eklenmezse içe aktarma geri alınsa bile listener'lar çalışır.
+
+**Paket güncellemeleri.** Kit artık `laravel/fortify` 1.45 veya üstünü ister; bu yüzden `composer update lvntr/laravel-starter-kit -W` ile güncelleyin. Ardından `composer audit` çalıştırın. `league/commonmark` veya `phpseclib/phpseclib` hâlâ listeleniyorsa `composer update league/commonmark phpseclib/phpseclib` çalıştırın. Parola onaylama artık dakikada 6 denemeyle sınırlı; değiştirmek için `fortify.limiters.confirm-password` değerini ayarlayın.
+
+**Giriş deneme sınırı (güvenlik).** E-postaya eklenen görünmez karakterlerle hesap başına sınır aşılabiliyordu. API girişi paket güncellemesiyle düzelir. Web girişinin sınırı `app/Providers/FortifyServiceProvider.php` içindedir; `sk:update` düzenlenmiş kopyaya dokunmaz, bu yüzden `login` sınırlayıcısını elle değiştirin:
+
+```php
+use Lvntr\StarterKit\Support\LoginThrottleKey;
+
+RateLimiter::for('login', function (Request $request) {
+    $account = LoginThrottleKey::for('email', $request->input(Fortify::username()));
+    $ip = (string) $request->ip();
+
+    return [
+        Limit::perMinute(10)->by('ip:'.$ip),
+        Limit::perMinute(5)->by('email-ip:'.$account.'|'.$ip),
+        Limit::perMinute(3)->by('email:'.$account),
+    ];
+});
+```
+
+**Passkey ile giriş (varsayılan olarak kapalı).** Paket güncellemesinden sonra `php artisan sk:update`, `npm install` ve `npm run build` çalıştırın. Ayrıntılar: `docs/auth.tr.md`.
+
+- **Passkey'i elle açmış bir uygulama** Ayarlar → Güvenlik altında **Passkey ile giriş** anahtarını açmalıdır; yoksa passkey ile giriş çalışmaz. Kendi `Passkeys::authorizeLoginUsing()` çağrınız kit'in aktif kullanıcı kontrolünün yerini alır.
+- **Eject edilmiş `app/Domain/User/Actions/UpdateUserAction.php`:** paketteki `RevokeUserAccessAction` sınıfını import edin; eject edilmiş kopya yeni parametreyi bilmez ve parola kaydedildikten sonra hata verir. Ardından parola koşulundan `! $revoked` ifadesini kaldırın ve `dropLoginMethods: ! $editsSelf` geçin. **Bunu yapana kadar yöneticinin verdiği yeni parola, kullanıcının passkey'lerini ve bağlı sosyal hesaplarını yerinde bırakır.** Kopyanız paketteki sınıfı zaten import ediyorsa yalnızca iki durum yanlıştır: Kullanıcılar ekranında kendi parolanızı değiştirmek kendi passkey'lerinizi ve bağlı sosyal hesaplarınızı siler, bir kullanıcıyı yeni parola vererek pasife almak ise onunkileri bırakır.
+
+```php
+use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;
+
+if ($passwordChanged) {
+    $this->revokeAccess->executeForCredentialRotation(
+        $user,
+        RevokeUserAccessAction::TRIGGER_PASSWORD_CHANGED,
+        $editsSelf && request()->hasSession() ? request()->session()->getId() : null,
+        dropLoginMethods: ! $editsSelf,
+    );
+}
+```
+
+- `RevokeUserAccessAction`'ı genişletip `executeForCredentialRotation()` metodunu ezen bir sınıf `bool $dropLoginMethods = true` parametresini ekler; yoksa PHP fatal error verir.
+
+Aşağıdaki dosyaların düzenlenmiş kopyasını `sk:update` korur; satırları elle taşıyın. Tam sürümler `vendor/lvntr/laravel-starter-kit/stubs/` altındadır.
+
+- `app/Models/User.php`: `Laravel\Fortify\Contracts\PasskeyUser` sözleşmesini uygulayın, `Laravel\Fortify\PasskeyAuthenticatable` trait'ini kullanın ve aşağıdaki metodu ekleyin (trait, kit modelinde bulunmayan `name` kolonunu okur):
+
+```php
+public function getPasskeyDisplayName(): string
+{
+    return trim($this->full_name) ?: $this->email;
+}
+```
+
+- `app/Http/Controllers/ProfileController.php`: `App\Models\User`, `Laravel\Fortify\Features` ve `Laravel\Passkeys\Passkey` sınıflarını import edip şunu ekleyin:
+
+```php
+// Inertia::render() prop'ları içine
+'passkeys' => Features::enabled(Features::passkeys()) ? $this->passkeys($user) : null,
+
+private function passkeys(User $user): array
+{
+    // Alanları elle seçin: model `credential` alanını gizlemez.
+    return $user->passkeys()->latest()->latest('id')->get()
+        ->map(fn (Passkey $passkey): array => [
+            'id' => $passkey->id,
+            'name' => $passkey->name,
+            'authenticator' => $passkey->authenticator,
+            'created_at' => $passkey->created_at?->toIso8601String(),
+            'last_used_at' => $passkey->last_used_at?->toIso8601String(),
+        ])->values()->all();
+}
+```
+
+- `app/Http/Middleware/HandleInertiaRequests.php`, `features` içine: `'passkeys' => Features::enabled(Features::passkeys()),`
+- `resources/js/pages/Auth/Login.vue`: `// ── Passkey sign-in` script bloğunu import'larıyla birlikte ve `<!-- Passkey -->` template bloğunu kopyalayın.
+- `resources/js/pages/Profile/Index.vue`: `./components/PasskeysSection.vue` bileşenini import edin (`sk:update` ekler), `passkeys` prop'unu tanımlayın, `features.passkeys` true iken `security` slot'unda `TwoFactorTab` altında `<PasskeysSection>` gösterin ve sekmeyi iki özellikten biri açıkken görünür yapın.
+
+**Sosyal giriş ekranları.** Yeni ekranlar, kullanılabilir bir sağlayıcı olana kadar gizlidir. Kurulu bir uygulama `composer require laravel/socialite` çalıştırmalıdır. `resources/js/pages/` altındaki şu dosyaların düzenlenmiş kopyasını `sk:update` korur; satırları elle taşıyın:
+
+- `Auth/Login.vue`: `SkSocialLogin` bileşenini `@lvntr/components/ui/SkSocialLogin.vue` dosyasından import edin ve formun sonuna `<SkSocialLogin />` ekleyin.
+- `Auth/Register.vue`: `SkSocialLogin` bileşenini ve `SocialLoginProp` tipini aynı dosyadan import edip şunu ekleyin:
+
+```ts
+const page = usePage<{ socialLogin?: SocialLoginProp }>();
+const linkCancelled = ref(false);
+const pending = computed(() => (linkCancelled.value ? null : (page.props.socialLogin?.pending ?? null)));
+```
+
+  `useForm` içindeki `first_name`, `last_name` ve `email` alanlarını `pending.value` değerinden doldurun, anahtarı `form.transform((data) => ({ ...data, social_token: pending.value?.token })).post(...)` ile gönderin ve formun sonuna `<SkSocialLogin v-if="!pending" />` ekleyin. Formun üstündeki `<Message v-if="pending">` uyarısını stub'dan kopyalayın.
+- `Profile/Index.vue`: `SkSocialAccounts` bileşenini `@lvntr/components/ui/SkSocialAccounts.vue` dosyasından ve `SocialLoginProp` tipini import edin, `usePage` tipine `socialLogin?: SocialLoginProp` ekleyin, `<template #linked_accounts><SkSocialAccounts /></template>` ve şu sekmeyi ekleyin:
+
+```ts
+TB.item()
+    .key('linked_accounts')
+    .label('sk-profile.tabs.linked_accounts')
+    .description('sk-profile.tab_descriptions.linked_accounts')
+    .icon('pi pi-link')
+    .iconColor('teal')
+    .visible(page.props.socialLogin?.can_manage === true),
+```
+
+**Giden webhook'lar.** `php artisan migrate` `sk_webhook_endpoints` ve `sk_webhook_deliveries` tablolarını da ekler. Ayarlar > Webhook'lar altından bir adres ekleyene kadar hiçbir şey gönderilmez. Göndermek için kuyruk worker'ı gerekir; bkz. `docs/webhooks.tr.md`.
+
+- `routes/console.php`: `sk:update` düzenlenmiş kopyayı korur. Şu satırı ekleyin, yoksa eski teslimat kayıtları (kişisel veri içerir) hiç silinmez:
+
+```php
+Schedule::command('webhooks:purge')->daily()->withoutOverlapping();
+```
+
+- Yeni tablo eksik olduğu için `encryption:health`, migration çalışana kadar `incomplete` (exit kodu 1) raporlar. `encryption:rekey` artık webhook imza anahtarlarını da kapsar.
+- `app/Domain/Auth/Actions/RegisterUserAction.php` (stub) artık e-posta doğrulama kapalıyken de Laravel'in `Registered` olayını tetikliyor; böylece API kayıtları için `user.created` gönderilir. Bu dosyayı düzenlediyseniz satırı o dalda, `email_verified_at` kaydedildikten sonra kendiniz ekleyin:
+
+```php
+event(new Registered($user));
+```
+
+  Kendi `Registered` listener'larınız varsa artık bu durumda da çalışırlar.
+
+**Duyuru bandı.** `sk:update`, dokunulmamış `resources/js/layouts/AdminLayout.vue` dosyasına bandı ekler. Dosyayı özelleştirdiyseniz bileşeni import edip `#header` slot'unda `AdminHeader`'dan sonra koyun; yoksa Ayarlar > Duyuru kaydeder ama mesajı kimse görmez.
+
+```vue
+import SkSystemBanner from '@lvntr/components/ui/SkSystemBanner.vue';
+
+<template #header="{ collapsed, isMobile, toggle }">
+  <AdminHeader … />
+  <SkSystemBanner />
+</template>
+```
+
+`Setting` modülünü eject ettiyseniz kendi ayarlar sayfanıza yeni sekme gelmez.
+
+**Precognition.** `Precognition` header'ı taşıyan istekler artık her route'ta yalnızca doğrulanır.
 
 ---
 
@@ -51,7 +251,7 @@ Publish edilmiş hiçbir dosya değişmedi; kontrol kit güncellemesiyle gelir. 
 - `php artisan sk:update` çalıştırın. `config:cache` düzeltmesinin tamamı için `app/Providers/SettingsServiceProvider.php` (stub) gerekir: özelleştirilmiş bir kopya, `SettingService::storedSettingsSuspended()` true iken erken dönmelidir. SMTP şifreleme düzeltmesi de aynı dosyadadır.
 - Parola değişikliği artık kullanıcının kişisel erişim token'ları dahil OAuth token'larını iptal eder ve diğer oturumlarını kapatır. Kişisel erişim token'ı kullanan entegrasyonlara parola değişiminden sonra yeni token verin.
 - **`app/Domain/User` veya `app/Domain/Role` size aitse** (ilk `sk:install` ikisini de varsayılan olarak eject eder) bu düzeltmelerin üçü `composer update` ile gelmez. `vendor/lvntr/laravel-starter-kit/src/Domain/` altından elle taşıyın:
-  - `User/Actions/UpdateUserAction.php`: sınıfın paketteki sürümü kullanması için `use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;` satırını ekleyin (sizdeki eski kopya yeni parametreleri bilmez ve parola kaydedildikten sonra hata verir). Ardından `$passwordChanged = …` satırından `executeForCredentialRotation()` bloğunun sonuna kadar olan kodu, `$revoked = …` ataması dahil kopyalayın. **Bu olmadan, Kullanıcılar ekranından veya API'den değiştirilen parola eski token'ları çalışır durumda bırakır.** Profil ekranını ve parola sıfırlamayı paket kendisi kapsar.
+  - `User/Actions/UpdateUserAction.php`: sınıfın paketteki sürümü kullanması için `use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;` satırını ekleyin (sizdeki eski kopya yeni parametreleri bilmez ve parola kaydedildikten sonra hata verir). Ardından `$passwordChanged = …` satırından `executeForCredentialRotation()` bloğunun sonuna kadar olan kodu kopyalayın. **Bu olmadan, Kullanıcılar ekranından veya API'den değiştirilen parola eski token'ları çalışır durumda bırakır.** Profil ekranını ve parola sıfırlamayı paket kendisi kapsar.
   - `Role/Actions/UpdateRoleAction.php`: sistem rolünün adının değiştirilmesini reddeden kontrol.
   - `Role/Actions/CreateRoleAction.php`: `rankBelowCreator()`.
 - Log maskeleme kurulu uygulamada kapalı kalır. Açmak için `.env` dosyasına `STARTER_KIT_LOG_MASKING=true` ekleyin. Maskelenen değer geri getirilemez. `log_masking` bloğu olmayan, publish edilmiş bir `config/starter-kit.php` kit'in listelerini kullanır. Bkz. `docs/logs.tr.md`.

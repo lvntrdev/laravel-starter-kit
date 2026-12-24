@@ -11,6 +11,7 @@ use Lvntr\StarterKit\Console\Doctor\Checks\ConfigCacheCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DatabaseConnectionCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DataEncryptionKeyCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DefinitionSeederCheck;
+use Lvntr\StarterKit\Console\Doctor\Checks\FailedJobsCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\FileManagerDiskCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\LogChannelCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\LogStackCheck;
@@ -103,6 +104,7 @@ class DoctorCommand extends Command
             new LogStackCheck,
             new QueueDriverCheck,
             new QueueWorkerCheck,
+            new FailedJobsCheck,
             new ScheduleConfiguredCheck,
             new TimezoneStorageCheck,
             new ActivityLogSecretsCheck,

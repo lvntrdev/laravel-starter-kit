@@ -37,6 +37,8 @@ export interface SkNotificationData {
     title?: string;
     body?: string;
     url?: string;
+    /** The url answers with a file: open it as a browser download, not an Inertia visit. */
+    download?: boolean;
     icon?: string;
     severity?: string;
     [key: string]: unknown;
@@ -198,9 +200,10 @@ async function load(page = 1): Promise<void> {
 
 /**
  * Follow a notification's link. Only http(s) targets; same-origin goes through
- * Inertia. Returns false when the link was refused.
+ * Inertia, except a download: Inertia cannot handle a file response. Returns
+ * false when the link was refused.
  */
-export function openNotificationUrl(url: string): boolean {
+export function openNotificationUrl(url: string, download = false): boolean {
     let target: URL;
     try {
         target = new URL(url, window.location.origin);
@@ -210,7 +213,9 @@ export function openNotificationUrl(url: string): boolean {
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
 
     if (target.origin === window.location.origin) {
-        router.visit(withBasePath(target.pathname + target.search + target.hash));
+        const path = withBasePath(target.pathname + target.search + target.hash);
+        if (download) window.location.assign(path);
+        else router.visit(path);
     } else {
         window.location.assign(target.href);
     }
@@ -228,7 +233,7 @@ export function connectNotifications(resolve: () => NotificationEcho): void {
 }
 
 const onPush: PushListener = (notification) => {
-    const { title, body, url, icon, severity } = notification;
+    const { title, body, url, download, icon, severity } = notification;
 
     toaster?.add({
         severity: TOAST_SEVERITY[severity ?? ''] ?? severity ?? 'info',
@@ -238,7 +243,14 @@ const onPush: PushListener = (notification) => {
         group: 'bc',
         life: 6000,
         ...(url
-            ? { actions: [{ label: trans('sk-notification.open'), command: () => openNotificationUrl(url) }] }
+            ? {
+                  actions: [
+                      {
+                          label: trans('sk-notification.open'),
+                          command: () => openNotificationUrl(url, download === true),
+                      },
+                  ],
+              }
             : {}),
     } as Parameters<NonNullable<typeof toaster>['add']>[0]);
 

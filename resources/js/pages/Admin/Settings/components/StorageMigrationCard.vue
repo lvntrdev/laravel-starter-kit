@@ -472,7 +472,7 @@
 
                     <small
                         v-if="queueSync"
-                        class="flex items-start gap-1.5 text-[13px] leading-snug text-amber-600 dark:text-amber-400"
+                        class="flex items-start gap-1.5 text-[13px] leading-snug text-amber-700 dark:text-amber-400"
                         data-test="queue-sync-hint"
                     >
                         <i class="pi pi-exclamation-circle mt-0.5 text-xs" />

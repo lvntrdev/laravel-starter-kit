@@ -8,6 +8,7 @@
     import adminSettings from '@/routes/settings';
     import { useConfirm } from '@/composables/useConfirm';
     import { trans } from 'laravel-vue-i18n';
+    import SocialLoginForm, { type SocialLoginSettings } from './SocialLoginForm.vue';
 
     interface Props {
         authSettings: {
@@ -21,6 +22,8 @@
             password_require_mixed_case: boolean;
             password_require_numbers: boolean;
             password_require_symbols: boolean;
+            passkeys: boolean;
+            passkeys_supported: boolean;
         };
         turnstileSettings: {
             enabled: boolean;
@@ -29,24 +32,26 @@
             secret_key: null;
             secret_key_is_set: boolean;
         };
+        socialLoginSettings: SocialLoginSettings;
     }
 
     const props = defineProps<Props>();
 
-    /* ── Horizontal sub-tab strip (Design Reference: 3 brand-underlined tabs) ── */
-    type SecuritySection = 'auth' | 'password' | 'turnstile';
+    /* ── Horizontal sub-tab strip (Design Reference: brand-underlined tabs) ── */
+    type SecuritySection = 'auth' | 'password' | 'turnstile' | 'social_login';
 
     const subTabs: Array<{ key: SecuritySection; label: string; icon: string }> = [
         { key: 'auth', label: 'sk-setting.security.subtabs.auth', icon: 'pi pi-shield' },
         { key: 'password', label: 'sk-setting.security.subtabs.password', icon: 'pi pi-lock' },
         { key: 'turnstile', label: 'sk-setting.security.subtabs.turnstile', icon: 'pi pi-cloud' },
+        { key: 'social_login', label: 'sk-setting.security.subtabs.social_login', icon: 'pi pi-users' },
     ];
 
     const activeSec = ref<SecuritySection>('auth');
 
     /* ── Authentication + Password Policy (single `update.auth` endpoint) ──
      *
-     * Both sub-tabs feed ONE SkForm posting all ten auth.* fields to the same
+     * Both sub-tabs feed ONE SkForm posting every auth.* field to the same
      * endpoint. The two field groups are FB sections gated by `.visible()`;
      * because `authFormConfig` is a computed that reads `activeSec`, switching
      * sub-tabs re-evaluates section visibility without resetting the form's
@@ -95,6 +100,16 @@
                             .label('sk-setting.auth.two_factor_label')
                             .icon('pi pi-key')
                             .description('sk-setting.auth.two_factor_hint'),
+                        // Without the contract on the user model the switch would do nothing.
+                        ...(props.authSettings.passkeys_supported
+                            ? [
+                                  FB.toggleSwitch()
+                                      .key('passkeys')
+                                      .label('sk-setting.auth.passkeys_label')
+                                      .icon('pi pi-lock-open')
+                                      .description('sk-setting.auth.passkeys_hint'),
+                              ]
+                            : []),
                         FB.toggleSwitch()
                             .key('login_throttle')
                             .label('sk-setting.auth.login_throttle_label')
@@ -267,25 +282,33 @@
 
     /* ── Card-integrated footer ──
      * One footer drives whichever form the active sub-tab shows: auth + password
-     * share `authFormRef` (single `update.auth` endpoint); Turnstile is its own
-     * form/endpoint. The footer reads the active form's reactive `isDirty` /
-     * `processing` mirrors and calls the exposed `submit()`.
+     * share `authFormRef` (single `update.auth` endpoint); Turnstile and social
+     * login are their own forms/endpoints. The footer reads the active form's
+     * reactive `isDirty` / `processing` mirrors and calls the exposed `submit()`.
      */
-    const activeForm = computed(() => (activeSec.value === 'turnstile' ? turnstileFormRef.value : authFormRef.value));
+    const socialLoginFormRef = ref<InstanceType<typeof SocialLoginForm>>();
+
+    const activeForm = computed(() => {
+        if (activeSec.value === 'turnstile') return turnstileFormRef.value;
+        if (activeSec.value === 'social_login') return socialLoginFormRef.value;
+
+        return authFormRef.value;
+    });
 </script>
 
 <template>
     <!-- Card's own title system carries the heading; tab strip + forms live in the body -->
     <SkCard :title="$t('sk-setting.security.title')" :subtitle="$t('sk-setting.security.subtitle')">
-        <!-- Horizontal sub-tab strip at the top of the body (flush, own baseline) -->
-        <nav class="-mx-6 -mt-6 mb-6 flex border-b border-surface-200 dark:border-surface-700" role="tablist">
+        <!-- Horizontal sub-tab strip at the top of the body (flush, own baseline);
+             it scrolls sideways where the tabs do not fit. -->
+        <nav class="-mx-6 -mt-6 mb-6 flex overflow-x-auto border-b border-surface-200 dark:border-surface-700" role="tablist">
             <button
                 v-for="(tab, i) in subTabs"
                 :key="tab.key"
                 type="button"
                 role="tab"
                 :aria-selected="activeSec === tab.key"
-                class="-mb-px inline-flex h-14 items-center gap-2 border-b-[3px] text-sm font-semibold transition-colors"
+                class="inline-flex h-14 shrink-0 items-center gap-2 border-b-[3px] text-sm font-semibold whitespace-nowrap transition-colors focus-visible:-outline-offset-2"
                 :class="[
                     i === 0 ? 'pl-6 pr-5' : 'px-5',
                     activeSec === tab.key
@@ -302,8 +325,8 @@
             </button>
         </nav>
 
-        <!-- Body: auth + password share one form (single endpoint); Turnstile its own -->
-        <SkForm v-show="activeSec !== 'turnstile'" ref="authFormRef" :config="authFormConfig" />
+        <!-- Body: auth + password share one form (single endpoint); the others have their own -->
+        <SkForm v-show="activeSec === 'auth' || activeSec === 'password'" ref="authFormRef" :config="authFormConfig" />
 
         <!-- Bot protection: the toggle row keeps its own secrow frame (same as
              the Authentication tab rows); the provider/key form flows below it
@@ -325,13 +348,17 @@
             </div>
         </div>
 
+        <div v-show="activeSec === 'social_login'">
+            <SocialLoginForm ref="socialLoginFormRef" :settings="props.socialLoginSettings" />
+        </div>
+
         <!-- Edge-to-edge card footer drives the active form -->
         <template #footer>
             <!-- Match the other settings tabs: amber unsaved hint + warning icon.
                  The v-else span keeps `mr-auto` so the button stays right-aligned. -->
             <small
                 v-if="activeForm?.isDirty"
-                class="mr-auto flex items-center gap-1.5 text-amber-600 dark:text-amber-400"
+                class="mr-auto flex items-center gap-1.5 text-amber-700 dark:text-amber-400"
             >
                 <i class="pi pi-exclamation-circle text-xs" />
                 {{ $t('sk-common.unsaved') }}

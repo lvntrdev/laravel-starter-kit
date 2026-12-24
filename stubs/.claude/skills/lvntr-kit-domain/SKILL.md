@@ -64,12 +64,14 @@ is a thin app shim you may extend.
 The fast path is always `php artisan make:sk-domain Entity` (aliases
 `make:domain`, `sk-make:domain`). Useful flags:
 
-- `--fields="name:string,price:decimal"` or `--from-migration=<file>` — model fields
+- `--fields="name:string,price:decimal"` or `--from-migration=<file>` — model fields; `translatable` and `media` types generate the model trait, rules, Resource keys and form field
 - `--id-type=id|uuid|ulid`
 - `--api`/`--no-api`, `--admin`/`--no-admin`, `--events`/`--no-events`, `--soft-deletes`/`--no-soft-deletes`
 - `--vue=none|empty|full`, `--vue-fields`/`--no-vue-fields`
-- `--with=policy,factory,seeder,test,permissions,relations` (or the matching `--with-*` flags) — `permissions` registers the resource in `config/permission-resources.php` for you
-- `--relations="belongsTo:User,hasMany:Comment"`
+- `--with=policy,factory,seeder,test,permissions,relations,export` (or the matching `--with-*` flags) — `permissions` registers the resource in `config/permission-resources.php` for you
+- `--relations="belongsTo:User,hasMany:Comment"` — `belongsTo` adds the foreign key everywhere, with a searched select in the form (needs `{related}.read`); generate and migrate the related module first. `morphTo` columns are nullable: set them in code
+- `--with-export` — CSV export (needs `--admin --vue=full`, implies `--with-permissions`)
+- `--dry-run` — list the files without writing (`-v` prints contents)
 
 For manual wiring or existing models, follow these steps in order.
 **Steps 14-16 (frontend) are in `lvntr-kit-frontend`.**

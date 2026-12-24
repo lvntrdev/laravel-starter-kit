@@ -124,6 +124,18 @@ it('does not contain unexpected migration files in the vendor directory', functi
         // v13.12.0: the notification channels a user switched off. Additive
         // create only.
         '2026_12_22_110000_create_notification_opt_outs_table.php',
+        // v13.12.0: passkey sign-in. Additive create, skipped when the app
+        // already published laravel/passkeys' own migration.
+        '2026_12_22_120000_create_passkeys_table.php',
+        // v13.12.0: Google, GitHub and Microsoft accounts linked to a user.
+        // Additive create only.
+        '2026_12_22_130000_create_sk_social_accounts_table.php',
+        // v13.12.0: outgoing webhooks, the endpoints and their deliveries.
+        // Additive create only.
+        '2026_12_23_100000_create_sk_webhook_tables.php',
+        // v13.12.0: saved table views and each user's default view per table.
+        // Additive create only.
+        '2026_12_24_100000_create_sk_datatable_view_tables.php',
     ];
 
     $actual = collect(scandir($migrationDir))

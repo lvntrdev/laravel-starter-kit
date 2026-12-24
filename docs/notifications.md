@@ -27,10 +27,11 @@ Use a normal Laravel notification with the `database` channel. The bell reads th
 | `title`    | string | Headline of the row                                                |
 | `body`     | string | Optional detail text                                               |
 | `url`      | string | Optional link; only `http(s)` URLs are followed                    |
+| `download` | bool   | Optional; `true` when `url` answers with a file                    |
 | `icon`     | string | Optional icon class                                                |
 | `severity` | string | Optional severity                                                  |
 
-All keys are optional and extra keys are kept. The `url` is opened in-app when it is on the same origin, otherwise as a normal navigation.
+All keys are optional and extra keys are kept. The `url` is opened in-app when it is on the same origin, otherwise as a normal navigation. With `download: true` it is always a normal browser navigation, so the file is downloaded.
 
 ```php
 namespace App\Notifications;

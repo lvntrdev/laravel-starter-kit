@@ -147,6 +147,7 @@ beforeEach(function (): void {
 
     Schema::dropIfExists('settings');
     Schema::dropIfExists('users');
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_100000_create_sk_webhook_tables.php')->up();
 });
 
 afterEach(function (): void {

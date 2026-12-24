@@ -102,11 +102,39 @@ class TranslatableQueryHelpers
     }
 
     /**
+     * `{$column}_current` sort'u: tablonun gösterdiği metne göre sıralar.
+     *
+     * {@see resourceShape()} ile aynı sıra: aktif locale, default locale, kalan içerik dilleri.
+     * Boş metin atlanır. Yalnız kapatılmış bir dilde metni olan kayıt boş metin gibi sıralanır.
+     *
+     * @param  string  $column  Translatable kolon adı (örn. 'name').
+     */
+    public static function currentSort(string $column): AllowedSort
+    {
+        $locales = array_unique([app()->getLocale(), ContentLocales::default(), ...ContentLocales::keys()]);
+
+        return AllowedSort::callback("{$column}_current", function (Builder $query, bool $descending) use ($column, $locales): void {
+            /** @var Connection $connection */
+            $connection = $query->getConnection();
+            $grammar = $query->getQuery()->getGrammar();
+            // MySQL and MariaDB unquote a JSON null to the text 'null'.
+            $jsonNullIsText = in_array($connection->getDriverName(), ['mysql', 'mariadb'], true);
+            $texts = array_map(function (string $locale) use ($grammar, $column, $jsonNullIsText): string {
+                $text = "NULLIF({$grammar->wrap("{$column}->{$locale}")}, '')";
+
+                return $jsonNullIsText ? "NULLIF({$text}, 'null')" : $text;
+            }, $locales);
+
+            $query->orderByRaw('COALESCE('.implode(', ', $texts).", '') ".($descending ? 'desc' : 'asc'));
+        });
+    }
+
+    /**
      * API Resource'larda translatable alan için dual-shape çıktı üret.
      *
      * Dönen dizi:
      *   - `translations`: tüm locale → değer map'i  (array<string, string>)
-     *   - `current`:      aktif locale değeri, yoksa default locale, yoksa ilk değer, yoksa ''
+     *   - `current`:      aktif locale değeri, yoksa default locale, yoksa sıradaki içerik dili, yoksa ilk değer, yoksa ''
      *
      * Spatie HasTranslations trait'i varsa `getTranslations()` kullanılır (in-memory, N+1 yok).
      * Trait yoksa kolon doğrudan array'e cast edilir.
@@ -120,8 +148,9 @@ class TranslatableQueryHelpers
             ? $model->getTranslations($attribute)
             : (array) ($model->{$attribute} ?? []);
 
-        $locale = app()->getLocale();
-        $current = $all[$locale] ?? $all[ContentLocales::default()] ?? array_values($all)[0] ?? '';
+        $locales = [app()->getLocale(), ContentLocales::default(), ...ContentLocales::keys()];
+        $shown = array_find($locales, fn (string $locale): bool => ($all[$locale] ?? '') !== '');
+        $current = $shown !== null ? $all[$shown] : (array_values($all)[0] ?? '');
 
         return [
             'translations' => $all,

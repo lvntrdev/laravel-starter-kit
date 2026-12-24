@@ -241,7 +241,7 @@
                             </span>
                             <span
                                 v-if="!isRuntimeTheme(theme)"
-                                class="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400"
+                                class="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400"
                             >
                                 {{ $t('sk-setting.appearance.theme_hint') }}
                             </span>
@@ -411,7 +411,7 @@
 
         <!-- Card footer: unsaved hint + save -->
         <template #footer>
-            <small v-if="isDirty" class="mr-auto flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+            <small v-if="isDirty" class="mr-auto flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
                 <i class="pi pi-exclamation-circle text-xs" />
                 {{ $t('sk-setting.appearance.unsaved') }}
             </small>

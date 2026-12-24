@@ -12,6 +12,8 @@ return [
         'storage' => 'Depolama ayarları güncellendi.',
         'file_manager' => 'Dosya yöneticisi ayarları güncellendi.',
         'turnstile' => 'Bot koruması ayarları güncellendi.',
+        'social_login' => 'Sosyal giriş ayarları güncellendi.',
+        'system_banner' => 'Duyuru güncellendi.',
         'postman' => 'Postman ayarları güncellendi.',
         'apidog' => 'Apidog ayarları güncellendi.',
         'logo_uploaded' => 'Logo yüklendi.',
@@ -39,6 +41,7 @@ return [
         'api_tokens' => 'API Tokenleri',
         'system_health' => 'Sistem Sağlığı',
         'appearance' => 'Görünüm',
+        'system_banner' => 'Duyuru',
     ],
 
     'tab_descriptions' => [
@@ -53,6 +56,7 @@ return [
         'api_tokens' => 'Kişisel erişim token yönetimi',
         'system_health' => 'Sistem doktoru kontrolleri',
         'appearance' => 'Tema, vurgu rengi ve logolar',
+        'system_banner' => 'Giriş yapmış tüm kullanıcılara gösterilen mesaj',
     ],
 
     'general' => [
@@ -85,6 +89,7 @@ return [
             'auth' => 'Kimlik Doğrulama',
             'password' => 'Parola Politikası',
             'turnstile' => 'Bot Koruması',
+            'social_login' => 'Sosyal Giriş',
         ],
     ],
 
@@ -101,6 +106,8 @@ return [
         'two_factor_hint' => 'Kullanıcılar girişte ek bir doğrulama adımını etkinleştirebilir.',
         'two_factor_disable_title' => 'İki adımlı doğrulama kapatılsın mı?',
         'two_factor_disable_warning' => 'Bu ayar kapatıldığında tüm kullanıcılar için ek giriş kontrolü kaldırılır. Mevcut 2FA sırları temizlenir; özelliği tekrar açarsan ilgili kullanıcıların yeniden kurulum yapması gerekir.',
+        'passkeys_label' => 'Passkey ile giriş',
+        'passkeys_hint' => 'Kullanıcılar parola yerine parmak izi, yüz tanıma veya güvenlik anahtarıyla giriş yapabilir. Passkey ile girişte 2FA kodu sorulmaz. HTTPS gerekir.',
         'login_throttle_label' => 'Giriş denemesi limiti',
         'login_throttle_hint' => 'Art arda başarısız denemelerde girişi geçici olarak yavaşlatarak deneme-yanılma saldırılarını caydırır. Kapatıldığında gevşek bir güvenlik limiti korunur; giriş asla tamamen limitsiz bırakılmaz.',
         'password_min_length_label' => 'Minimum Karakter',
@@ -216,6 +223,38 @@ return [
         'provider_turnstile' => 'Cloudflare Turnstile',
         'provider_recaptcha' => 'Google reCAPTCHA v2',
         'provider_changed_hint' => 'Sağlayıcı değiştiğinde yeni site anahtarı ve gizli anahtar gerekir. Kaydetmeden önce ikisini de girin.',
+    ],
+
+    'social_login' => [
+        'enabled_hint' => 'Kullanıcılar :provider hesabıyla giriş yapabilir.',
+        'callback_url_label' => ':provider callback adresi',
+        'callback_url_hint' => ':provider tarafında anahtarları oluştururken yönlendirme adresi olarak bunu girin.',
+        'callback_url_copy' => ':provider callback adresini kopyala',
+        'callback_url_copied' => 'Callback adresi kopyalandı.',
+        'microsoft_tenant_label' => 'Microsoft kiracısı (tenant)',
+        'microsoft_tenant_hint' => 'Kimler giriş yapabilir: common (herkes), organizations, consumers ya da kendi tenant ID veya alan adınız. Boşsa common kullanılır.',
+        'unsupported' => 'Sosyal giriş için bir paket daha gerekiyor. Sunucuda bu komutu çalıştırıp sayfayı yenileyin:',
+    ],
+
+    'system_banner' => [
+        'title' => 'Duyuru',
+        'subtitle' => 'Giriş yapmış tüm kullanıcılara sayfa başlığının altında gösterilen mesaj. Bir sonraki sayfa açılışında görünür.',
+        'enabled' => 'Duyuruyu göster',
+        'enabled_hint' => 'Aşağıdaki başlangıç ve bitiş zamanlarının dışında gizli kalır.',
+        'message' => 'Mesaj',
+        'message_hint' => 'Düz metin, en fazla 500 karakter. Yazdığınız gibi, tek dilde gösterilir.',
+        'severity' => 'Tür',
+        'severity_info' => 'Bilgi',
+        'severity_warn' => 'Uyarı',
+        'severity_danger' => 'Kritik',
+        'dismissible' => 'Kullanıcılar kapatabilir',
+        'dismissible_hint' => 'Metni, türü veya zamanı değiştirdiğinizde kapatılmış duyuru yeniden görünür.',
+        'starts_at' => 'Başlangıç',
+        'starts_at_hint' => 'Cihazınızın saatiyle. Boş bırakırsanız hemen başlar.',
+        'ends_at' => 'Bitiş',
+        'ends_at_hint' => 'Cihazınızın saatiyle. Boş bırakırsanız siz kapatana kadar kalır.',
+        'region_label' => 'Duyuru',
+        'dismiss' => 'Duyuruyu kapat',
     ],
 
     'postman' => [

@@ -69,6 +69,51 @@ Setting `auth.password_expiry_days` to a value greater than `0` enables the `Ens
 - the forgot-password POST route receives Turnstile middleware dynamically when the route is matched
 - **self-delete is blocked on the API.** `UserPolicy::delete` returns `false` when actor === target, so `DELETE /api/v1/users/{self}` returns 403 even for users holding `users.delete`. The only supported self-removal flow is the password-confirmed Fortify path in the Profile UI.
 
+### Passkeys
+
+Users can sign in with a fingerprint, face or security key instead of a password. The feature is **off by default**.
+
+**Switching it on.** Run `php artisan migrate` (the `passkeys` table), then turn on **Sign in with a passkey** in Settings → Security (`auth.passkeys`). The switch is shown only while the user model implements `Laravel\Fortify\Contracts\PasskeyUser`; the shipped `User` does. Switching it off works at once. After switching it on, run `php artisan route:cache` again if you cache routes, and restart long-running workers such as Octane.
+
+Users add and delete passkeys on their profile page, below two-factor authentication. Both ask for a recent password confirmation and are blocked during impersonation.
+
+- **Who can sign in:** only accounts whose status is `active`. If your own provider calls `Passkeys::authorizeLoginUsing()`, it replaces this check and has to repeat it.
+- **What is skipped:** a passkey sign-in asks for neither the 2FA code nor Turnstile/reCAPTCHA. Password expiry still applies.
+- **Rate limit:** 10 requests per minute per IP, and per user when signed in. `auth.login_throttle` does not relax it.
+- **When passkeys are deleted:** on "Forgot password?" reset, when someone else sets the user's password (Users screen or API), and when the user is deleted. They are kept when users change their own password, and on deactivation, where they stop working.
+- **HTTPS:** browsers require HTTPS (`localhost` is the exception), and passkeys do not work on a site opened by IP address.
+- **Domain:** passkeys are bound to the `APP_URL` host. `APP_URL` must match the address users open, and moving to a new domain invalidates every passkey.
+
+### Social login
+
+Users can sign in with a Google, GitHub or Microsoft account. Every provider is **off by default**.
+
+**Switching it on.**
+
+1. An installed app runs `composer require laravel/socialite` (a new one can pass `sk:install --modules=socialite`) and `php artisan migrate` (the `sk_social_accounts` table).
+2. Open Settings → Security → **Social login** and switch the provider on. Its callback URL, client ID and secret fields appear.
+3. Copy the callback URL: `https://your-app.test/auth/{provider}/callback`, where `{provider}` is `google`, `github` or `microsoft`.
+4. Create the keys at the provider and register that callback URL:
+   - **Google:** Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID, type "Web application"; the URL goes under "Authorized redirect URIs".
+   - **GitHub:** Settings → Developer settings → OAuth Apps → New OAuth App; the URL is the "Authorization callback URL".
+   - **Microsoft:** Microsoft Entra admin center → App registrations → New registration; add the URL as a "Web" redirect URI and create a secret under "Certificates & secrets" (enter its value, not its ID).
+5. Enter the client ID and secret and save. Keys are kept only in the settings store (the secret encrypted), not in `.env`.
+
+For Microsoft, **tenant** sets who can sign in: `common` (the default), `organizations`, `consumers`, or your tenant ID or domain. It has to agree with the account types chosen in the app registration.
+
+The callback URL follows the host the site is opened on. Register the address users actually open; each additional host needs its own registration at the provider.
+
+- **Who can sign in:** someone whose provider account is linked to an account with status `active`.
+- **Linking:** a signed-in user links and unlinks on the "Linked accounts" tab of the profile. Both ask for a recent password confirmation and are blocked during impersonation. One provider account belongs to one user, and a user links one account per provider.
+- **New people:** with registration open, they are sent to the register form with name and email filled in, set a password, and the account is created already linked. The usual register rules apply, including email verification. With registration closed they cannot get in.
+- **No matching by email:** an existing account is never linked because the addresses match. Sign in with the password, then link from the profile.
+- **Second step:** 2FA is asked as on a password sign-in. Turnstile/reCAPTCHA is not asked on a social sign-in, and there is no "remember me". Password expiry still applies.
+- **Rate limit:** 10 requests per minute per IP, and per user when signed in, on the sign-in, callback and link addresses.
+- **When links are deleted:** on "Forgot password?" reset, when someone else sets the user's password (Users screen or API), and when the user is deleted. They are kept when users change their own password, and on deactivation, where they stop working.
+- **Switching a provider off:** its sign-in and link addresses answer 404. Existing links are kept and can still be unlinked; the profile tab stays for a user who still has a link, even while no provider at all is enabled.
+- **Audit:** linking and unlinking are written to the activity log. Links removed by the password and deletion rules are only counted in the application log.
+- **`SESSION_SAME_SITE=strict` does not work:** the browser does not send the session cookie when it returns from the provider, so sign-in and linking fail. Keep the default `lax`.
+
 ### Cutting off an account that is already signed in
 
 The login-time check above cannot reach a session that is *already open* — an admin who deactivates a user would otherwise wait for that user's cookie to expire. Two pieces close that window.

@@ -4,25 +4,21 @@ declare(strict_types=1);
 
 namespace Lvntr\StarterKit\Console\Doctor\Checks;
 
-use Illuminate\Support\Facades\Storage;
 use Lvntr\StarterKit\Console\Doctor\DoctorCheck;
 use Lvntr\StarterKit\Console\Doctor\DoctorReport;
+use Lvntr\StarterKit\Domain\Backup\BackupArchives;
 use Throwable;
 
 /**
  * Reports the age of the newest spatie/laravel-backup archive.
  *
- * The archives are listed through the Storage facade (`{backup.name}/*.zip` on
- * each `backup.backup.destination.disks` disk, the layout Spatie's
- * BackupDestination writes) rather than through Spatie's own API, so the check
- * runs — and is testable — without the package installed.
+ * BackupArchives lists the disks without Spatie's own API, so the check runs —
+ * and is testable — without the package installed.
  *
  * Never `fail`: a remote backup disk being unreachable must not break doctor.
  */
 class BackupStatusCheck implements DoctorCheck
 {
-    private const PROVIDER = 'Spatie\Backup\BackupServiceProvider';
-
     private const MAX_AGE_CHECK = 'Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays';
 
     /** DoctorCommand's hard-timeout signal; must not be swallowed per disk. */
@@ -41,20 +37,20 @@ class BackupStatusCheck implements DoctorCheck
 
         $backupName = (string) config('backup.backup.name');
         $disks = (array) config('backup.backup.destination.disks', []);
+        $archives = app(BackupArchives::class);
         $newest = null;
 
         foreach ($disks as $disk) {
             try {
-                foreach (Storage::disk((string) $disk)->allFiles($backupName) as $file) {
-                    if (strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'zip') {
-                        continue;
-                    }
-
-                    $newest = max($newest ?? 0, Storage::disk((string) $disk)->lastModified($file));
+                foreach ($archives->onDisk((string) $disk) as $archive) {
+                    $newest = max($newest ?? 0, $archive->timestamp);
                 }
             } catch (Throwable $e) {
-                if ($e->getMessage() === self::TIMEOUT_SIGNAL) {
-                    throw $e;
+                // Flysystem wraps whatever is thrown while it lists.
+                for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+                    if ($cause->getMessage() === self::TIMEOUT_SIGNAL) {
+                        throw $cause;
+                    }
                 }
 
                 return DoctorReport::warn(
@@ -91,12 +87,11 @@ class BackupStatusCheck implements DoctorCheck
     }
 
     /**
-     * Installed = Spatie's provider is autoloadable AND its config is loaded.
      * Overridable so tests can exercise the listing logic without the package.
      */
     protected function backupInstalled(): bool
     {
-        return class_exists(self::PROVIDER) && filled(config('backup.backup.name'));
+        return app(BackupArchives::class)->installed();
     }
 
     /**

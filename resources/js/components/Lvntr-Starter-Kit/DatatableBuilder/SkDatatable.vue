@@ -1,6 +1,7 @@
 <script setup lang="ts">
-    import { useApi } from '@/composables/useApi';
+    import { useApi, type ApiError } from '@/composables/useApi';
     import { withBasePath } from '@/composables/useBasePath';
+    import { useConfirm } from '@/composables/useConfirm';
     import { useDefinition } from '@/composables/useDefinition';
     import { useRefreshBus } from '@/composables/useRefreshBus';
     import { TAILWIND_PALETTES } from '@/composables/useAccentColor';
@@ -17,13 +18,18 @@
     import { escapeHtml } from './core/escapeHtml';
     import type { UseDatatableSelectionReturn } from './selection';
     import { loadViews, storeViews, upsertView, type SavedView } from './savedViews';
+    import SkDatatableCellEditor from './SkDatatableCellEditor.vue';
+    import { useServerViews, type ServerView, type ViewSnapshot } from './useServerViews';
     import { getActiveLanguage, trans } from 'laravel-vue-i18n';
     import type { MenuItem } from 'primevue/menuitem';
     import Ripple from 'primevue/ripple';
     import Tooltip from 'primevue/tooltip';
+    import { useToast } from 'primevue/usetoast';
     import SkCard from '../ui/SkCard.vue';
+    import SkRemoteSelect from '../ui/SkRemoteSelect.vue';
     import { usePageHeaderHost } from '../ui/usePageHeaderHost';
     import { parseDateString } from '../utils/datetime';
+    import { resolveRemoteOptions, type RemoteOption } from '../utils/remoteOptions';
 
     // Explicit binding so the template's `v-tooltip` / `v-ripple` compile to a
     // direct reference rather than a dynamic `resolveDirective(...)` call —
@@ -58,6 +64,7 @@
     const definitionKeys = [
         ...props.config.columns.filter((c) => c.tag === 'definition' && c.tagKey).map((c) => c.tagKey!),
         ...props.config.filters.filter((f) => f.definitionKey).map((f) => f.definitionKey!),
+        ...props.config.columns.filter((c) => c.editable?.definitionKey).map((c) => c.editable!.definitionKey!),
     ];
 
     if (definitionKeys.length) {
@@ -67,7 +74,7 @@
     // ── URL-based filter options ───────────────────────────────────────────────
     const urlOptions = reactive<Record<string, FilterOption[]>>({});
 
-    const urlFilters = props.config.filters.filter((f) => f.optionsUrl);
+    const urlFilters = props.config.filters.filter((f) => f.optionsUrl && !f.remote);
     if (urlFilters.length) {
         onMounted(async () => {
             await Promise.allSettled(
@@ -161,6 +168,8 @@
         to: null as number | null,
         /** Server row cap for exports; null when the backend doesn't send it (→ no client-side cap). */
         export_max_rows: null as number | null,
+        /** Server row cap for queued exports; null when the backend doesn't send it (→ no queued export). */
+        export_queued_max_rows: null as number | null,
     });
 
     const perPageOptions = computed(() => {
@@ -368,6 +377,33 @@
     /** Guard flag — prevents watchers from resetting page during initial restore. */
     let initializing = true;
 
+    let guardTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** The values the search and filter watchers react to. */
+    function watchedInput(): string {
+        return JSON.stringify([search.value, activeFilters.value]);
+    }
+
+    /**
+     * Release the guard after the search debounce (350ms) + safety buffer. One timer for
+     * everything that sets it, or the earliest one would let a later debounce refetch.
+     *
+     * The guard also swallows real input made inside the window: with `refetchIfMoved`
+     * a search or filter that changed since is fetched once.
+     */
+    function releaseGuardLater(refetchIfMoved = false): void {
+        clearTimeout(guardTimer);
+        const applied = watchedInput();
+        guardTimer = setTimeout(() => {
+            initializing = false;
+            if (refetchIfMoved && watchedInput() !== applied) {
+                props.selection?.clearSelection();
+                currentPage.value = 1;
+                fetchData();
+            }
+        }, 500);
+    }
+
     /** Storage key — unique per DataTable instance. */
     const storageKey = `dt:${props.config.route}`;
     const reloadFlagKey = `${storageKey}:reload`;
@@ -410,11 +446,14 @@
      * it, its key is in this table's own persisted column order, so a reload or a shared link
      * still restores the sort. A key seen for the first time on a machine that never loaded
      * this table is treated as foreign — the safe answer, since the alternative is the 400.
+     *
+     * The persisted keys may be out of date, so they count only until the server has published
+     * its columns. A saved view passes `trustPersisted: false`: its sort can wait for that list.
      */
-    function isOwnSortKey(key: string): boolean {
+    function isOwnSortKey(key: string, trustPersisted = true): boolean {
         if (!key) return false;
         if (key === idKey.value) return true;
-        if (persistedColumnKeys.has(key)) return true;
+        if (trustPersisted && serverColumns.value === null && persistedColumnKeys.has(key)) return true;
 
         return allColumns.value.some((c) => c.key === key && c.sortable !== false);
     }
@@ -473,15 +512,22 @@
      * A URL carrying a FOREIGN sort is another table's URL, so none of it is read — not the
      * sort, not `page`/`per_page`, not the filters. Taking only half of it would open this
      * table on the neighbour's page number, which is the same bug one symptom quieter.
+     *
+     * Returns whether a state was found; without one the default view opens the table.
      */
-    function restoreState(): void {
-        const urlParams = new URLSearchParams(window.location.search);
+    function restoreState(): boolean {
+        const urlParams = new URLSearchParams(props.config.syncUrl === false ? '' : window.location.search);
         const urlSort = urlParams.get('sort');
         const urlSortIsForeign = urlSort !== null && !isOwnSortKey(sortParamKey(urlSort));
 
-        if (urlParams.toString().length > 0 && !urlSortIsForeign) {
+        // An unrelated parameter (?type=x) must not keep the default view away.
+        const urlHasState = props.config.viewsKey
+            ? [...urlParams.keys()].some(isOwnUrlParam)
+            : urlParams.toString().length > 0;
+
+        if (urlHasState && !urlSortIsForeign) {
             restoreFromUrlParams(urlParams);
-            return;
+            return true;
         }
 
         try {
@@ -501,10 +547,24 @@
                 // Column order/visibility are NOT read here anymore — they live in
                 // their own localStorage bucket (see restoreColumnState) so they
                 // survive Inertia navigation independently of this session blob.
+                return true;
             }
         } catch {
             // sessionStorage unavailable or corrupt — start clean
         }
+
+        return false;
+    }
+
+    /** Does this query parameter carry state of this table? */
+    function isOwnUrlParam(param: string): boolean {
+        if (['sort', 'page', 'per_page', 'filter[search]'].includes(param)) return true;
+
+        return props.config.filters.some((f) =>
+            f.type === 'daterange'
+                ? param === `filter[${f.key}_from]` || param === `filter[${f.key}_to]`
+                : param === `filter[${f.key}]`,
+        );
     }
 
     /**
@@ -683,27 +743,85 @@
         // Column prefs live in their own localStorage bucket (survives navigation).
         saveColumnState();
 
-        window.history.replaceState(window.history.state, '', url);
+        if (props.config.syncUrl !== false) window.history.replaceState(window.history.state, '', url);
     }
 
     // ── CSV export (opt-in: DB.table().exportable(url)) ──────────────────────────
 
     const showExport = computed(() => !!props.config.exportUrl);
-    const exportOverLimit = computed(
-        () => meta.value.export_max_rows !== null && meta.value.total > meta.value.export_max_rows,
-    );
-    const exportDisabled = computed(() => meta.value.total === 0 || exportOverLimit.value);
-    const exportTooltip = computed(() =>
-        exportOverLimit.value
-            ? trans('sk-datatable.export_too_many', { max: String(meta.value.export_max_rows) })
-            : trans('sk-datatable.export'),
-    );
+    const exportQueueing = ref(false);
 
-    /** Browser-native download of the current search/sort/filters/columns (no pagination). */
+    /** Highest row count this table can export; null = no client-side cap. */
+    const exportLimit = computed(() => {
+        const direct = meta.value.export_max_rows;
+        const queued = props.config.exportQueue ? meta.value.export_queued_max_rows : null;
+        return direct === null || queued === null ? direct : Math.max(direct, queued);
+    });
+    const exportOverLimit = computed(() => exportLimit.value !== null && meta.value.total > exportLimit.value);
+    /** Too large for a direct download, but within the queued cap. */
+    const exportViaQueue = computed(
+        () =>
+            !exportOverLimit.value &&
+            meta.value.export_max_rows !== null &&
+            meta.value.total > meta.value.export_max_rows,
+    );
+    const exportDisabled = computed(() => meta.value.total === 0 || exportOverLimit.value || exportQueueing.value);
+    const exportTooltip = computed(() => {
+        if (exportOverLimit.value) return trans('sk-datatable.export_too_many', { max: String(exportLimit.value) });
+        return trans(exportViaQueue.value ? 'sk-datatable.export_queue' : 'sk-datatable.export');
+    });
+
+    let toast: ReturnType<typeof useToast> | null = null;
+    try {
+        toast = useToast();
+    } catch {
+        // No ToastService in this app — the table works without it
+    }
+
+    /** Ask the server to prepare the CSV in the background; a notification brings the file. */
+    async function queueExport(key: string): Promise<void> {
+        exportQueueing.value = true;
+        try {
+            await api.post(
+                withQuery(`/datatable-exports/${encodeURIComponent(key)}`, buildQueryParams({ paginate: false })),
+            );
+            // useApi returns only the envelope's data, so the success message is shown here.
+            toast?.add({
+                severity: 'info',
+                summary: '',
+                detail: trans('sk-datatable.export_queued'),
+                group: 'bc',
+                life: 5000,
+            });
+        } catch {
+            // useApi has already shown the error.
+        } finally {
+            exportQueueing.value = false;
+        }
+    }
+
+    /** Export the current search/sort/filters/columns (no pagination): browser-native download, or queued above the cap. */
     function exportCsv(): void {
         if (!props.config.exportUrl || exportDisabled.value) return;
+        if (exportViaQueue.value && props.config.exportQueue) {
+            void queueExport(props.config.exportQueue);
+            return;
+        }
         // A raw navigation skips useApi's base-path handling: prefix the deploy sub-path here.
         window.location.href = withBasePath(withQuery(props.config.exportUrl, buildQueryParams({ paginate: false })));
+    }
+
+    // ── CSV import (opt-in: DB.table().importable(key)) ──────────────────────────
+
+    const SkImportDialog = defineAsyncComponent(() => import('../ui/SkImportDialog.vue'));
+
+    const importMounted = ref(false);
+    const importOpen = ref(false);
+
+    // Opened through the `visible` prop only: the first click also loads the dialog's chunk.
+    function openImport(): void {
+        importMounted.value = true;
+        importOpen.value = true;
     }
 
     // ── Saved views (opt-in: DB.savedViews()) ────────────────────────────────────
@@ -714,12 +832,8 @@
     const viewsPopoverOpen = ref(false);
     const newViewName = ref('');
 
-    function saveCurrentView(): void {
-        const name = newViewName.value.trim();
-        if (!name) return;
-
-        savedViews.value = upsertView(savedViews.value, {
-            name,
+    function currentSnapshot(): ViewSnapshot {
+        return {
             search: search.value,
             sortKey: sortKey.value,
             sortOrder: sortOrder.value,
@@ -727,19 +841,35 @@
             filters: serializeFilters(),
             order: [...columnOrder.value],
             hidden: [...hiddenColumns.value],
-        });
+        };
+    }
+
+    function saveCurrentView(): void {
+        const name = newViewName.value.trim();
+        if (!name) return;
+
+        if (serverViews) {
+            void serverViews.save(name, currentSnapshot()).then((saved) => {
+                if (saved) newViewName.value = '';
+            });
+            return;
+        }
+
+        savedViews.value = upsertView(savedViews.value, { name, ...currentSnapshot() });
         storeViews(props.config.route, savedViews.value);
         newViewName.value = '';
     }
 
-    function applyView(view: SavedView): void {
-        // Same guard as the initial restore: the search/filter watchers would each
-        // refetch (and reset the page); the single fetchData() below covers them.
-        initializing = true;
-        props.selection?.clearSelection();
+    /**
+     * A view applied before the first response: its order and sort may name columns only
+     * the server knows. fetchData() asks for them and settles both once the list is there.
+     */
+    let unresolvedView: SavedView | null = null;
 
+    /** Put a view's state in place without fetching. */
+    function applyViewState(view: SavedView): void {
         search.value = view.search;
-        sortKey.value = isOwnSortKey(view.sortKey) ? view.sortKey : '';
+        sortKey.value = isOwnSortKey(view.sortKey, false) ? view.sortKey : '';
         sortOrder.value = view.sortOrder;
         meta.value.per_page = view.perPage;
         currentPage.value = 1;
@@ -755,26 +885,109 @@
             userTouchedKeys.add(key);
         }
         reconcileColumns();
+        unresolvedView = serverColumns.value === null ? view : null;
+    }
+
+    function applyView(view: SavedView): void {
+        // Same guard as the initial restore: the search/filter watchers would each
+        // refetch (and reset the page); the single fetchData() below covers them.
+        initializing = true;
+        props.selection?.clearSelection();
+        applyViewState(view);
 
         viewsPopoverRef.value?.hide();
         fetchData();
-
-        // The guard also swallows real input made inside the window; if search or
-        // filters moved since the view was applied, fetch once for them.
-        const applied = JSON.stringify([search.value, activeFilters.value]);
-        setTimeout(() => {
-            initializing = false;
-            if (JSON.stringify([search.value, activeFilters.value]) !== applied) {
-                props.selection?.clearSelection();
-                currentPage.value = 1;
-                fetchData();
-            }
-        }, 500);
+        releaseGuardLater(true);
     }
 
     function deleteView(name: string): void {
         savedViews.value = savedViews.value.filter((v) => v.name !== name);
         storeViews(props.config.route, savedViews.value);
+    }
+
+    // ── Views kept in the account (opt-in: DB.savedViews({ server: key })) ────────
+
+    const serverViews = props.config.viewsKey ? useServerViews(props.config.viewsKey) : null;
+    // Needs the ConfirmationService, so only tables that ask for confirmation touch it.
+    const confirmation = serverViews ? useConfirm() : null;
+
+    /** The server may have turned an empty search or sort into null. */
+    function toSavedView({ name, view }: ServerView): SavedView {
+        return {
+            name,
+            search: view.search ?? '',
+            sortKey: view.sortKey ?? '',
+            sortOrder: view.sortOrder === 'desc' ? 'desc' : 'asc',
+            perPage: view.perPage || props.config.perPage,
+            filters: view.filters ?? {},
+            order: view.order ?? [],
+            hidden: view.hidden ?? [],
+        };
+    }
+
+    /** Only the owner shares, and only with the permission; taking it back needs none. */
+    function canToggleShare(view: ServerView): boolean {
+        return view.is_own && (view.is_shared || serverViews?.canShare === true);
+    }
+
+    function removeServerView(view: ServerView): void {
+        if (!view.is_shared) {
+            void serverViews?.remove(view.id);
+            return;
+        }
+        confirmation?.confirmDelete(
+            () => void serverViews?.remove(view.id),
+            trans('sk-datatable.view_delete_shared', { name: view.name }),
+        );
+    }
+
+    /** Move a view of this browser to the account; the local copy goes only once the server has it. */
+    function moveViewToAccount(view: SavedView): void {
+        const { name, ...snapshot } = view;
+        const move = (): void => {
+            void serverViews?.save(name, snapshot).then((saved) => {
+                if (saved) deleteView(name);
+            });
+        };
+
+        const key = name.trim().toLowerCase();
+        if (!serverViews?.views.some((v) => v.is_own && v.name.trim().toLowerCase() === key)) {
+            move();
+            return;
+        }
+        confirmation?.confirmAction({
+            message: trans('sk-datatable.view_replace', { name }),
+            icon: 'pi pi-exclamation-triangle',
+            onAccept: move,
+        });
+    }
+
+    let disposed = false;
+    /** True while the rows wait for the list of views. */
+    let waitingForViews = false;
+
+    /**
+     * No state to restore: wait for the views, apply the default one and fetch the rows once.
+     * Whatever the user enters meanwhile fetches right away and wins over the default.
+     */
+    async function openWithDefaultView(source: NonNullable<typeof serverViews>): Promise<void> {
+        loading.value = true;
+        waitingForViews = true;
+        initializing = false;
+        const untouched = watchedInput();
+
+        await source.load();
+
+        waitingForViews = false;
+        if (disposed || fetchSeq > 0) return;
+
+        initializing = true;
+        // A search still inside its debounce has not fetched yet.
+        if (source.defaultView && watchedInput() === untouched) {
+            applyViewState(toSavedView(source.defaultView));
+        }
+        fetchData();
+        releaseGuardLater(true);
     }
 
     // ── Data fetching ─────────────────────────────────────────────────────────────
@@ -826,7 +1039,12 @@
         // Ask only for the visible columns' data — the backend shapes its payload
         // when DatatableQueryBuilder::columns() is configured, otherwise ignores it.
         if (showColumnToggle.value && displayColumns.value.length) {
-            params.set('columns', displayColumns.value.map((c) => c.key).join(','));
+            const keys = displayColumns.value.map((c) => c.key);
+            if (unresolvedView) {
+                const hidden = new Set(unresolvedView.hidden);
+                keys.push(...unresolvedView.order.filter((k) => !hidden.has(k) && !keys.includes(k)));
+            }
+            params.set('columns', keys.join(','));
         }
 
         return params;
@@ -838,9 +1056,19 @@
         return `${endpoint}${separator}${params.toString()}`;
     }
 
-    async function fetchData() {
+    /**
+     * `silent` keeps the rows on screen while they are read again (after a cell was saved)
+     * and steps back when the current page has run empty.
+     */
+    async function fetchData({ silent = false }: { silent?: boolean } = {}): Promise<void> {
         const seq = ++fetchSeq;
-        loading.value = true;
+        const editAtStart = cellEdit.value;
+        refetchAfterEdit = false;
+        if (!silent) {
+            loading.value = true;
+            // The rows are about to be replaced: an open editor belongs to the old ones.
+            closeCellEditor();
+        }
 
         try {
             const params = buildQueryParams({ paginate: true });
@@ -855,6 +1083,32 @@
             // stale result so it can't clobber fresher data/meta (out-of-order guard).
             if (seq !== fetchSeq) return;
 
+            // A cell was opened while these rows were under way: replacing them could drop what is typed.
+            if (silent && cellEdit.value && cellEdit.value !== editAtStart) {
+                refetchAfterEdit = true;
+                return;
+            }
+
+            if (silent && response.data.length === 0 && currentPage.value > response.last_page) {
+                currentPage.value = Math.max(1, response.last_page);
+                await fetchData({ silent });
+                return;
+            }
+
+            const view = unresolvedView;
+            unresolvedView = null;
+            if (view && response.columns?.length) {
+                serverColumns.value = response.columns;
+                columnOrder.value = [...view.order];
+                reconcileColumns();
+                if (!sortKey.value && isOwnSortKey(view.sortKey)) {
+                    sortKey.value = view.sortKey;
+                    sortOrder.value = view.sortOrder;
+                    await fetchData({ silent });
+                    return;
+                }
+            }
+
             data.value = response.data;
             meta.value = {
                 total: response.total,
@@ -864,6 +1118,8 @@
                 from: response.from,
                 to: response.to,
                 export_max_rows: typeof response.export_max_rows === 'number' ? response.export_max_rows : null,
+                export_queued_max_rows:
+                    typeof response.export_queued_max_rows === 'number' ? response.export_queued_max_rows : null,
             };
 
             if (response.columns?.length) {
@@ -879,7 +1135,7 @@
             if (requestedColumns && response.columns?.length) {
                 const requested = new Set(requestedColumns);
                 if (displayColumns.value.some((c) => !requested.has(c.key))) {
-                    await fetchData();
+                    await fetchData({ silent });
                 }
             }
         } finally {
@@ -889,12 +1145,17 @@
         }
     }
 
+    /** Refresh from outside the table. While the views are awaited the rows are fetched anyway. */
+    async function refresh(): Promise<void> {
+        if (!waitingForViews) await fetchData();
+    }
+
     onMounted(() => {
         window.addEventListener('beforeunload', onBeforeUnload);
 
         if (props.refreshKey) {
             const bus = useRefreshBus();
-            bus.on(props.refreshKey, fetchData);
+            bus.on(props.refreshKey, refresh);
         }
 
         // On F5 reload: beforeunload set the flag → keep sessionStorage.
@@ -910,20 +1171,23 @@
         // restored unconditionally — independent of the URL/sessionStorage filter
         // state that restoreState() handles (and its URL-param early return).
         restoreColumnState();
-        restoreState();
+        const restored = restoreState();
         if (showSavedViews.value) {
             savedViews.value = loadViews(props.config.route);
         }
+        if (serverViews && !restored) {
+            void openWithDefaultView(serverViews);
+            return;
+        }
+        void serverViews?.load();
         fetchData();
-
-        // Disable init guard after debounce period (350ms) + safety buffer.
-        setTimeout(() => {
-            initializing = false;
-        }, 500);
+        releaseGuardLater();
     });
 
     onUnmounted(() => {
         window.removeEventListener('beforeunload', onBeforeUnload);
+        disposed = true;
+        clearTimeout(guardTimer);
 
         // If this is an Inertia navigation (no reload flag), clear stored state.
         if (!sessionStorage.getItem(reloadFlagKey)) {
@@ -940,9 +1204,13 @@
         fetchData();
     });
 
+    // At once, not after the debounce: a save answering in between must not take the focus.
+    watch(search, closeCellEditor);
+
     watch(
         activeFilters,
         () => {
+            closeCellEditor();
             if (initializing) return;
             // Same rationale as search: filtering invalidates the current selection.
             props.selection?.clearSelection();
@@ -1078,6 +1346,145 @@
             icon: column.icons?.[mapKey] ?? def?.icon ?? undefined,
         };
     }
+
+    // ── Cell editing (opt-in: DB.column().editable()) ─────────────────────────────
+
+    /** The one open editor. Bound to the row's id, so a refetch cannot move it to another row. */
+    interface CellEdit {
+        rowId: string;
+        key: string;
+        saving: boolean;
+        error: string;
+    }
+
+    const cellApi = useApi({ toast: false, rejectRedirects: true });
+    const hasEditableColumns = computed(() => props.config.columns.some((c) => c.editable));
+    const cellEdit = ref<CellEdit | null>(null);
+    const tableRef = ref<HTMLElement | null>(null);
+    let cellEditor: InstanceType<typeof SkDatatableCellEditor> | null = null;
+    /** A save answered while another cell was being edited: read the rows once that one closes. */
+    let refetchAfterEdit = false;
+
+    // Opening another cell may mount its editor before the old one is unmounted: ignore the null.
+    function setCellEditor(el: unknown): void {
+        if (el) cellEditor = el as InstanceType<typeof SkDatatableCellEditor>;
+    }
+
+    /** The row's id as text; null for a row that cannot be edited because it has none. */
+    function editRowId(row: unknown): string | null {
+        const id = getNestedValue(row, idKey.value);
+        return id === null || id === undefined || id === '' ? null : String(id);
+    }
+
+    function canEditCell(row: unknown, column: ColumnConfig): boolean {
+        if (!column.editable || editRowId(row) === null) return false;
+        return column.editable.when ? column.editable.when(row) : true;
+    }
+
+    function isEditingCell(row: unknown, column: ColumnConfig): boolean {
+        return cellEdit.value !== null && cellEdit.value.key === column.key && cellEdit.value.rowId === editRowId(row);
+    }
+
+    function columnLabel(column: ColumnConfig): string {
+        return trans(column.label ?? `validation.attributes.${column.key}`);
+    }
+
+    function cellOptions(column: ColumnConfig): FilterOption[] {
+        const { options, definitionKey } = column.editable!;
+        return options ?? (definitionKey ? definition.options(definitionKey) : []);
+    }
+
+    function openCellEditor(row: unknown, column: ColumnConfig): void {
+        const rowId = editRowId(row);
+        if (rowId === null) return;
+        // One editor at a time, and a typed value is never dropped by opening another.
+        if (cellEdit.value && (cellEdit.value.saving || cellEditor?.isDirty())) {
+            cellEditor?.focus();
+            return;
+        }
+        cellEdit.value = { rowId, key: column.key, saving: false, error: '' };
+    }
+
+    function closeCellEditor(): void {
+        cellEdit.value = null;
+    }
+
+    /** Back to the cell's edit button, or to the table when the row or its button is gone. */
+    async function focusEditedCell({ rowId, key }: CellEdit): Promise<void> {
+        await nextTick();
+        const buttons = tableRef.value?.querySelectorAll<HTMLElement>('.sk-dt__edit') ?? [];
+        const button = [...buttons].find((el) => el.dataset.rowId === rowId && el.dataset.column === key);
+        (button ?? tableRef.value)?.focus();
+    }
+
+    function cancelCellEdit(): void {
+        const edit = cellEdit.value;
+        if (!edit) return;
+        closeCellEditor();
+        void focusEditedCell(edit);
+        // useApi has already shown a failure.
+        if (refetchAfterEdit) fetchData({ silent: true }).catch(() => {});
+    }
+
+    async function saveCell(row: unknown, column: ColumnConfig, value: unknown): Promise<void> {
+        const edit = cellEdit.value;
+        if (!edit || edit.saving || !column.editable) return;
+        edit.saving = true;
+        edit.error = '';
+
+        try {
+            await cellApi.patch(column.editable.url(row), { [column.key]: value });
+        } catch (error) {
+            edit.saving = false;
+            showCellError(edit, error);
+            return;
+        }
+
+        if (disposed) return;
+        if (cellEdit.value && cellEdit.value !== edit) {
+            refetchAfterEdit = true;
+            return;
+        }
+
+        // The new value may no longer match the sort or the filter, so the rows are read again,
+        // also after the user has moved on: that request may have been answered before the save.
+        try {
+            await fetchData({ silent: true });
+        } catch {
+            // The value is saved, only the rows are old; useApi has already shown the error.
+        }
+
+        // A page, sort, search or filter change has closed this editor: leave the focus alone.
+        if (cellEdit.value !== edit) return;
+        const active = document.activeElement;
+        const movedOn = active && active !== document.body && !active.closest('.sk-dt-editor');
+        closeCellEditor();
+        if (!movedOn) await focusEditedCell(edit);
+    }
+
+    /** A 422 belongs under the open editor; anything else, or an editor already closed, gets a toast. */
+    function showCellError(edit: CellEdit, error: unknown): void {
+        const { status, body, message } = error as Partial<ApiError>;
+
+        if (status === 422 && cellEdit.value === edit) {
+            edit.error = body?.errors?.[edit.key]?.[0] || body?.message || trans('sk-message.invalid_response');
+            return;
+        }
+        toast?.add({
+            severity: 'error',
+            summary: trans('sk-message.error_summary'),
+            detail: message || trans('sk-message.network_error'),
+            group: 'bc',
+            life: 5000,
+        });
+    }
+
+    // A column hidden from the menu takes its editor along.
+    watch(displayColumns, (columns) => {
+        if (!cellEdit.value || columns.some((c) => c.key === cellEdit.value?.key)) return;
+        closeCellEditor();
+        if (refetchAfterEdit) fetchData({ silent: true }).catch(() => {});
+    });
 
     const hasActions = computed(() => props.config.actions.length > 0 || props.config.menuActions.length > 0);
     const hasMenuActions = computed(() => props.config.menuActions.length > 0);
@@ -1226,6 +1633,37 @@
         return count > 0 ? String(count) : '';
     });
 
+    /** Keep the option behind a remote filter's value: it labels the active-filter tag. */
+    function rememberRemoteOption(filter: FilterConfig, option: RemoteOption | null): void {
+        // The value is stored as the filter holds it ("5" after a URL restore).
+        urlOptions[filter.key] = option
+            ? [{ ...(option as unknown as FilterOption), value: activeFilters.value[filter.key] as FilterOption['value'] }]
+            : [];
+    }
+
+    // A value restored from the URL, the session or a saved view arrives without its label.
+    const remoteFilters = props.config.filters.filter((f) => f.remote);
+    if (remoteFilters.length) {
+        const labelRemoteFilters = (): void => {
+            for (const filter of remoteFilters) {
+                const value = activeFilters.value[filter.key];
+                if (!isPillActive(filter) || getFilterOptions(filter).some((o) => o.value === value)) continue;
+
+                resolveRemoteOptions(api.get, filter.optionsUrl!, [value])
+                    .then(([option]) => {
+                        if (option && activeFilters.value[filter.key] === value) rememberRemoteOption(filter, option);
+                    })
+                    // useApi has already shown the error; the tag keeps the raw value.
+                    .catch(() => {});
+            }
+        };
+
+        // Started after the mount hook that restores the filters, so a restored value is looked up once.
+        onMounted(() => {
+            watch(() => remoteFilters.map((f) => activeFilters.value[f.key]), labelRemoteFilters, { immediate: true });
+        });
+    }
+
     /** Human-readable label for an active filter value. */
     function filterDisplayValue(filter: (typeof props.config.filters)[number]): string | null {
         const val = activeFilters.value[filter.key] as unknown;
@@ -1353,7 +1791,13 @@
 
     const slots = useSlots();
 
-    defineExpose({ refresh: fetchData, pageData: data, total: computed(() => meta.value.total) });
+    defineExpose({
+        refresh,
+        pageData: data,
+        total: computed(() => meta.value.total),
+        /** Active filter values by filter key; writing one filters the table. */
+        filters: activeFilters,
+    });
 
     // ── Card sarmalayıcı ───────────────────────────────────────────────────────────
     // isCard true  → görünür kart; içerik kenara-yaslı (toolbar tam genişlikte) → flush.
@@ -1403,6 +1847,7 @@
                     showColumnToggle ||
                     showSavedViews ||
                     showExport ||
+                    config.importKey ||
                     $slots.toolbar ||
                     $slots['toolbar-start'] ||
                     $slots['toolbar-end']
@@ -1553,7 +1998,7 @@
                     <!-- Inline filter pills — right-aligned group, before the filter/columns buttons -->
                     <template v-for="filter in inlineFilters" :key="filter.key">
                         <!-- Select filters render as design-language pills with a custom dropdown -->
-                        <div v-if="filter.type === 'select'" class="sk-dt-pillwrap" @click.stop>
+                        <div v-if="filter.type === 'select' && !filter.remote" class="sk-dt-pillwrap" @click.stop>
                             <button
                                 type="button"
                                 class="sk-dt-pill"
@@ -1592,8 +2037,19 @@
                                 class="sk-dt-toolbar__inline-filter-label"
                                 >{{ resolveFilterLabel(filter) }}</span
                             >
+                            <SkRemoteSelect
+                                v-if="filter.remote"
+                                :model-value="activeFilters[filter.key]"
+                                :url="filter.optionsUrl ?? null"
+                                :placeholder="filter.placeholder ?? resolveFilterLabel(filter)"
+                                :aria-label="resolveFilterLabel(filter)"
+                                show-clear
+                                class="min-w-48"
+                                @update:model-value="(val) => (activeFilters[filter.key] = (val ?? null) as FilterValue)"
+                                @picked="(option) => rememberRemoteOption(filter, option)"
+                            />
                             <SelectButton
-                                v-if="filter.type === 'select-button'"
+                                v-else-if="filter.type === 'select-button'"
                                 v-model="activeFilters[filter.key]"
                                 :options="getFilterOptions(filter)"
                                 option-label="label"
@@ -1631,6 +2087,7 @@
                         :badge="search ? '1' : ''"
                         badge-severity="contrast"
                         class="sk-dt-toolbar__search-toggle"
+                        :aria-label="$t('sk-common.search')"
                         @click="(e: Event) => searchPopoverRef?.toggle(e)"
                     />
 
@@ -1676,6 +2133,19 @@
                         <i class="pi pi-bookmark" />
                     </button>
 
+                    <!-- CSV import (opt-in) -->
+                    <button
+                        v-if="config.importKey"
+                        type="button"
+                        class="sk-dt-colbtn"
+                        :aria-label="$t('sk-datatable.import_button')"
+                        aria-haspopup="dialog"
+                        @click="openImport"
+                    >
+                        <i class="pi pi-upload" aria-hidden="true" />
+                        <span class="hidden sm:inline">{{ $t('sk-datatable.import_button') }}</span>
+                    </button>
+
                     <!-- CSV export (opt-in). Tooltip sits on the wrapper: a disabled button fires no hover events. -->
                     <span v-if="showExport" v-tooltip.top="exportTooltip" class="inline-flex">
                         <button
@@ -1683,9 +2153,10 @@
                             class="sk-dt-colbtn disabled:pointer-events-none disabled:opacity-50"
                             :disabled="exportDisabled"
                             :aria-label="$t('sk-datatable.export')"
+                            :aria-busy="exportQueueing"
                             @click="exportCsv"
                         >
-                            <i class="pi pi-download" aria-hidden="true" />
+                            <i :class="exportQueueing ? 'pi pi-spin pi-spinner' : 'pi pi-download'" aria-hidden="true" />
                             <span class="hidden sm:inline">{{ $t('sk-datatable.export') }}</span>
                         </button>
                     </span>
@@ -1716,7 +2187,7 @@
                 <div class="sk-dt-filter-popover__content">
                     <div v-for="filter in panelFilters" :key="filter.key" class="sk-dt-filter-popover__item">
                         <!-- Select filters render as the same design pills used in the header -->
-                        <div v-if="filter.type === 'select'" class="sk-dt-pillwrap" @click.stop>
+                        <div v-if="filter.type === 'select' && !filter.remote" class="sk-dt-pillwrap" @click.stop>
                             <button
                                 type="button"
                                 class="sk-dt-pill"
@@ -1786,8 +2257,20 @@
                                 class="sk-dt-filter-popover__label"
                                 >{{ resolveFilterLabel(filter) }}</label
                             >
+                            <SkRemoteSelect
+                                v-if="filter.remote"
+                                :model-value="activeFilters[filter.key]"
+                                :url="filter.optionsUrl ?? null"
+                                :placeholder="filter.placeholder ?? resolveFilterLabel(filter)"
+                                :aria-label="resolveFilterLabel(filter)"
+                                show-clear
+                                append-to="self"
+                                class="w-full"
+                                @update:model-value="(val) => (activeFilters[filter.key] = (val ?? null) as FilterValue)"
+                                @picked="(option) => rememberRemoteOption(filter, option)"
+                            />
                             <SelectButton
-                                v-if="filter.type === 'select-button'"
+                                v-else-if="filter.type === 'select-button'"
                                 v-model="activeFilters[filter.key]"
                                 :options="getFilterOptions(filter)"
                                 option-label="label"
@@ -1876,22 +2359,117 @@
                 <div class="sk-dt-colmenu__head">
                     <span class="sk-dt-colmenu__title">{{ $t('sk-datatable.views') }}</span>
                 </div>
-                <p v-if="!savedViews.length" class="sk-dt-views__empty">{{ $t('sk-datatable.no_views') }}</p>
-                <div v-for="view in savedViews" :key="view.name" class="sk-dt-colmenu__item sk-dt-views__item">
-                    <button type="button" class="sk-dt-views__apply" @click="applyView(view)">
-                        <i class="pi pi-bookmark" aria-hidden="true" />
-                        <span class="sk-dt-colmenu__label">{{ view.name }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="sk-dt-views__delete"
-                        :aria-label="$t('sk-datatable.delete_view', { name: view.name })"
-                        @click="deleteView(view.name)"
+                <template v-if="serverViews">
+                    <p v-if="serverViews.status !== 'ready'" class="sk-dt-views__empty">
+                        {{ $t(serverViews.status === 'loading' ? 'sk-datatable.loading' : 'sk-datatable.views_unavailable') }}
+                    </p>
+                    <p v-else-if="!serverViews.views.length" class="sk-dt-views__empty">
+                        {{ $t('sk-datatable.no_views') }}
+                    </p>
+                    <div
+                        v-for="view in serverViews.views"
+                        :key="view.id"
+                        class="sk-dt-colmenu__item sk-dt-views__item"
                     >
-                        <i class="pi pi-trash" />
-                    </button>
-                </div>
-                <form class="sk-dt-views__save" @submit.prevent="saveCurrentView">
+                        <button type="button" class="sk-dt-views__apply" @click="applyView(toSavedView(view))">
+                            <i class="pi pi-bookmark" aria-hidden="true" />
+                            <span class="sk-dt-colmenu__label">{{ view.name }}</span>
+                            <span v-if="view.is_shared" class="sk-dt-views__shared">{{ $t('sk-datatable.view_shared') }}</span>
+                        </button>
+                        <button
+                            v-tooltip.top="$t('sk-datatable.view_default')"
+                            type="button"
+                            class="sk-dt-views__action"
+                            :class="{ 'sk-dt-views__action--on': view.id === serverViews.defaultId }"
+                            :aria-label="`${view.name}: ${$t('sk-datatable.view_default')}`"
+                            :aria-pressed="view.id === serverViews.defaultId"
+                            :disabled="serverViews.busy"
+                            @click="serverViews.setDefault(view.id === serverViews.defaultId ? null : view.id)"
+                        >
+                            <i :class="view.id === serverViews.defaultId ? 'pi pi-star-fill' : 'pi pi-star'" aria-hidden="true" />
+                        </button>
+                        <button
+                            v-if="canToggleShare(view)"
+                            v-tooltip.top="$t(view.is_shared ? 'sk-datatable.view_unshare' : 'sk-datatable.view_share')"
+                            type="button"
+                            class="sk-dt-views__action"
+                            :class="{ 'sk-dt-views__action--on': view.is_shared }"
+                            :aria-label="`${view.name}: ${$t(view.is_shared ? 'sk-datatable.view_unshare' : 'sk-datatable.view_share')}`"
+                            :disabled="serverViews.busy"
+                            @click="serverViews.share(view.id, !view.is_shared)"
+                        >
+                            <i class="pi pi-users" aria-hidden="true" />
+                        </button>
+                        <button
+                            v-if="view.can_delete"
+                            type="button"
+                            class="sk-dt-views__delete"
+                            :aria-label="$t('sk-datatable.delete_view', { name: view.name })"
+                            :disabled="serverViews.busy"
+                            @click="removeServerView(view)"
+                        >
+                            <i class="pi pi-trash" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    <!-- Views saved in this browser before the table kept them in the account -->
+                    <template v-if="savedViews.length">
+                        <div class="sk-dt-colmenu__head sk-dt-views__local">
+                            <span class="sk-dt-colmenu__title">{{ $t('sk-datatable.views_local') }}</span>
+                        </div>
+                        <div
+                            v-for="view in savedViews"
+                            :key="view.name"
+                            class="sk-dt-colmenu__item sk-dt-views__item"
+                        >
+                            <button type="button" class="sk-dt-views__apply" @click="applyView(view)">
+                                <i class="pi pi-bookmark" aria-hidden="true" />
+                                <span class="sk-dt-colmenu__label">{{ view.name }}</span>
+                            </button>
+                            <button
+                                v-if="serverViews.status === 'ready'"
+                                v-tooltip.top="$t('sk-datatable.view_to_account')"
+                                type="button"
+                                class="sk-dt-views__action"
+                                :aria-label="`${view.name}: ${$t('sk-datatable.view_to_account')}`"
+                                :disabled="serverViews.busy"
+                                @click="moveViewToAccount(view)"
+                            >
+                                <i class="pi pi-cloud-upload" aria-hidden="true" />
+                            </button>
+                            <button
+                                type="button"
+                                class="sk-dt-views__delete"
+                                :aria-label="$t('sk-datatable.delete_view', { name: view.name })"
+                                @click="deleteView(view.name)"
+                            >
+                                <i class="pi pi-trash" aria-hidden="true" />
+                            </button>
+                        </div>
+                    </template>
+                </template>
+                <template v-else>
+                    <p v-if="!savedViews.length" class="sk-dt-views__empty">{{ $t('sk-datatable.no_views') }}</p>
+                    <div v-for="view in savedViews" :key="view.name" class="sk-dt-colmenu__item sk-dt-views__item">
+                        <button type="button" class="sk-dt-views__apply" @click="applyView(view)">
+                            <i class="pi pi-bookmark" aria-hidden="true" />
+                            <span class="sk-dt-colmenu__label">{{ view.name }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="sk-dt-views__delete"
+                            :aria-label="$t('sk-datatable.delete_view', { name: view.name })"
+                            @click="deleteView(view.name)"
+                        >
+                            <i class="pi pi-trash" />
+                        </button>
+                    </div>
+                </template>
+                <form
+                    v-if="!serverViews || serverViews.status === 'ready'"
+                    class="sk-dt-views__save"
+                    @submit.prevent="saveCurrentView"
+                >
                     <InputText
                         v-model="newViewName"
                         size="small"
@@ -1904,7 +2482,7 @@
                         size="small"
                         icon="pi pi-plus"
                         :aria-label="$t('sk-datatable.save_view')"
-                        :disabled="!newViewName.trim()"
+                        :disabled="!newViewName.trim() || serverViews?.busy"
                     />
                 </form>
             </Popover>
@@ -1967,7 +2545,7 @@
             <!-- Table -->
             <div class="sk-dt">
                 <div ref="scrollRef" class="sk-dt__scroll" :style="scrollMaxH ? { maxHeight: scrollMaxH } : undefined">
-                    <table class="sk-dt__table">
+                    <table ref="tableRef" class="sk-dt__table" :tabindex="hasEditableColumns ? -1 : undefined">
                         <thead class="sk-dt__thead">
                             <tr>
                                 <!-- Selection checkbox column header -->
@@ -2076,54 +2654,80 @@
                                         class="sk-dt__td"
                                         :class="{ 'sk-dt__td--sticky': column.sticky }"
                                     >
-                                        <!-- Custom slot -->
-                                        <slot
-                                            v-if="slots[`cell-${column.key}`]"
-                                            :name="`cell-${column.key}`"
-                                            :row="row"
+                                        <SkDatatableCellEditor
+                                            v-if="isEditingCell(row, column)"
+                                            :ref="setCellEditor"
+                                            :type="column.editable!.type"
                                             :value="getNestedValue(row, column.key)"
+                                            :label="columnLabel(column)"
+                                            :options="cellOptions(column)"
+                                            :control-props="column.editable!.props"
+                                            :saving="cellEdit!.saving"
+                                            :error="cellEdit!.error"
+                                            @save="(value) => saveCell(row, column, value)"
+                                            @cancel="cancelCellEdit"
                                         />
-                                        <!-- Tag column (definition- or value-mode) rendered through
-                                             PrimeVue <Tag>. `v-for over [resolveTag(...)]` resolves the
-                                             descriptor once per cell. soft/outlined are opt-in CSS classes
-                                             (PrimeVue Tag has no such props); icon-right uses the
-                                             default slot, icon-left uses the native value/icon props
-                                             so PrimeVue's own markup renders. -->
-                                        <template v-else-if="column.tag">
-                                            <template
-                                                v-for="t in [resolveTag(row, column)]"
-                                                :key="t.label"
-                                            >
-                                                <template v-if="t.label === undefined">-</template>
-                                                <Tag
-                                                    v-else-if="column.tagIconPos === 'right'"
-                                                    :severity="(t.severity as any)"
-                                                    :rounded="column.tagRounded"
-                                                    :class="{
-                                                        'p-tag-soft': column.tagSoft,
-                                                        'p-tag-outlined': column.tagOutlined,
-                                                    }"
-                                                >
-                                                    <span class="p-tag-label">{{ t.label }}</span>
-                                                    <i v-if="t.icon" :class="t.icon" class="p-tag-icon" />
-                                                </Tag>
-                                                <Tag
-                                                    v-else
-                                                    :value="t.label"
-                                                    :severity="(t.severity as any)"
-                                                    :icon="t.icon"
-                                                    :rounded="column.tagRounded"
-                                                    :class="{
-                                                        'p-tag-soft': column.tagSoft,
-                                                        'p-tag-outlined': column.tagOutlined,
-                                                    }"
-                                                />
-                                            </template>
-                                        </template>
-                                        <!-- eslint-disable-next-line vue/no-v-html -- render callbacks own the HTML contract: author markup may be static, but every untrusted dynamic value must pass through the second-argument escapeHtml helper before interpolation -->
-                                        <span v-else-if="column.render" v-html="column.render(row, escapeHtml)" />
                                         <template v-else>
-                                            {{ getNestedValue(row, column.key) ?? '-' }}
+                                            <!-- Custom slot -->
+                                            <slot
+                                                v-if="slots[`cell-${column.key}`]"
+                                                :name="`cell-${column.key}`"
+                                                :row="row"
+                                                :value="getNestedValue(row, column.key)"
+                                            />
+                                            <!-- Tag column (definition- or value-mode) rendered through
+                                                 PrimeVue <Tag>. `v-for over [resolveTag(...)]` resolves the
+                                                 descriptor once per cell. soft/outlined are opt-in CSS classes
+                                                 (PrimeVue Tag has no such props); icon-right uses the
+                                                 default slot, icon-left uses the native value/icon props
+                                                 so PrimeVue's own markup renders. -->
+                                            <template v-else-if="column.tag">
+                                                <template
+                                                    v-for="t in [resolveTag(row, column)]"
+                                                    :key="t.label"
+                                                >
+                                                    <template v-if="t.label === undefined">-</template>
+                                                    <Tag
+                                                        v-else-if="column.tagIconPos === 'right'"
+                                                        :severity="(t.severity as any)"
+                                                        :rounded="column.tagRounded"
+                                                        :class="{
+                                                            'p-tag-soft': column.tagSoft,
+                                                            'p-tag-outlined': column.tagOutlined,
+                                                        }"
+                                                    >
+                                                        <span class="p-tag-label">{{ t.label }}</span>
+                                                        <i v-if="t.icon" :class="t.icon" class="p-tag-icon" />
+                                                    </Tag>
+                                                    <Tag
+                                                        v-else
+                                                        :value="t.label"
+                                                        :severity="(t.severity as any)"
+                                                        :icon="t.icon"
+                                                        :rounded="column.tagRounded"
+                                                        :class="{
+                                                            'p-tag-soft': column.tagSoft,
+                                                            'p-tag-outlined': column.tagOutlined,
+                                                        }"
+                                                    />
+                                                </template>
+                                            </template>
+                                            <!-- eslint-disable-next-line vue/no-v-html -- render callbacks own the HTML contract: author markup may be static, but every untrusted dynamic value must pass through the second-argument escapeHtml helper before interpolation -->
+                                            <span v-else-if="column.render" v-html="column.render(row, escapeHtml)" />
+                                            <template v-else>
+                                                {{ getNestedValue(row, column.key) ?? '-' }}
+                                            </template>
+                                            <button
+                                                v-if="canEditCell(row, column)"
+                                                type="button"
+                                                class="sk-dt__edit"
+                                                :data-row-id="editRowId(row)"
+                                                :data-column="column.key"
+                                                :aria-label="$t('sk-datatable.edit_cell', { column: columnLabel(column) })"
+                                                @click="openCellEditor(row, column)"
+                                            >
+                                                <i class="pi pi-pencil" aria-hidden="true" />
+                                            </button>
                                         </template>
                                     </td>
 
@@ -2145,6 +2749,7 @@
                                                     :text="action.text"
                                                     :outlined="action.outlined"
                                                     :label="action.label ? $t(action.label) : ''"
+                                                    :aria-label="action.label || action.tooltip ? $t(action.label || action.tooltip!) : undefined"
                                                     :disabled="action.disabled ? action.disabled(row) : false"
                                                     @click="action.handle(row)"
                                                 />
@@ -2159,6 +2764,8 @@
                                                 :raised="config.menuButton.raised"
                                                 :text="config.menuButton.text"
                                                 :outlined="config.menuButton.outlined"
+                                                :aria-label="$t('sk-datatable.row_actions')"
+                                                aria-haspopup="menu"
                                                 @click="toggleMenu($event, row)"
                                             />
                                         </div>
@@ -2295,6 +2902,14 @@
                     </div>
                 </Transition>
             </Teleport>
+
+            <!-- CSV import dialog — its chunk is loaded on the first open -->
+            <SkImportDialog
+                v-if="importMounted && config.importKey"
+                v-model:visible="importOpen"
+                :import-key="config.importKey"
+                @imported="refresh"
+            />
 
             <!-- ID Popover -->
             <Popover ref="idPopoverRef" class="sk-dt-id-popover">

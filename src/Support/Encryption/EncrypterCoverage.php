@@ -39,9 +39,10 @@ use Throwable;
  *   - With neither static set and no Fortify shim reachable, the fallback is
  *     the `Crypt` facade, which is APP_KEY-only. On an install that HAS adopted
  *     a dedicated key that is a foreign encrypter too.
- *   - `settings.value` is served by {@see DataCrypt}, i.e. the
- *     `sk.data_encrypter` container binding. A consumer that rebound it wins,
- *     for the same reason and with the same consequence.
+ *   - `settings.value` and the webhook signing secrets are served by
+ *     {@see DataCrypt}, i.e. the `sk.data_encrypter` container binding. A
+ *     consumer that rebound it wins, for the same reason and with the same
+ *     consequence.
  *
  * ## Two independent questions, deliberately kept apart
  *
@@ -125,8 +126,9 @@ final class EncrypterCoverage
     public function report(array $chain): array
     {
         return [
-            $this->settingsSurface($chain),
+            $this->dataCryptSurface(EncryptionRekeyCommand::SURFACE_SETTINGS, $chain),
             $this->twoFactorSurface($chain),
+            $this->dataCryptSurface(EncryptionRekeyCommand::SURFACE_WEBHOOKS, $chain),
         ];
     }
 
@@ -524,24 +526,25 @@ final class EncrypterCoverage
     }
 
     /**
-     * `settings.value` — served by {@see DataCrypt}, i.e. the container binding.
+     * `settings.value` and the webhook signing secrets — served by {@see DataCrypt},
+     * i.e. the container binding.
      *
      * @param  list<array{source: string, key: string}>  $chain
      * @return array{surface: string, status: string, encrypter: string, kit_built: bool, detail: string}
      */
-    private function settingsSurface(array $chain): array
+    private function dataCryptSurface(string $surface, array $chain): array
     {
         try {
             $encrypter = app(DataEncrypterFactory::BINDING);
         } catch (Throwable $e) {
             return $this->entry(
-                EncryptionRekeyCommand::SURFACE_SETTINGS,
+                $surface,
                 self::STATUS_UNKNOWN,
                 'unresolved',
                 false,
                 sprintf(
                     'The [%s] binding could not be resolved (%s), so it is not known which encrypter reads and '
-                    .'writes settings values.',
+                    .'writes this surface.',
                     DataEncrypterFactory::BINDING,
                     $e->getMessage(),
                 ),
@@ -550,7 +553,7 @@ final class EncrypterCoverage
 
         if (! $encrypter instanceof EncrypterContract) {
             return $this->entry(
-                EncryptionRekeyCommand::SURFACE_SETTINGS,
+                $surface,
                 self::STATUS_UNKNOWN,
                 $this->label($encrypter),
                 false,
@@ -562,7 +565,7 @@ final class EncrypterCoverage
         }
 
         return $this->classify(
-            EncryptionRekeyCommand::SURFACE_SETTINGS,
+            $surface,
             $encrypter,
             $chain,
             sprintf('DataCrypt / the [%s] container binding', DataEncrypterFactory::BINDING),

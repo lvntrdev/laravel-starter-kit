@@ -88,6 +88,42 @@ class PreventDuringImpersonation
         'passport.*',
         // No nested impersonation (CanImpersonateQuery refuses it too).
         'impersonation.start',
+        // Kit: the queued export runs, notifies and stays downloadable after
+        // `leave`, as the target. Downloading is not blocked.
+        'datatable-exports.start',
+        // Kit: a view shared as the target stays visible to the team after
+        // `leave`. The target's private views are not blocked; replacing or
+        // deleting a shared one is refused in DatatableViewController.
+        'datatable-views.share',
+        // Kit: a linked provider account is a login credential that outlives
+        // `leave`. `social-login.accounts` only reads and stays open.
+        'social-login.redirect',
+        'social-login.callback',
+        'social-login.link',
+        'social-login.unlink',
+        // Kit: an endpoint keeps receiving data after `leave`, and its signing
+        // secret is a credential. Reading the tables is not blocked.
+        'settings.webhooks.add',
+        'settings.webhooks.save',
+        'settings.webhooks.remove',
+        'settings.webhooks.secret',
+        'settings.webhooks.test',
+        'settings.webhooks.deliveries.retry',
+        // Kit: a retried job runs again after `leave`, and a deleted one is gone
+        // for good. Reading the table is not blocked.
+        'settings.failed-jobs.retry-all',
+        'settings.failed-jobs.flush',
+        'settings.failed-jobs.retry',
+        'settings.failed-jobs.remove',
+        // Kit: an archive holds the database and the app's keys, and a deleted
+        // one is gone for good. Reading the list is not blocked.
+        'settings.backups.start',
+        'settings.backups.download',
+        'settings.backups.remove',
+        // Kit: opening or closing the site reaches every user and outlives
+        // `leave`. Reading the state is not blocked.
+        'settings.maintenance.enable',
+        'settings.maintenance.disable',
     ];
 
     /**

@@ -9,7 +9,7 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
  *
  * Backward-compatibility contract: the four legacy toggles are always
  * present (the FormRequest keeps them `required`), while the newer keys
- * (login throttle + password policy) are OPTIONAL. A consumer with a
+ * (login throttle, password policy, passkeys) are OPTIONAL. A consumer with a
  * customized SecurityTab may still POST only the four legacy fields —
  * absent keys stay `null` here and are OMITTED from toArray(), so
  * `SettingService::setGroup()` never overwrites previously stored values
@@ -30,6 +30,7 @@ readonly class AuthSettingsDTO extends BaseDTO
         public ?string $passwordRequireMixedCase = null,
         public ?string $passwordRequireNumbers = null,
         public ?string $passwordRequireSymbols = null,
+        public ?string $passkeys = null,
     ) {}
 
     /**
@@ -48,6 +49,7 @@ readonly class AuthSettingsDTO extends BaseDTO
             passwordRequireMixedCase: self::optionalBool($data, 'password_require_mixed_case'),
             passwordRequireNumbers: self::optionalBool($data, 'password_require_numbers'),
             passwordRequireSymbols: self::optionalBool($data, 'password_require_symbols'),
+            passkeys: self::optionalBool($data, 'passkeys'),
         );
     }
 
@@ -70,6 +72,7 @@ readonly class AuthSettingsDTO extends BaseDTO
             'password_require_mixed_case' => $this->passwordRequireMixedCase,
             'password_require_numbers' => $this->passwordRequireNumbers,
             'password_require_symbols' => $this->passwordRequireSymbols,
+            'passkeys' => $this->passkeys,
         ], static fn (?string $value): bool => $value !== null);
     }
 

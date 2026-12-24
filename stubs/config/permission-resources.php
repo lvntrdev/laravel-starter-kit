@@ -87,6 +87,7 @@ return [
     'custom_permissions' => [
         'api-docs.read',
         'system.health.view',
+        'saved-views.share',
     ],
 
     /*
@@ -104,7 +105,7 @@ return [
     'permission_groups' => [
         'users' => ['users'],
         // 'users' => ['users', 'users:student', 'users:guardian', 'users:personal'],
-        'system' => ['roles', 'settings', 'files'],
+        'system' => ['roles', 'settings', 'files', 'saved-views'],
         'developer' => ['activity-logs', 'api-routes', 'api-docs', 'system.health'],
         'api' => ['api-clients', 'api-tokens'],
     ],
@@ -161,6 +162,7 @@ return [
             'roles.read',
             'dashboard.read',
             'files.create', 'files.read', 'files.update', 'files.delete',
+            'saved-views.share',
             // 'users:student.create', 'users:student.read', 'users:student.update', 'users:student.delete',
             // 'users:guardian.create', 'users:guardian.read', 'users:guardian.update', 'users:guardian.delete',
         ],
@@ -207,6 +209,7 @@ return [
             'settings' => ['en' => 'Settings', 'tr' => 'Ayarlar'],
             'api-routes' => ['en' => 'API Routes', 'tr' => 'API Rotaları'],
             'files' => ['en' => 'Files', 'tr' => 'Dosyalar'],
+            'saved-views' => ['en' => 'Saved Table Views', 'tr' => 'Kayıtlı Tablo Görünümleri'],
             'api-docs' => ['en' => 'API Docs', 'tr' => 'API Dökümanları'],
             'system.health' => ['en' => 'System Health', 'tr' => 'Sistem Sağlığı'],
             'api-clients' => ['en' => 'API Clients', 'tr' => 'API İstemcileri'],
@@ -225,6 +228,7 @@ return [
             'import' => ['en' => 'Import', 'tr' => 'İçe Aktarma'],
             'export' => ['en' => 'Export', 'tr' => 'Dışa Aktarma'],
             'view' => ['en' => 'View', 'tr' => 'Görüntüleme'],
+            'share' => ['en' => 'Share', 'tr' => 'Paylaşma'],
         ],
 
     ],

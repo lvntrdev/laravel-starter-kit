@@ -8,7 +8,7 @@ Label args are translation keys unless noted. `T` = row type.
 
 ## 1. FormBuilder — `FB`
 
-Factories: `FB.form()`, `FB.inputText()`, `inputNumber()`, `inputOtp()`, `inputMask()`, `datePicker()`, `select()`, `multiselect()`, `radio()`, `selectButton()`, `checkbox()`, `checkboxGroup()`, `password()`, `textarea()`, `editor()`, `toggleButton()`, `toggleSwitch()`, `fileUpload()`, `colorSelector()`, `title(text?)`, `section(title?)`, `slot()`, `translatableText()`, `translatableTextarea()`, `translatableEditor()`.
+Factories: `FB.form()`, `FB.inputText()`, `inputNumber()`, `inputOtp()`, `inputMask()`, `datePicker()`, `select()`, `multiselect()`, `radio()`, `selectButton()`, `checkbox()`, `checkboxGroup()`, `password()`, `textarea()`, `editor()`, `toggleButton()`, `toggleSwitch()`, `fileUpload()`, `colorSelector()`, `title(text?)`, `section(title?)`, `slot()`, `translatableText()`, `translatableTextarea()`, `translatableEditor()`, `wizard()`, `step(title?)`.
 
 ### 1.1 `FB.form()` — form-level
 
@@ -81,6 +81,7 @@ Only type-specific methods are listed; all shared methods above also apply.
 **`select()` / `multiselect()` / `radio()` / `selectButton()` / `checkboxGroup()`** (same builder, different `type`):
 - `.options([{ label, value, description? }])` — static (`description` = secondary line in radio/checkbox-group)
 - `.optionsUrl(url | (values) => url|null)` — fetched options; the fn form refetches when values change, return `null` to skip (cascading select)
+- `.remoteSearch(url | (values) => url|null)` — `select`/`multiselect` only; server-side search for large tables instead of loading the whole list. Endpoint: `return to_api(RemoteOptions::from($scopedQuery, search: ['name'], label: 'name'))` (`Lvntr\StarterKit\Http\Responses\RemoteOptions`; answers `?q=&limit=` and `?ids[]=`). Scope the query to what the user may see; name the route `<resource>.options` (maps to `<resource>.read`)
 - `.definitionOptions(key, { only?, except? })` — options from the Definitions system (`.enumOptions()` is a deprecated alias)
 - `.optionLabel(prop)`, `.optionValue(prop)` — property names when options come from a URL
 - `.placeholder`, `.showClear(b=true)`, `.filter(b=true)` (search box), `.radioLayout('horizontal'|'vertical')` (radio; default horizontal)
@@ -99,7 +100,7 @@ Only type-specific methods are listed; all shared methods above also apply.
 
 **`colorSelector()`** — `.colors(string[])` (default: 22 Tailwind families + `white`,`black`), `.tones(number[])` (default 50..950), `.format('hex'|'name'|'name-tone')` (default `'name'`), `.defaultTone(n)` (default 500).
 
-**`repeater()`** — dynamic rows; value = `Array<Record<childKey, value>>`. `.addFields(...children)`, `.min(n)` (remove disabled at n; seeds n empty rows without `.default()`), `.max(n)`, `.sortable()`, `.addLabel(key)` (default `sk-common.add_row`), `.cols(n)` (default = child count, max 12). Children: plain value inputs only (`inputText/inputNumber/inputOtp/inputMask/textarea/password/select/multiselect/radio/selectButton/checkboxGroup/checkbox/toggleButton/toggleSwitch/datePicker/colorSelector`); `fileUpload`, `editor`, translatable, `title`, `section`, `slot`, nested repeater and `optionsUrl` throw. 422 errors `items.0.price` render under that row's input; name them with `attributes => ['items.*.price' => ...]` in `validation.php`.
+**`repeater()`** — dynamic rows; value = `Array<Record<childKey, value>>`. `.addFields(...children)`, `.min(n)` (remove disabled at n; seeds n empty rows without `.default()`), `.max(n)`, `.sortable()`, `.addLabel(key)` (default `sk-common.add_row`), `.cols(n)` (default = child count, max 12). Children: plain value inputs only (`inputText/inputNumber/inputOtp/inputMask/textarea/password/select/multiselect/radio/selectButton/checkboxGroup/checkbox/toggleButton/toggleSwitch/datePicker/colorSelector`); `fileUpload`, `editor`, translatable, `title`, `section`, `slot`, nested repeater, `optionsUrl` and `remoteSearch` throw. 422 errors `items.0.price` render under that row's input; name them with `attributes => ['items.*.price' => ...]` in `validation.php`.
 
 **`keyValue()`** — repeater preset: `.cols(2)` with `key` + `value` `inputText` children; same methods as `repeater()`.
 
@@ -111,6 +112,12 @@ Only type-specific methods are listed; all shared methods above also apply.
 
 **`translatableText()` / `translatableTextarea()` / `translatableEditor()`** — one input per content language (Settings → Content Languages). Shared: `.onlyLocales([...])`, `.exceptLocales([...])`, `.localeLabelStyle('badge'|'name'|'flag')` (default `'badge'`). Text: `.placeholder(s)`, `.inputType('text'|'email'|'url')`, `.maxLength(n)`. Textarea: `.placeholder(s)`, `.rows(n)`, `.autoResize(b=true)`. Editor: `.minHeight(css)`, `.toolbar('minimal'|'full')` (no `standard`).
 
+**`FB.wizard()`** — multi-step form, same `<SkForm :config>`: `FB.wizard().resource({...}).addSteps(FB.step('title.key').key('general').subtitle('help.key').addFields(...)).build()`. Takes the `FB.form()` options; `addFields()` on the form throws, and `submit()`/`resource()` is required. `.validateSteps(false)` turns the per-step check off.
+
+- **Next** checks the step's visible fields with a `Precognition` request to the submit route: the controller does not run, nothing is saved. Rules must live in a FormRequest; file fields and `FB.slot()` content are checked on save.
+- `put`/`patch` = edit (all steps open, save anywhere); `post` = create (save on the last step). A step with no visible field is skipped.
+- Checks count toward the route's rate limit. A route with Turnstile needs `.validateSteps(false)`. Do not exclude the precognition middleware from the route.
+
 ### 1.4 `SkForm`
 
 `import SkForm from '@lvntr/components/FormBuilder/SkForm.vue'`
@@ -120,7 +127,7 @@ Only type-specific methods are listed; all shared methods above also apply.
 | Props | `config: FormBuilderConfig` (required), `errors?: Record<string,string>` (v-model mode only) |
 | `v-model` | `Record<string, unknown>` — **external mode** (when `config.submit`/`.resource()` is NOT set): SkForm reads/writes only the bound object; `initialData`, `.default()`, `dataUrl` do not populate it and `reset()` is a no-op |
 | Emits | `success` (after an internal-mode Inertia submit), `cancel` (Cancel clicked and `onCancel` is `'emit'`) |
-| Exposed | `reset()`, `submit()`, `reload()` (refetch `dataUrl`), `setValue(key, value)`, `processing`, `isDirty`, `dataLoading`, `remoteData`, `currentValues` |
+| Exposed | `reset()`, `submit()`, `reload()` (refetch `dataUrl`), `setValue(key, value)`, `processing`, `isDirty`, `dataLoading`, `remoteData`, `currentValues`; multi-step: `next()`, `previous()`, `activeStep` (step key), `isLastStep` |
 | Slots | `title-end`; `actions-start`, `actions`, `actions-end` (action bar); `<slotName>` for each `FB.slot()` field (`{ values }`); `field-<key>` overrides one field's control (`{ field, value, onUpdate }`); `section-<key>-title-end` (`{ values }`) |
 
 ```ts
@@ -149,8 +156,11 @@ Initial config: `sortable true`, `pagination true`, `searchable true`, `isCard t
 | `.isCard(b=true)` / `.cardTitle(t)` / `.cardSubtitle(t)` | Card wrapper |
 | `.title(t)` / `.subtitle(t)` | Toolbar heading. Leave unset on pages whose `AdminLayout` already prints the title |
 | `.message(text, severity='info')` or `.message({ text, severity?, icon?, closable? })` | Notice band under the toolbar. Severity: `info`, `success`, `warn`, `danger`, `secondary`, `contrast`. `closable` default false |
-| `.exportable(url \| {url} \| () => {url} \| null)` | Toolbar CSV export button; `null`/`false` = off. Use `.exportable(can('products.export') ? products.export.url() : null)`; backend route ends in `DatatableQueryBuilder::export('products')` |
+| `.exportable(url \| {url} \| () => {url} \| null)` | Toolbar CSV export button; `null`/`false` = off. Use `.exportable(can('products.export') ? products.export.url() : null)`; backend route ends in `DatatableQueryBuilder::export('products')`. Second argument `{ queue: 'products' }` keeps the button enabled above the direct row cap and prepares the file on the queue; the key must be registered with `DatatableExports::register(key, permission, fn (User $user) => …)` |
+| `.importable(key \| null \| false)` | Toolbar CSV import button and dialog; `key` is registered with `DatatableImports::register()`, the action extends `BaseCsvImportAction`; `null`/`false` = off. Use `.importable(can('products.import') ? 'products' : null)`; the table reloads after an import |
 | `.columnToggle(b)` | Column visibility/order menu button (default true) |
+| `.savedViews(true \| { server: key })` | Saved-views menu (default off). `true` keeps views in `localStorage`; `{ server: 'orders' }` keeps them in the account with sharing and a default view; register the key with `DatatableViews::register('orders', 'orders.read')`; sharing needs `saved-views.share` |
+| `DB.column().editable({ type, url, options?, definitionKey?, when?, props? })` | Cell editing (`text`, `number`, `select`). Sends PATCH `url(row)` with `{ [key]: value }`, shows 422 `errors[key]`. The method answers with `to_api()` / `ApiResponse` or 204, never a redirect; `when` only hides the button. Route with a non-mapped name plus `check.permission:<resource>.update`; see `docs/datatable.md` |
 | `.idColumn({ visible?, key? } \| false)` | Built-in ID column; `false` hides it |
 | `.addColumns(...DB.column())` / `.addFilters(...DB.filter())` | Add columns / filters |
 | `.addActions(...DB.action())` | Row buttons |
@@ -192,6 +202,7 @@ Initial: `type 'select'`, `placement 'panel'`. `key` required.
 | `.options([{ label, value, count?, color? }])` | Static options (`count` chip, `color` dot in inline pills) |
 | `.definitionOptions(key)` | Options from Definitions |
 | `.optionsUrl(url)` | GET → `{ data: FilterOption[] }` |
+| `.remoteSearch(url)` | `select` searched on the server while typing; same endpoint as `FB.select().remoteSearch()` |
 | `.inline()` / `.placement('inline'\|'panel')` | `inline` = toolbar; `panel` = funnel popover (default). Funnel only shows if >=1 panel filter exists |
 
 ### 2.4 `DB.action<T>()` — row buttons
@@ -342,7 +353,13 @@ Barrel `@lvntr/components` also re-exports all of these. Mounted globally in `Ad
 | `ui/ConfirmDialogComponent.vue` | The `ConfirmDialog group="app"` used by `useConfirm()` |
 | `ui/ToastComponent.vue` | Kit toast (group `bc`); extra `toast.add` fields: `icon`, `styleClass` (`'sk-toast-solid'\|'sk-toast-outlined'`), `actions: [{ label, command?, primary?, dismiss? }]` |
 | `ui/SkCard.vue` | Themed card. Props `title?`, `subtitle?`, `transparent?`, `divider?` (true), `flush?`, `hostPageHeader?` (true). Slots `header`, `title`, `subtitle`, `title-end`, `actions`, `content`/default, `footer` |
+| `ui/widgets/SkStatCard.vue` | One number in a card. Props `label`, `value` (number is localized, string as given), `delta?`, `trend?` (`up\|down\|flat`), `lowerIsBetter?`, `icon?`, `color?`, `spark?: number[]` |
+| `ui/widgets/SkLineChart.vue` | Line chart with axis and readout; wrap in `SkCard`. Props `label`, `labels: string[]`, `series: { label, values: (number\|null)[], color?, muted? }[]`, `format?` |
+| `ui/widgets/SkDonutChart.vue` | Donut with legend; wrap in `SkCard`. Props `segments: { label, value, color? }[]`, `totalLabel?`, `format?` |
+| `ui/widgets/SkActivityList.vue` | Activity feed; wrap in `SkCard`. Prop `items: { icon, text, actor?, target?, time?, color?, id? }[]`; slot `text="{ item }"` |
+| `ui/widgets/SkSparkline.vue` | Small line alone. Props `values: number[]`, `color?`, `label?`. Types and the color names (`SkWidgetColor`) are in `ui/widgets/widgets.ts` |
 | `ui/SkIcon.vue` | Icon from a class string, SVG markup, URL or data URI. Props `icon`, `ariaLabel?` |
+| `ui/SkSystemBanner.vue` | Announcement from Settings → Announcement, mounted in `AdminLayout.vue`; no props, reads the shared `systemBanner` prop |
 | `ui/AvatarUpload.vue` | Avatar upload/delete card. Props `avatarUrl?`, `uploadUrl`, `deleteUrl`, `title?`, `subtitle?` (`''` hides), `initials?`, `isCard?` (true) |
 | `ui/SkImageUpload.vue` | Single-slot image box (logo/favicon). Props `previewUrl?`, `uploadUrl`, `fieldName`, `responseKey`, `accept`, `label`, `hint`, `uploadLabel`, `removeLabel`, `removeConfirm`, `variant?` (`logo-light\|logo-dark\|favicon`), `layout?` (`row\|stacked`), `reloadOnly?` |
 | `ui/ImageLightbox.vue` | Fullscreen image overlay driven by `useImageLightbox()` |

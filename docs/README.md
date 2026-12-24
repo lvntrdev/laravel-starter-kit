@@ -19,6 +19,7 @@ All documentation lives in this `docs/` directory. Each topic has an English fil
 | [ddd.md](./ddd.md) | Domain-first structure: Actions, DTOs, Queries, Events, Listeners |
 | [api.md](./api.md) | Versioned JSON API under `/api/v1`; `ApiResponse` / `ApiException` envelope |
 | [api-clients.md](./api-clients.md) | Admin UI for managing Passport OAuth2 clients and Personal Access Tokens |
+| [webhooks.md](./webhooks.md) | Outgoing webhooks: built-in and own events, signature verification, retries, Settings > Webhooks |
 | [api-routes.md](./api-routes.md) | API Routes admin module — browse and explore the application's route surface |
 | [api-ai-metadata.md](./api-ai-metadata.md) | AI-oriented API metadata attributes (`AiHint`, `AiPitfall`, `AiChangelog`, `AiExample`, `AiTool`, `ApiFeature`) and their `llms.txt` / MCP export surface |
 | [module-routes.md](./module-routes.md) | Module route registry — how vendor route groups are mounted into consumer apps |
@@ -50,6 +51,7 @@ All documentation lives in this `docs/` directory. Each topic has an English fil
 | [auth.md](./auth.md) | Fortify web auth + Passport OAuth2; 2FA, email verification, Turnstile |
 | [roles-permissions.md](./roles-permissions.md) | Spatie permission layer driven by `config/permission-resources.php` |
 | [settings.md](./settings.md) | Settings module: General, Auth, Mail, Storage, File Manager, Appearance |
+| [backups-and-failed-jobs.md](./backups-and-failed-jobs.md) | Settings > Backups and Failed jobs: take, download and delete backups; retry or delete failed queue jobs |
 | [i18n.md](./i18n.md) | Locale and translations — `lang/` structure, `laravel-vue-i18n`, locale cookie |
 | [activity-logs.md](./activity-logs.md) | Audit log module for browsing and filtering admin actions and model changes |
 | [logs.md](./logs.md) | Log viewer for reading, searching, and deleting files in `storage/logs/` |

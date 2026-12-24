@@ -78,6 +78,14 @@ Kullanıcı yönetimi hem admin paneli hem de API tarafında rol hiyerarşisini 
 
 Hiyerarşi, kullanıcı taklidini de sınırlar (opt-in, varsayılan kapalı): operatör yalnızca en yüksek rolünün kesinlikle altındaki kullanıcılar olarak giriş yapabilir, `system_admin` olarak asla. Bkz. `docs/impersonation.md`.
 
+### CSV'den kullanıcı içe aktarma
+
+Kullanıcılar tablosundaki CSV içe aktarma hem `users.import` hem `users.create` ister; yalnız `users.import` reddedilir. Rol kolonu yalnız içe aktaran kullanıcının atayabileceği rolleri kabul eder; liste, kullanıcı oluşturma formundakiyle aynıdır. Bkz. [datatable.tr.md](datatable.tr.md).
+
+### Kayıtlı tablo görünümlerini paylaşma
+
+`saved-views.share`, kullanıcının kayıtlı bir tablo görünümünü ekiple paylaşmasını ve zaten paylaşılmış olanın üzerine yazmasını sağlar. Custom permission'dır; gönderilen config'te `system_admin` ve `admin` rollerinde vardır. Paylaşılan görünümleri görmek için yalnız tabloyu açan permission yeterlidir. Bkz. [datatable.tr.md](datatable.tr.md#paylaşma).
+
 ## Permission'ları Yeniden Üretme
 
 `database/seeders/_01_RolePermissionSeeder.php` şu işlemleri yapar:

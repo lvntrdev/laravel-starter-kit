@@ -147,6 +147,7 @@ class HandleInertiaRequests extends Middleware
                 'email_verification' => Features::enabled(Features::emailVerification()),
                 'two_factor' => Features::enabled(Features::twoFactorAuthentication()),
                 'password_reset' => Features::enabled(Features::resetPasswords()),
+                'passkeys' => Features::enabled(Features::passkeys()),
             ],
             'turnstile' => [
                 'enabled' => (bool) config('services.turnstile.enabled'),

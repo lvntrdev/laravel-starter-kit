@@ -26,10 +26,12 @@ This document is the command reference for the starter kit. Architectural notes 
 | `php artisan api-dock:export`             | Export API Dock artifacts for AI tools and OpenAPI consumers |
 | `php artisan sk:redact-activity-secrets`  | Irreversibly remove credentials from existing activity logs  |
 | `php artisan file-manager:purge-trash`    | Permanently delete old File Manager trash                    |
+| `php artisan datatable:purge-exports`     | Delete expired queued CSV export files                       |
+| `php artisan webhooks:purge`              | Delete old webhook delivery records                          |
 | `php artisan sk:storage-migrate`          | Move Media Library files between storage disks, or verify a disk |
 | `php artisan sk:storage-purge-source`     | Delete migrated files from the old disk (destructive)        |
 | `php artisan encryption:key`              | Generate a dedicated `DATA_ENCRYPTION_KEY`, preserving the old key |
-| `php artisan encryption:rekey`            | Re-encrypt settings and 2FA secrets onto the primary data-encryption key |
+| `php artisan encryption:rekey`            | Re-encrypt settings, 2FA and webhook secrets onto the primary data-encryption key |
 | `php artisan encryption:health`           | Report which key each encrypted value needs (read-only)      |
 
 ## `sk:doctor`
@@ -75,10 +77,13 @@ Checks (name → `--only` selector):
 | Missing Kit Dependencies | `missing-kit-dependencies` |
 | Backup Status          | `backup-status`          |
 | Definition Seeder      | `definition-seeder`      |
+| Failed Jobs            | `failed-jobs`            |
 
 `DefinitionSeederCheck` warns when a seeder still has the older `cleanRemovedRows()`, which would delete the lists customers created in Settings → Definitions on the next `db:seed`. See [definitions.md](definitions.md#seeding).
 
 `BackupStatusCheck` (`backup-status`) reports the age of the newest `spatie/laravel-backup` archive across `backup.backup.destination.disks`. It is OK when the package is not installed or the newest archive is fresh, and WARN when no `.zip` exists, the newest one is older than the maximum age, or a disk cannot be listed; it never fails.
+
+`FailedJobsCheck` (`failed-jobs`) warns when a queued job failed in the last 24 hours and is otherwise OK with the total number of failed jobs. It is OK with a note when `queue.failed.driver` is not `database-uuids` or `database`, and warns when the table is missing or cannot be read; it never fails. See [backups-and-failed-jobs.md](backups-and-failed-jobs.md#failed-jobs).
 
 `ActivityLogSecretsCheck` returns FAIL when an `activity_log` row still contains a password hash, token, or secret. That happens when the package was updated (which closes the leak for new rows immediately) without running `php artisan migrate`, so the historical rows were never cleaned. Back up the database and run `php artisan migrate` or `php artisan sk:redact-activity-secrets`; removal is irreversible. A missing activity-log table or a table without JSON payload columns is OK, an undecodable JSON payload is WARN, and a database error is WARN rather than a pass.
 
@@ -125,7 +130,7 @@ php artisan sk:install --modules=telescope,pulse
 - `--without-ai-skill` skips publishing the Lvntr Starter Kit AI skills entirely — both the Claude Code copies (`.claude/skills/`) and their Codex mirror (`.codex/skills/`). Useful when the consumer uses neither Claude Code nor Codex with the kit's skill bundle
 - `--without-eject` skips the default `User` and `Role` domain eject on a first install; the runtime stays in vendor and resolves via `class_alias`. Omit this flag to have `app/Domain/User/` and `app/Domain/Role/` created automatically. See [install.md](./install.md) for the ownership trade-off.
 - `--resume` resumes a previously interrupted install, skipping steps already checkpointed as completed. See [install.md](./install.md) for the full resume workflow.
-- `--modules=` selects optional observability recipes to `composer require` and wire up (`telescope`, `pulse`, `horizon`, `sentry`; comma-separated or repeatable). Left empty, you are prompted interactively in a TTY and skipped entirely under `--no-interaction` or a non-interactive session. An unrecognized key fails fast before anything is written. See [Optional Observability Recipes](./install.md#optional-observability-recipes) in install.md for the full recipe table and behavior.
+- `--modules=` selects optional recipes to `composer require` and wire up (`telescope`, `pulse`, `horizon`, `sentry`, `socialite`; comma-separated or repeatable). Left empty, you are prompted interactively in a TTY and skipped entirely under `--no-interaction` or a non-interactive session. An unrecognized key fails fast before anything is written. See [Optional Observability Recipes](./install.md#optional-observability-recipes) in install.md for the full recipe table and behavior. An app that is already installed adds `socialite` with `composer require laravel/socialite`.
 
 **It is a first-install command, not a repair tool.** Before the banner is printed, a fail-closed detection pass looks for kit schema tables and install-only paths; if it finds any without a matching hash registry, the command **stops before writing a single byte** and points at `sk:update`, `sk:publish --tag=<area>` or `--adopt`. An existing `.env` is never overwritten, on a first install or a re-run: missing `.env.example` keys are appended and first-install-only keys are seeded only where absent, and no other existing value is rewritten. On a first install, two values still at Laravel's default move to the kit's: `LOG_STACK=single` becomes `daily`, and `CACHE_STORE=database` becomes `redis` when Redis answers. `SESSION_DRIVER` stays `database`, because the session list and session revocation need it.
 
@@ -299,7 +304,7 @@ Core flags:
 
 | Flag | What it does |
 | ---- | ------------ |
-| `--fields="name:string,age:integer"` | Comma-separated `field:type` pairs. Available types: `string`, `integer`, `bigInteger`, `unsignedBigInteger`, `float`, `decimal`, `boolean`, `text`, `longText`, `json`, `date`, `dateTime`, `timestamp`. Omit to be prompted field-by-field. |
+| `--fields="name:string,age:integer"` | Comma-separated `field:type` pairs. Available types: `string`, `integer`, `bigInteger`, `unsignedBigInteger`, `float`, `decimal`, `boolean`, `text`, `longText`, `json`, `date`, `dateTime`, `timestamp`, `translatable`, `media`. Omit to be prompted field-by-field. |
 | `--id-type=id\|uuid\|ulid` | Primary key strategy. `id` (default) is an auto-increment bigint; `uuid`/`ulid` add the matching `HasUuids`/`HasUlids` concern and switch the migration's `id` column. Prompts interactively when omitted — skipped entirely with `--from-migration` (detected from the file). |
 | `--api` / `--no-api` | Force-generate or force-skip the API controller + routes. Prompts (default: yes) when neither is passed. |
 | `--admin` / `--no-admin` | Force-generate or force-skip the Admin controller + routes. Prompts (default: yes) when neither is passed. |
@@ -319,9 +324,50 @@ Opt-in flags (v2):
 | `--with-seeder` | Seeder |
 | `--with-test` | Feature test |
 | `--with-permissions` | Registers the resource (all abilities) in `config/permission-resources.php`, plus an EN display name — TR label and role assignment are left for you to fill in |
+| `--with-export` | CSV export for the datatable (see below) |
+| `--dry-run` | Lists the files without writing anything |
 | `--with-relations` | Relation scaffold (use together with `--relations`) |
-| `--with=<policy,factory,seeder,test,permissions,relations>` | Bulk syntax — any combination of the opt-ins above in a single flag; individual `--with-*` flags are additive on top of it |
+| `--with=<policy,factory,seeder,test,permissions,relations,export>` | Bulk syntax — any combination of the opt-ins above in a single flag; individual `--with-*` flags are additive on top of it |
 | `--relations="belongsTo:User,hasMany:Comment,morphTo:commentable"` | Relation definitions for the scaffold. Supported types: `belongsTo`, `hasMany`, `morphTo`. Passing `--relations=` implies `--with-relations` |
+
+### Relations and passwords
+
+| | Generated for `belongsTo:Customer` |
+| --- | --- |
+| Database | `customer_id`, with a foreign key to the related table |
+| Requests | required and `exists:`; `sometimes` in the API update |
+| DTO, model, Resource, factory | `customer_id`; the factory makes a related record |
+| Full Vue pages | a select that searches on the server; no table column |
+
+The select reads `{resource}.customers.options`, which needs the related resource's own permission (`customers.read`), so generate that module with `--with-permissions`; without the permission the select is refused. Generate the related module and run its migration first: the command then finds its key type, its table and the column that names a record (`name`, `title`, `label`, `email` or `code`). Without one the select shows ids, and a `TODO` in the controller marks the place to change. For `belongsTo:User` the select lists only the users the Users table would show; the request still accepts the id of any existing user, so add your own rule if that matters. With `--from-table` or `--from-migration` the column is used only if it already exists. A factory generated with `--with=factory` creates the related record too; the command warns when that model has no factory that fills its columns.
+
+`morphTo` adds a nullable `{name}_type` / `{name}_id` pair. Forms and requests never ask for it, because the type is a class name; set it in your code: `$comment->commentable()->associate($post)->save()`.
+
+A field named `password` gets a password input and a confirmation, is stored hashed, and is left unchanged when an edit sends it empty.
+
+### Translatable and media fields, export, dry run
+
+Field types `translatable` and `media` (`--fields="title:translatable,gallery:media"`):
+
+| | `translatable` | `media` |
+| --- | --- | --- |
+| Database | `json` column | no column; files are stored through Media Library |
+| Model | `HasTranslations`, `$translatable` | `HasMedia`, `HasMediaCollections`, raw `media` relation hidden |
+| Requests | primary content language required, others optional; `max:255` | `nullable`, `array`, `max:20`; each item is checked by `MediaItem` |
+| Resource | `title` (all languages, `Record<string, string>`), `title_current` (string) | `gallery?: number[]`, `gallery_media?: Array<{ id, name, url, size, mime_type }>` |
+| Full Vue pages | `FB.translatableText()` with `maxLength(255)`; the table shows `title_current`, searches every language and sorts by the text it shows | `FB.fileUpload().multiple()` with `deferExistingRemoval()`; no table column |
+
+In a request, a `media` key takes an array of ids (files to keep) and new files. `null` or `[]` removes all files; a missing key keeps them. Removed files are deleted when the record is saved, and a save that only changes files dispatches no `Updated` event. If a save fails, the record and its files stay as they were. In a domain with a media field no field can be named `media`, and a media field named `files` shares the File Manager's collection name. On MariaDB 10.7+ and PostgreSQL a media field needs `--id-type=uuid`, because the media table stores the owner in a uuid column; the command stops otherwise, and also while the media table has not been migrated yet.
+
+Default file limits: `jpg`, `jpeg`, `png`, `webp`, `pdf`; 10 MB per file (`10240` KB); 20 files. They are written into the generated `Store*Request` / `Update*Request` classes (Admin and API) and the `FB.fileUpload()` call in the form component; change them in both places. For a single file, use `.fileLimit(1)` in the form and `'max:1'` instead of `'max:20'` in the requests. The value stays an array.
+
+For a multi-line translatable input, change `FB.translatableText()` to `FB.translatableTextarea()` in the form and remove its `.maxLength(255)` call (the textarea builder has no such method); adjust `max:255` in the requests if the text can be longer.
+
+**`--with-export`** (same as `--with=export`) needs the Admin layer and `--vue=full`, and implies `--with-permissions`. It adds `export()` to the Admin controller, an `export` route (`{resource}.export`), `builder()` and `export()` on the datatable query, and `.exportable()` on the table, shown to users who have `{resource}.export`. A `password` field is left out of the table and the export. With `--no-vue-fields` the table and the export have only the id. No role receives the permission: assign it in `config/permission-resources.php`, then run `php artisan sk:seed-permissions`. If the resource is already registered without `export`, the command does not edit it and tells you what to add. For results above `export_max_rows`, see [Large exports (queue)](datatable.md#large-exports-queue); the generated `builder()` takes no user argument, so add one if rows must be limited per user.
+
+**`--dry-run`** lists the files the run would create, update or skip and writes nothing; add `-v` to print their contents. It does not ask for the final confirmation.
+
+In the interactive wizard, when you type the fields there and pass no `--with*` option or `--relations`, one extra question offers the opt-ins (`export` only with the Admin layer and full Vue pages). An unknown field type is generated as `string`, with a warning.
 
 Use it when you want the package conventions for actions, DTOs, queries, requests, routes, and Vue screens.
 
@@ -469,7 +515,7 @@ A default run: (1) resolves the current primary key (`DATA_ENCRYPTION_KEY`, or `
 
 ## `encryption:rekey`
 
-Re-encrypts settings and 2FA secrets onto the primary data-encryption key. Read the [server migration runbook](server-migration-runbook.md) before running this during a maintenance window.
+Re-encrypts settings, 2FA and webhook secrets onto the primary data-encryption key. Read the [server migration runbook](server-migration-runbook.md) before running this during a maintenance window.
 
 ```bash
 php artisan encryption:rekey
@@ -481,7 +527,7 @@ php artisan encryption:rekey --chunk=500
 | Flag | Purpose |
 | --- | --- |
 | `--dry-run` | Perform every decrypt attempt and print the summary without writing a single byte |
-| `--only=<surface>` | Limit the run to `settings` or `two-factor` (comma-separated to combine) |
+| `--only=<surface>` | Limit the run to `settings`, `two-factor` or `webhooks` (comma-separated to combine) |
 | `--chunk=<rows>` | Rows read, locked and rewritten per round trip (default 200, maximum 2000) |
 
 Each row is tried against every key in the resolution chain, in order. The first key that decrypts it re-encrypts and writes back with the primary key; a row already on the primary key is skipped with no write. A row that decrypts with **no** key is left byte-for-byte untouched, counted, and listed by identifier (`settings.key` / `users.id`) in the summary — it is never nulled, deleted, or overwritten.
@@ -514,6 +560,22 @@ The default is 7 days. The command only targets File Manager media (`collection_
 - `--chunk=<n>` (default 500, range 1–5000) rows are loaded per round trip and walked with `chunkById`, so the whole trash is never held in memory.
 - The run takes a **cache lock** (`starter-kit:file-manager:purge-trash`, 1 h TTL) so two schedulers — or an operator racing the cron — cannot hand the same rows to two `forceDelete()` calls. A second concurrent run warns and exits `0` without purging.
 - One failing item does not stop the run; the remaining items are still processed and the command **exits non-zero** when anything was left behind.
+
+## `datatable:purge-exports`
+
+Deletes [queued CSV export](datatable.md#large-exports-queue) files older than `starter-kit.datatable.export_retention_hours` (default 24) from `export_disk`, and prints the count. It takes no options and only touches the `datatable-exports/` folder. The shipped `routes/console.php` schedules it hourly, with `withoutOverlapping()`.
+
+```bash
+php artisan datatable:purge-exports
+```
+
+## `webhooks:purge`
+
+Deletes [webhook](webhooks.md) delivery records older than `starter-kit.webhooks.retention_days` (default 30, at least 1) and prints the count. It takes no options. The shipped `routes/console.php` schedules it daily, with `withoutOverlapping()`.
+
+```bash
+php artisan webhooks:purge
+```
 
 ## `sk:storage-migrate`
 

@@ -91,6 +91,8 @@ use Lvntr\StarterKit\Support\TranslatableQueryHelpers;
 // ['translations' => ['tr' => '...', 'en' => '...'], 'current' => '...']
 ```
 
+`php artisan make:sk-domain Product --fields="name:translatable"` bu kurulumu üretir (kolon, model, request kuralları, Resource anahtarları, form alanı). Bkz. [artisan-commands.tr.md](artisan-commands.tr.md#makesk-domain).
+
 ## Field Builder'lar
 
 ### `FB.translatableText()`
@@ -182,6 +184,7 @@ return DatatableQueryBuilder::for(Product::class)
 - `searchFilter('name', 'tr')` yalnız tek locale'de arar.
 - `localeSort('name')` `app()->getLocale()` değerine göre sıralar.
 - `localeSort('name', 'en')` sabit locale'e göre sıralar.
+- `currentSort('name')` `name_current` sıralama anahtarını ekler ve `resourceShape()`'in gösterdiği metne göre sıralar: aktif dil, sonra varsayılan içerik dili, sonra diğerleri.
 - `resourceShape($model, 'name')`, `translations` ile birlikte mevcut locale değerini döndürür.
 
 ## Ayarlar ile Etkileşim

@@ -85,6 +85,8 @@ function ecvCreateTables(): void
         $table->text('two_factor_secret')->nullable();
         $table->text('two_factor_recovery_codes')->nullable();
     });
+
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_100000_create_sk_webhook_tables.php')->up();
 }
 
 /**
@@ -210,7 +212,7 @@ afterEach(function (): void {
 |--------------------------------------------------------------------------
 */
 
-it('reports both surfaces as covered and kit-built when nothing overrides the encrypters', function (): void {
+it('reports every surface as covered and kit-built when nothing overrides the encrypters', function (): void {
     ecvCreateTables();
     ecvConfigureKeys();
 
@@ -224,7 +226,9 @@ it('reports both surfaces as covered and kit-built when nothing overrides the en
     expect(ecvCoverage($payload, 'settings')['status'])->toBe(EncrypterCoverage::STATUS_COVERED)
         ->and(ecvCoverage($payload, 'settings')['kit_built'])->toBeTrue()
         ->and(ecvCoverage($payload, 'two-factor')['status'])->toBe(EncrypterCoverage::STATUS_COVERED)
-        ->and(ecvCoverage($payload, 'two-factor')['kit_built'])->toBeTrue();
+        ->and(ecvCoverage($payload, 'two-factor')['kit_built'])->toBeTrue()
+        ->and(ecvCoverage($payload, 'webhooks')['status'])->toBe(EncrypterCoverage::STATUS_COVERED)
+        ->and(ecvCoverage($payload, 'webhooks')['kit_built'])->toBeTrue();
 });
 
 /*

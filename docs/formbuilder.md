@@ -356,10 +356,15 @@ When `deferExistingRemoval(true)` is set, the field submits an array mixing kept
 
 ```php
 // $request->validated('attachments') is an array of ids (kept) and UploadedFile instances (new)
-$user->syncMediaCollection('attachments', $request->validated('attachments'));
+if ($request->has('attachments')) {
+    // null means every file was removed
+    $user->syncMediaCollection('attachments', $request->validated('attachments') ?? []);
+}
 ```
 
 `syncMediaCollection()` deletes any media in the collection whose id is **not** in the submitted keep-list and attaches every `UploadedFile` in the array — so the array the frontend sends **is** the desired end state of the collection, not a diff.
+
+When the user removes every file of a `multiple` field, the form sends `null` (`FormData` cannot carry an empty array). The request rule therefore needs `nullable`, and `null` must be passed on as `[]`, as above. A request without the key leaves the files unchanged.
 
 ### Drag-and-drop
 
@@ -474,7 +479,7 @@ For readable messages, name the wildcard attribute in `lang/<locale>/validation.
 
 Supported: `inputText`, `inputNumber`, `inputOtp`, `inputMask`, `textarea`, `password`, `select`, `multiselect`, `radio`, `selectButton`, `checkboxGroup`, `checkbox`, `toggleButton`, `toggleSwitch`, `datePicker`, `colorSelector`.
 
-Not supported: `fileUpload`, `editor`, translatable fields, `title`, `section`, `slot`, nested repeaters. `addFields()` throws for them. Child selects can use static `options()` or a `definitionKey`; `optionsUrl` throws.
+Not supported: `fileUpload`, `editor`, translatable fields, `title`, `section`, `slot`, nested repeaters. `addFields()` throws for them. Child selects can use static `options()` or a `definitionKey`; `optionsUrl` and `remoteSearch` throw.
 
 ## Title Icons
 
@@ -592,7 +597,8 @@ Select fields can get options from:
 
 - `options([...])` for static arrays
 - `definitionOptions('userStatus')` for authenticated `/definitions` records
-- `optionsUrl(...)` for remote dynamic options
+- `optionsUrl(...)` for remote dynamic options, loaded whole
+- `remoteSearch(...)` for large tables, searched on the server while the user types
 
 `enumOptions(...)` is still available as a deprecated alias for backwards compatibility, but new code should prefer `definitionOptions(...)`.
 
@@ -682,6 +688,105 @@ FB.select()
 
 The `team` select is disabled until a department is chosen. Once selected, teams are fetched from the API filtered by department.
 
+## Searching Large Tables (`remoteSearch`)
+
+`optionsUrl` downloads every option. For a table with thousands of rows use `remoteSearch` on a `select` or `multiselect`:
+
+```ts
+FB.select().key('customer_id').remoteSearch('/admin/customers/options');
+
+FB.multiselect()
+    .key('contact_ids')
+    .remoteSearch((values) => (values.customer_id ? `/admin/contacts/options?customer=${values.customer_id}` : null));
+```
+
+- Nothing is listed until the select is opened. Typing then sends `?q=<text>&limit=20`, 300 ms after the last key.
+- Labels of values the form already holds are read with `?ids[]=<value>`. A value the endpoint does not return is shown as is.
+- The function form works like `optionsUrl`: `null` disables the field, and a changed URL clears its value.
+- `optionLabel()` / `optionValue()` apply. Labels are shown as the server sent them, without translation.
+
+`RemoteOptions` answers both requests:
+
+```php
+use Lvntr\StarterKit\Http\Responses\RemoteOptions;
+
+// Route name: customers.options → requires `customers.read`
+public function options(Request $request)
+{
+    return to_api(RemoteOptions::from(
+        Customer::query()->visibleTo($request->user())->orderBy('name'),
+        search: ['name', 'email'],
+        label: 'name', // or fn (Customer $c) => "{$c->code} · {$c->name}"
+    ));
+}
+```
+
+Pass a query that is already limited to what the user may see. Search and `?ids[]=` both run on that query, so a record outside it cannot be named by its id. `q` is limited to 100 characters, `limit` to 50 and `ids` to 100. The value defaults to `id`; use the `value:` argument for another column.
+
+## Multi-step forms
+
+`FB.wizard()` splits a long form into steps. The same `<SkForm :config>` renders it: a step bar, **Previous** / **Next** buttons, and one save request with every field. It takes the `FB.form()` options; fields are added through `FB.step(title).addFields(...)` and `addSteps(...)`.
+
+```vue
+<script setup lang="ts">
+    import { FB } from '@lvntr/components/FormBuilder/core';
+    import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
+
+    const props = defineProps<{ id?: string }>();
+
+    const formConfig = FB.wizard()
+        .resource({
+            store: '/admin/products',
+            update: `/admin/products/${props.id}`,
+            data: `/admin/products/${props.id}/data`,
+            key: 'product',
+            id: props.id,
+        })
+        .addSteps(
+            FB.step('product.steps.general')
+                .key('general')
+                .addFields(FB.inputText().key('name'), FB.select().key('status').definitionOptions('productStatus')),
+            FB.step('product.steps.price')
+                .key('price')
+                .subtitle('product.steps.price_help')
+                .addFields(FB.inputNumber().key('price')),
+            FB.step('product.steps.files')
+                .key('files')
+                .addFields(FB.fileUpload().key('cover')),
+        )
+        .build();
+</script>
+
+<template>
+    <SkForm :config="formConfig" />
+</template>
+```
+
+- `FB.step()` takes a title (translation key). `.subtitle()` adds a short text above the fields. `.key()` names the step, the value `activeStep` reports; without it the key is `__step_1`, `__step_2`, and so on.
+- `build()` throws when there is no step, when neither `submit()` nor `resource()` is called, or when a step key or field key repeats. `addFields()` on the form itself throws.
+
+**Checking a step.** **Next** sends the current values (without files) to the submit URL with the headers `Precognition: true` and `Precognition-Validate-Only`, listing the visible fields of the step. The route runs its own validation, the controller does not run and nothing is saved. Errors of the step are shown and the form stays; errors of other steps do not hold it back. If the check gets no answer from the validator, an error toast is shown and the form stays. The kit adds Laravel's `HandlePrecognitiveRequests` middleware to the matched route, so you do not add it yourself.
+
+**Create and edit.** The method decides the mode: `put` / `patch` is edit, `post` is create.
+
+- Create: the save button is only on the last step. The step bar opens the current, earlier and already visited steps.
+- Edit: every step is open and the form can be saved from any step.
+- Without the `.permission()` ability the steps can be browsed freely, nothing is checked and there is no save button.
+- When the save fails, the first step with an error is opened.
+- With `hideSubmit()` the last step saves only through a submit button you add, or through the exposed `submit()`.
+
+**Skipped steps.** A step with no visible field (`visible()`, `hidden()`) is left out of the step bar and the remaining steps are renumbered.
+
+**Without step checks.** `.validateSteps(false)` makes **Next** only move; every error appears on save.
+
+**Limits.**
+
+- Rules must live in a FormRequest to be checked per step. Validation written inside the controller runs only on save.
+- File fields and `FB.slot()` content are checked on save.
+- Each check counts toward the route's rate limit.
+- A route protected by Turnstile needs `.validateSteps(false)`: a check would use up the token.
+- A route that excludes the precognition middleware is not protected: the check would reach the controller.
+
 ## Form-Level Permission Guard
 
 Use `.permission()` to restrict a form to users who hold a specific ability:
@@ -734,3 +839,4 @@ Keep field definitions close to the page or tab that owns the form. Use domain A
 - `reload()` — re-fetches `dataUrl` on demand, with the same loading-state and error-toast semantics as the mount-time load. No-op when the form has no `dataUrl`. Use this instead of `.reloadOnDataUrlChange()` when you want an explicit refresh trigger (a "Refresh" button, a sibling save event) rather than an automatic refetch whenever the URL prop changes.
 - `processing`, `isDirty`, `dataLoading`, `remoteData`, `currentValues` — reactive state mirrors for a host-rendered action bar or status indicator.
 - `setValue(key, value)` — programmatically sets a single field's value.
+- `next()`, `previous()`, `activeStep` (step key), `isLastStep` — [multi-step forms](#multi-step-forms), for a host that renders its own action bar. `next()` runs the step check first.

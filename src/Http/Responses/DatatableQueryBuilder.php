@@ -3,6 +3,7 @@
 namespace Lvntr\StarterKit\Http\Responses;
 
 use Carbon\Carbon;
+use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,6 +41,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DatatableQueryBuilder
 {
+    /** Rows loaded and written per step of a CSV export. */
+    private const EXPORT_CHUNK_SIZE = 500;
+
     /** @var class-string<Model>|Builder<covariant Model> */
     private string|Builder $subject;
 
@@ -205,7 +209,8 @@ class DatatableQueryBuilder
             $value = implode(QueryBuilderRequest::getFilterArrayValueDelimiter(), Arr::flatten($value));
         }
 
-        $words = array_filter(explode(' ', trim((string) $value)));
+        // Not a bare array_filter(): it would also drop the word "0".
+        $words = array_filter(explode(' ', trim((string) $value)), static fn (string $word): bool => $word !== '');
 
         $query->where(function (Builder $outer) use ($words, $fields): void {
             foreach ($words as $word) {
@@ -317,6 +322,7 @@ class DatatableQueryBuilder
             'data' => $this->columns !== [] ? $this->shapeItems($items) : $items,
             'total' => $paginator->total(),
             'export_max_rows' => $this->exportMaxRows(),
+            'export_queued_max_rows' => $this->exportQueuedMaxRows(),
             'per_page' => $paginator->perPage(),
             'current_page' => $paginator->currentPage(),
             'last_page' => $paginator->lastPage(),
@@ -350,6 +356,71 @@ class DatatableQueryBuilder
      */
     public function export(string $basename): StreamedResponse
     {
+        $export = $this->prepareExport($basename, $this->exportMaxRows());
+
+        $filename = "{$basename}-".now($export['timezone'])->format('Y-m-d_His').'.csv';
+
+        return response()->streamDownload(function () use ($export): void {
+            $out = fopen('php://output', 'w');
+
+            $this->writeExport($out, $export);
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    /**
+     * Write the same CSV as export() to an open stream, for the queued export job.
+     *
+     * Reads the current request exactly like export() does, but is capped by
+     * `starter-kit.datatable.export_queued_max_rows`. The stream stays open and is
+     * not rewound: it belongs to the caller.
+     *
+     * @internal
+     *
+     * @param  resource  $stream
+     * @param  (Closure(): mixed)|null  $afterChunk  runs after every written chunk
+     * @return int number of rows written; below the audit entry's `rows` when some were deleted meanwhile
+     *
+     * @throws LogicException when columns() was never configured
+     * @throws ApiException 422 when the result exceeds the queued cap
+     */
+    public function exportTo($stream, string $basename, ?Closure $afterChunk = null): int
+    {
+        $export = $this->prepareExport($basename, $this->exportQueuedMaxRows(), ['queued' => true]);
+
+        return $this->writeExport($stream, $export, $afterChunk);
+    }
+
+    /**
+     * Fail now, in the request, on what would otherwise only fail in the export job:
+     * an invalid filter/sort or a result above the queued cap. Writes no audit entry —
+     * exportTo() does, once the export really runs.
+     *
+     * @internal
+     *
+     * @throws ApiException 422 when the result exceeds `starter-kit.datatable.export_queued_max_rows`
+     */
+    public function assertQueueable(): void
+    {
+        // The count paginate() uses, so it agrees with the `total` the table shows.
+        $count = $this->buildQuery()->getEloquentBuilder()->toBase()->getCountForPagination();
+
+        $this->assertExportSize($count, $this->exportQueuedMaxRows());
+    }
+
+    /**
+     * Everything of an export that can fail, up to and including the audit entry.
+     *
+     * @param  array<string, mixed>  $auditProperties  added to the audit entry
+     * @return array{query: Builder<covariant Model>, keyColumn: string, ids: array<int, mixed>, columns: list<array{key: string, label?: string, sortable?: bool, visible?: bool, locked?: bool, definition?: string}>, headers: list<string>, delimiter: string, timezone: string}
+     */
+    private function prepareExport(string $basename, int $max, array $auditProperties = []): array
+    {
         if ($this->columns === []) {
             throw new LogicException('DatatableQueryBuilder::export() requires columns() to be configured.');
         }
@@ -364,18 +435,14 @@ class DatatableQueryBuilder
         // Freeze the exported set up front: the ordered key list is read ONCE and
         // the rows are then loaded by key, chunk by chunk. Offset paging (lazy())
         // would shift under concurrent inserts/deletes and duplicate or skip rows.
-        $max = $this->exportMaxRows();
         $ids = (clone $query)->toBase()->limit($max + 1)->pluck($keyColumn)->all();
         $count = count($ids);
 
-        if ($count > $max) {
-            throw ApiException::unprocessable(__('sk-datatable.export_limit_exceeded', ['max' => $max]));
-        }
+        $this->assertExportSize($count, $max);
 
         $this->definitionLabels = [];
 
         $columns = $this->exportColumns();
-        $keys = array_column($columns, 'key');
         $headers = array_map(fn (array $column) => $this->exportHeader($column), $columns);
         $delimiter = $this->exportDelimiter();
         $timezone = resolve_display_timezone();
@@ -387,55 +454,86 @@ class DatatableQueryBuilder
                 'resource' => $basename,
                 'rows' => $count,
                 'filters' => request()->input('filter', []),
-                'columns' => $keys,
+                'columns' => array_column($columns, 'key'),
+                ...$auditProperties,
             ])
             ->log('datatable.export');
 
-        $filename = "{$basename}-".now($timezone)->format('Y-m-d_His').'.csv';
+        return [
+            'query' => $query,
+            'keyColumn' => $keyColumn,
+            'ids' => $ids,
+            'columns' => $columns,
+            'headers' => $headers,
+            'delimiter' => $delimiter,
+            'timezone' => $timezone,
+        ];
+    }
 
-        return response()->streamDownload(function () use ($query, $keyColumn, $ids, $columns, $headers, $delimiter, $timezone): void {
-            $out = fopen('php://output', 'w');
+    /**
+     * Write BOM, header and rows of a prepared export. Leaves the stream open.
+     *
+     * @param  resource  $stream
+     * @param  array{query: Builder<covariant Model>, keyColumn: string, ids: array<int, mixed>, columns: list<array{key: string, label?: string, sortable?: bool, visible?: bool, locked?: bool, definition?: string}>, headers: list<string>, delimiter: string, timezone: string}  $export
+     * @param  (Closure(): mixed)|null  $afterChunk
+     */
+    private function writeExport($stream, array $export, ?Closure $afterChunk = null): int
+    {
+        $written = 0;
+        ['query' => $query, 'keyColumn' => $keyColumn, 'columns' => $columns, 'delimiter' => $delimiter, 'timezone' => $timezone] = $export;
 
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, $headers, $delimiter, '"', '');
+        fwrite($stream, "\xEF\xBB\xBF");
+        fputcsv($stream, $export['headers'], $delimiter, '"', '');
 
-            foreach (array_chunk($ids, 500) as $chunk) {
-                // Rows deleted since the key list was read simply drop out; the rest
-                // keep the key list's order regardless of what changed meanwhile.
-                $position = array_flip(array_map('strval', $chunk));
-                $models = (clone $query)->whereIn($keyColumn, $chunk)->get()
-                    ->sortBy(fn (Model $model) => $position[(string) $model->getKey()] ?? PHP_INT_MAX)
-                    ->values();
-                $items = $this->resourceClass
-                    ? $this->resourceClass::collection($models)->resolve()
-                    : $models->map(fn (Model $item) => $item->toArray())->all();
+        foreach (array_chunk($export['ids'], self::EXPORT_CHUNK_SIZE) as $chunk) {
+            // Rows deleted since the key list was read simply drop out; the rest
+            // keep the key list's order regardless of what changed meanwhile.
+            $position = array_flip(array_map('strval', $chunk));
+            $models = (clone $query)->whereIn($keyColumn, $chunk)->get()
+                ->sortBy(fn (Model $model) => $position[(string) $model->getKey()] ?? PHP_INT_MAX)
+                ->values();
+            $items = $this->resourceClass
+                ? $this->resourceClass::collection($models)->resolve()
+                : $models->map(fn (Model $item) => $item->toArray())->all();
 
-                // JSON round-trip = exactly what the table receives: nested resources,
-                // enums and Arrayable values become plain arrays/scalars. Dates become
-                // ISO strings, which exportScalar() renders in the display timezone.
-                $items = (array) json_decode((string) json_encode($items, JSON_INVALID_UTF8_SUBSTITUTE), true);
+            // JSON round-trip = exactly what the table receives: nested resources,
+            // enums and Arrayable values become plain arrays/scalars. Dates become
+            // ISO strings, which exportScalar() renders in the display timezone.
+            $items = (array) json_decode((string) json_encode($items, JSON_INVALID_UTF8_SUBSTITUTE), true);
 
-                foreach ($items as $row) {
-                    $cells = array_map(
-                        fn (array $column) => $this->exportCell(data_get($row, $column['key']), $column, $timezone),
-                        $columns,
-                    );
+            foreach ($items as $row) {
+                $cells = array_map(
+                    fn (array $column) => $this->exportCell(data_get($row, $column['key']), $column, $timezone),
+                    $columns,
+                );
 
-                    fputcsv($out, $cells, $delimiter, '"', '');
-                }
+                fputcsv($stream, $cells, $delimiter, '"', '');
+                $written++;
             }
 
-            fclose($out);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'no-store',
-        ]);
+            if ($afterChunk !== null) {
+                $afterChunk();
+            }
+        }
+
+        return $written;
+    }
+
+    private function assertExportSize(int $count, int $max): void
+    {
+        if ($count > $max) {
+            throw ApiException::unprocessable(__('sk-datatable.export_limit_exceeded', ['max' => $max]));
+        }
     }
 
     private function exportMaxRows(): int
     {
         return (int) (config('starter-kit.datatable.export_max_rows') ?? 10000);
+    }
+
+    private function exportQueuedMaxRows(): int
+    {
+        return (int) (config('starter-kit.datatable.export_queued_max_rows') ?? 100000);
     }
 
     /**

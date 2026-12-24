@@ -19,6 +19,8 @@ Starter kit, PrimeVue üzerine kurulu tekrar kullanılabilir bir UI yardımcı s
 - `ToggleFeatureCard`
 - `SkPageLoader`
 - `TurnstileWidget`
+- `SkSystemBanner` ([Ayarlar > Duyuru](settings.tr.md#duyuru) ile yayınlanan duyuru; `AdminLayout.vue` içindedir, prop almaz)
+- dashboard widget'ları: `SkStatCard`, `SkSparkline`, `SkLineChart`, `SkDonutChart`, `SkActivityList`
 - skeleton yardımcıları: `PageLoading`, `SkeletonBox`, `SkeletonCard`, `SkeletonTable`, `SkeletonText`
 - medya odaklı akışlar için `FileManager` bileşeni
 
@@ -441,6 +443,54 @@ Props:
 - `loadFailed: Ref<boolean>` — sağlayıcı scripti yüklenemezse `true`
 
 Widget yalnızca `page.props.turnstile.enabled` `true` olduğunda render edilir. Bot koruması uygulama ayarlarından devre dışıysa bileşen hiçbir şey render etmez. Aktif sağlayıcının scripti (Cloudflare veya Google) mount'ta tembel yüklenir ve aynı sayfadaki widget örnekleri arasında paylaşılır.
+
+## Dashboard Widget'ları
+
+Dashboard'lar için beş bileşen, `@lvntr/components/ui/widgets/` altında. Grafik kütüphanesi istemezler. Gelen `Admin/Dashboard/Index.vue` bunları demo veriyle kullanır.
+
+```vue
+<script setup lang="ts">
+    import SkCard from '@lvntr/components/ui/SkCard.vue';
+    import SkLineChart from '@lvntr/components/ui/widgets/SkLineChart.vue';
+    import SkStatCard from '@lvntr/components/ui/widgets/SkStatCard.vue';
+
+    const money = (value: number) => `$${value}K`;
+</script>
+
+<template>
+    <SkStatCard
+        :label="$t('dashboard.orders')"
+        :value="1284"
+        delta="+12.4%"
+        trend="up"
+        icon="pi pi-shopping-cart"
+        color="emerald"
+        :spark="[22, 28, 26, 32, 38]"
+    />
+
+    <SkCard :title="$t('dashboard.revenue')">
+        <SkLineChart
+            :label="$t('dashboard.revenue')"
+            :labels="['Oca', 'Şub', 'Mar']"
+            :series="[
+                { label: '2026', values: [38, 52, null] },
+                { label: '2025', values: [28, 36, 42], muted: true },
+            ]"
+            :format="money"
+        />
+    </SkCard>
+</template>
+```
+
+- `SkStatCard`: kart içinde tek sayı. `label`, `value` (sayı etkin dile göre biçimlenir, metin olduğu gibi yazılır), `delta`, `trend` (`up` / `down` / `flat`), `lowerIsBetter` (düşüş iyidir, örn. iadeler), `icon`, `color`, `spark`.
+- `SkSparkline`: yalnızca küçük çizgi. `values`, `color`, `label` (ekran okuyucu için; verilmezse çizgi süs sayılır).
+- `SkLineChart`: her seri için bir çizgi; eksen sıfırı hep içerir. `label`, `labels`, `series` (`{ label, values, color?, muted? }`), `format`. `null` boşluk bırakır, `muted` kesikli karşılaştırma çizgisi çizer. Bir noktanın değerleri fareyle, dokunarak veya ok tuşlarıyla görünür.
+- `SkDonutChart`: bütünün parçaları ve açıklama listesi. `segments` (`{ label, value, color? }`), `totalLabel`, `format`. Negatif değerler sıfır sayılır.
+- `SkActivityList`: `items` (`{ icon, text, actor?, target?, time?, color?, id? }`). `#text="{ item }"` slot'u cümlenin yerine geçer; örneğin link veya başka söz dizimi için.
+
+`color` şunlardan biridir: `primary`, `indigo`, `amber`, `sky`, `rose`, `emerald`, `violet`, `gray`. Vermezseniz çizgi ve halka renkleri sıraya göre atanır; yedinciden sonrası gridir, küçük parçaları "Diğer" altında toplayın.
+
+`SkLineChart`, `SkDonutChart` ve `SkActivityList` kart çizmez; bir `SkCard` içine koyun. Veri yoksa `sk-common.no_records` metnini gösterirler.
 
 ## Öneri
 

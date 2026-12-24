@@ -211,7 +211,7 @@ describe('TranslatableInput — per-locale error display', () => {
             global: globalConfig,
         });
 
-        const errors = wrapper.findAll('small.text-red-500');
+        const errors = wrapper.findAll('small.text-red-600');
         expect(errors.length).toBeGreaterThanOrEqual(1);
 
         const texts = errors.map((e) => e.text());
@@ -243,7 +243,7 @@ describe('TranslatableInput — per-locale error display', () => {
             global: globalConfig,
         });
 
-        const errors = wrapper.findAll('small.text-red-500');
+        const errors = wrapper.findAll('small.text-red-600');
         expect(errors).toHaveLength(0);
     });
 });

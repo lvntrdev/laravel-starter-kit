@@ -9,6 +9,7 @@ use App\Domain\Session\Queries\UserSessionsQuery;
 use App\Http\Requests\DestroySessionsRequest;
 use App\Http\Requests\UploadAvatarRequest;
 use App\Http\Responses\ApiResponse;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Laravel\Fortify\Features;
+use Laravel\Passkeys\Passkey;
 use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
 
 /**
@@ -44,7 +47,31 @@ class ProfileController extends Controller
             'twoFactorConfirmedAt' => $user->two_factor_confirmed_at
                 ? Carbon::parse($user->two_factor_confirmed_at)->toIso8601String()
                 : null,
+            'passkeys' => Features::enabled(Features::passkeys()) ? $this->passkeys($user) : null,
         ]);
+    }
+
+    /**
+     * The user's passkeys, newest first. Fields are picked by hand: the model
+     * does not hide `credential`, so it must never be serialized to the page.
+     *
+     * @return list<array{id: int, name: string, authenticator: string|null, created_at: string|null, last_used_at: string|null}>
+     */
+    private function passkeys(User $user): array
+    {
+        return $user->passkeys()
+            ->latest()
+            ->latest('id')
+            ->get()
+            ->map(fn (Passkey $passkey): array => [
+                'id' => $passkey->id,
+                'name' => $passkey->name,
+                'authenticator' => $passkey->authenticator,
+                'created_at' => $passkey->created_at?->toIso8601String(),
+                'last_used_at' => $passkey->last_used_at?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

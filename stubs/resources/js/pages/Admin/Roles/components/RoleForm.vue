@@ -491,7 +491,7 @@
 
               <small
                 v-if="form.errors.permissions"
-                class="text-red-500 mt-1 block px-6 pb-2"
+                class="text-red-600 dark:text-red-400 mt-1 block px-6 pb-2"
               >
                 {{ form.errors.permissions }}
               </small>

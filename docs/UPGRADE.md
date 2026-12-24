@@ -6,7 +6,30 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ## v13.11.3 → v13.12.0 — Record search, live notifications, managed definitions
 
-Run `php artisan migrate`: two columns on `definitions` and the `notification_opt_outs` table are added.
+Run `php artisan migrate`: two columns on `definitions` and the `notification_opt_outs`, `passkeys`, `sk_social_accounts`, `sk_datatable_views` and `sk_datatable_view_defaults` tables are added.
+
+**Sharing saved table views — add the permission.** `sk:update` does not write `config/permission-resources.php`. Add `saved-views.share` to your file and seed; until then only `system_admin` can share.
+
+```php
+// config/permission-resources.php
+'custom_permissions' => [
+    // ...
+    'saved-views.share',
+],
+
+'role_permissions' => [
+    'admin' => [
+        // ...
+        'saved-views.share',
+    ],
+],
+```
+
+```bash
+php artisan sk:seed-permissions
+```
+
+For the label in the role form, also copy the `saved-views` entries of `permission_groups` and `display_names.resources`, and `display_names.abilities.share`, from the shipped config. See [datatable.md](datatable.md#views-in-the-account).
 
 **`database/seeders/_02_DefinitionSeeder.php` (stub) — act before anyone uses Settings → Definitions.** The older seeder soft-deletes every key missing from its own array, so the next `db:seed` would remove the lists customers create in the panel. You have probably edited this file, so `sk:update` keeps your copy, and `sk:doctor` warns about it. Keep your `definitions()` array, delete `cleanRemovedRows()`, and replace `run()`:
 
@@ -27,13 +50,190 @@ private function starters(): array
 
 All existing lists start as system lists. To let customers manage one, move its key from `definitions()` to `starters()` and run the seeder.
 
+**Check these if they apply to your app:**
+
+- **File fields with `.multiple().deferExistingRemoval()`:** removing every file now sends `null` for the field. Before, nothing was sent and the server deleted nothing. Add `nullable` to the rule and pass `null` on as `[]`, but only when the key is present:
+
+```php
+'attachments' => ['nullable', 'array'],
+
+if ($request->has('attachments')) {
+    $user->syncMediaCollection('attachments', $request->validated('attachments') ?? []);
+}
+```
+
+- **`make:sk-domain` wizard:** when you type the fields at a terminal and pass no `--with*` option or `--relations`, it asks one more question (optional extras). Runs with piped answers or `--no-interaction` are not asked.
+- **A module you generated with a `password` field stores it as plain text.** Only new modules are fixed. In your module:
+  1. Add `protected function casts(): array { return ['password' => 'hashed']; }` to the model.
+  2. In its `Update…Action`, after `$data = $dto->toArray();`, leave an unchanged password alone:
+
+     ```php
+     if ($data['password'] === $model->password) {
+         unset($data['password']);
+     }
+     ```
+  3. Hash the stored values once, in a migration (`accounts` is your table; this cannot be undone):
+
+     ```php
+     DB::table('accounts')->orderBy('id')->each(function (object $row): void {
+         if ($row->password !== null && ! Hash::isHashed($row->password)) {
+             DB::table('accounts')->where('id', $row->id)->update(['password' => Hash::make($row->password)]);
+         }
+     });
+     ```
+  4. Add `FB.password().key('password_confirmation')` to the form.
+- **A module you generated with `belongsTo` cannot save records** until the foreign key is in the model's `$fillable`, the DTO, the requests and the form. Generate the same module in a scratch project and copy those lines.
+
 The rest is optional:
 
+- **Backups and Failed jobs tabs.** Both appear in Settings for `system_admin` after the package update and `npm run build`; no migration or permission is needed. Backups needs `spatie/laravel-backup` and a queue worker; see `docs/backups-and-failed-jobs.md`. An app that ejected Settings (`sk:eject Settings`) keeps its own copy: add the `backups` and `failed_jobs` items to `settingsTabs.ts`, their slots to Settings `Index.vue`, and copy `BackupsTab.vue`, `FailedJobsTab.vue`, `FailedJobDetail.vue` and `failedJobs.ts` into `Settings/components/`. Update the package first: `BackupsTab.vue` imports the library's new `SkPasswordConfirm`.
+- **Maintenance Mode tab.** Appears in Settings for `system_admin` after the package update and `npm run build`; no migration or permission is needed. The fixed warning during maintenance uses the announcement banner, so it needs the same line in a customised `AdminLayout.vue` (see **Announcement banner** below). An app that ejected Settings adds the `maintenance` item to `settingsTabs.ts`, its slot to Settings `Index.vue`, and copies `MaintenanceTab.vue` into `Settings/components/`.
 - **Live notifications.** An app that already has Reverb adds `connectNotifications(() => echo())` to `resources/js/app.ts` and `broadcast` to the notification's `via()`; see `docs/notifications.md`.
 - **Preferences tab.** `resources/js/pages/Profile/Index.vue` (stub) has a new `notifications` tab. In a customised copy, add the tab and `<SkNotificationPreferences />`. It shows once you register a type with `NotificationTypes::register()`.
 - **Cmd+K record search** works without changes. Add your own record types with `GlobalSearch::register()`; see `docs/composables.md`.
 - **Editor images.** New images from the shared `global` file manager are saved as `/file-manager/embed/{uuid}`, without a domain and readable without sign-in. Prefix the app URL where you send editor content by email or show it on another host. To keep the old behaviour, set `file-manager.embed.enabled` to `false`; see `docs/file-manager.md`.
 - An app that replaced the notification routes (`routes/web/notification-route.php`) adds the two `preferences` routes.
+- **Queued CSV export** needs a queue worker, `retry_after` above 600 seconds and a private disk shared by web and worker; see `docs/datatable.md`. An app that customised these files adds one line to each:
+  - `routes/console.php`: `Schedule::command('datatable:purge-exports')->hourly()->withoutOverlapping();`. Without it, old files are removed only when the next export runs.
+  - `resources/js/pages/Admin/Users/Index.vue`: `.exportable(can('users.export') && exportRoute ? exportRoute.url() : null, { queue: 'users' })`
+
+**CSV import.** The Users table can create users from a CSV file; see `docs/datatable.md`.
+
+- An app that customised `resources/js/pages/Admin/Users/Index.vue` adds one line to the table builder: `.importable(can('users.import') && can('users.create') ? 'users' : null)`
+- An app with its own copy of the composables (`sk:publish --tag=composables`) updates `resources/js/composables/useApi.ts`: a `FormData` payload must be sent as is, without a `Content-Type` header. The old copy turns it into `{}`, and every import fails with a missing file error.
+- Imported users get no known password. They sign in through "Forgot password?" on the login page. While password reset is switched off in Settings, an admin sets the password in the user form.
+- `UserCreated` is now dispatched after the database commit. Outside a transaction it is sent at once, as before.
+- An app that ejected the User domain keeps its own event: add `implements ShouldDispatchAfterCommit` (`Illuminate\Contracts\Events\ShouldDispatchAfterCommit`) to `app/Domain/User/Events/UserCreated.php`. Without it, listeners run even when an import is rolled back.
+
+**Package updates.** The kit now needs `laravel/fortify` 1.45 or newer, so update with `composer update lvntr/laravel-starter-kit -W`. Then run `composer audit`. If it still lists `league/commonmark` or `phpseclib/phpseclib`, run `composer update league/commonmark phpseclib/phpseclib`. Confirming a password is now limited to 6 attempts per minute; to change it, set `fortify.limiters.confirm-password`.
+
+**Login attempt limit (security).** Invisible characters in the email could be used to get around the per-account limit. The API login is fixed by the package update. The web login limit is in `app/Providers/FortifyServiceProvider.php`: `sk:update` keeps an edited copy, so replace its `login` limiter by hand:
+
+```php
+use Lvntr\StarterKit\Support\LoginThrottleKey;
+
+RateLimiter::for('login', function (Request $request) {
+    $account = LoginThrottleKey::for('email', $request->input(Fortify::username()));
+    $ip = (string) $request->ip();
+
+    return [
+        Limit::perMinute(10)->by('ip:'.$ip),
+        Limit::perMinute(5)->by('email-ip:'.$account.'|'.$ip),
+        Limit::perMinute(3)->by('email:'.$account),
+    ];
+});
+```
+
+**Passkey sign-in (off by default).** After the package update, run `php artisan sk:update`, `npm install` and `npm run build`. Details: `docs/auth.md`.
+
+- **An app that enabled passkeys by hand** must turn on **Sign in with a passkey** in Settings → Security, or passkey sign-in stops working. An own `Passkeys::authorizeLoginUsing()` call replaces the kit's active-user check.
+- **An ejected `app/Domain/User/Actions/UpdateUserAction.php`:** import the package's `RevokeUserAccessAction`, because an ejected copy does not know the new argument and would throw after the password is saved. Then remove `! $revoked` from the password condition and pass `dropLoginMethods: ! $editsSelf`. **Until then, a password set by an admin leaves the user's passkeys and linked social accounts in place.** If your copy already imports the package's class, only two cases are wrong: changing your own password on the Users screen deletes your own passkeys and linked social accounts, and deactivating a user while setting a new password keeps theirs.
+
+```php
+use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;
+
+if ($passwordChanged) {
+    $this->revokeAccess->executeForCredentialRotation(
+        $user,
+        RevokeUserAccessAction::TRIGGER_PASSWORD_CHANGED,
+        $editsSelf && request()->hasSession() ? request()->session()->getId() : null,
+        dropLoginMethods: ! $editsSelf,
+    );
+}
+```
+
+- A subclass of `RevokeUserAccessAction` that overrides `executeForCredentialRotation()` adds the parameter `bool $dropLoginMethods = true`, or PHP stops with a fatal error.
+
+An edited copy of the files below is kept by `sk:update`; port the lines by hand. The full versions are under `vendor/lvntr/laravel-starter-kit/stubs/`.
+
+- `app/Models/User.php`: implement `Laravel\Fortify\Contracts\PasskeyUser`, use the `Laravel\Fortify\PasskeyAuthenticatable` trait, and add the method below (the trait reads a `name` column, which the kit's model does not have):
+
+```php
+public function getPasskeyDisplayName(): string
+{
+    return trim($this->full_name) ?: $this->email;
+}
+```
+
+- `app/Http/Controllers/ProfileController.php`: import `App\Models\User`, `Laravel\Fortify\Features` and `Laravel\Passkeys\Passkey`, then add:
+
+```php
+// in the Inertia::render() props
+'passkeys' => Features::enabled(Features::passkeys()) ? $this->passkeys($user) : null,
+
+private function passkeys(User $user): array
+{
+    // Pick the fields by hand: the model does not hide `credential`.
+    return $user->passkeys()->latest()->latest('id')->get()
+        ->map(fn (Passkey $passkey): array => [
+            'id' => $passkey->id,
+            'name' => $passkey->name,
+            'authenticator' => $passkey->authenticator,
+            'created_at' => $passkey->created_at?->toIso8601String(),
+            'last_used_at' => $passkey->last_used_at?->toIso8601String(),
+        ])->values()->all();
+}
+```
+
+- `app/Http/Middleware/HandleInertiaRequests.php`, in `features`: `'passkeys' => Features::enabled(Features::passkeys()),`
+- `resources/js/pages/Auth/Login.vue`: copy the `// ── Passkey sign-in` script block with its imports, and the `<!-- Passkey -->` template block.
+- `resources/js/pages/Profile/Index.vue`: import `./components/PasskeysSection.vue` (added by `sk:update`), add the `passkeys` prop, render `<PasskeysSection>` under `TwoFactorTab` in the `security` slot when `features.passkeys` is true, and show that tab when either feature is on.
+
+**Social login screens.** The new screens stay hidden until a provider is available. An app that is already installed needs `composer require laravel/socialite`. An edited copy of these files under `resources/js/pages/` is kept by `sk:update`; port the lines by hand:
+
+- `Auth/Login.vue`: import `SkSocialLogin` from `@lvntr/components/ui/SkSocialLogin.vue` and add `<SkSocialLogin />` at the end of the form.
+- `Auth/Register.vue`: import `SkSocialLogin` and the `SocialLoginProp` type from the same file, and add:
+
+```ts
+const page = usePage<{ socialLogin?: SocialLoginProp }>();
+const linkCancelled = ref(false);
+const pending = computed(() => (linkCancelled.value ? null : (page.props.socialLogin?.pending ?? null)));
+```
+
+  Fill `first_name`, `last_name` and `email` in `useForm` from `pending.value`, send the token with `form.transform((data) => ({ ...data, social_token: pending.value?.token })).post(...)`, and add `<SkSocialLogin v-if="!pending" />` at the end of the form. Copy the `<Message v-if="pending">` notice above the form from the stub.
+- `Profile/Index.vue`: import `SkSocialAccounts` from `@lvntr/components/ui/SkSocialAccounts.vue` and the `SocialLoginProp` type, add `socialLogin?: SocialLoginProp` to the `usePage` type, add `<template #linked_accounts><SkSocialAccounts /></template>`, and add this tab:
+
+```ts
+TB.item()
+    .key('linked_accounts')
+    .label('sk-profile.tabs.linked_accounts')
+    .description('sk-profile.tab_descriptions.linked_accounts')
+    .icon('pi pi-link')
+    .iconColor('teal')
+    .visible(page.props.socialLogin?.can_manage === true),
+```
+
+**Outgoing webhooks.** `php artisan migrate` also adds the `sk_webhook_endpoints` and `sk_webhook_deliveries` tables. Nothing is sent until you add an endpoint in Settings > Webhooks. To send, you need a queue worker; see `docs/webhooks.md`.
+
+- `routes/console.php`: `sk:update` keeps an edited copy. Add this line, or old delivery records (with personal data) are never deleted:
+
+```php
+Schedule::command('webhooks:purge')->daily()->withoutOverlapping();
+```
+
+- `encryption:health` reports `incomplete` (exit code 1) until the migration has run, because the new table is missing. `encryption:rekey` now covers the webhook signing secrets too.
+- `app/Domain/Auth/Actions/RegisterUserAction.php` (stub) now fires Laravel's `Registered` event also when email verification is off, so `user.created` is sent for API registrations. If you edited this file, add the line yourself in that branch, after `email_verified_at` is saved:
+
+```php
+event(new Registered($user));
+```
+
+  If you have your own `Registered` listeners, they now run in that case as well.
+
+**Announcement banner.** `sk:update` adds it to an untouched `resources/js/layouts/AdminLayout.vue`. In a customised copy, import the component and put it in the `#header` slot after `AdminHeader`; without it Settings > Announcement saves, but nobody sees the message.
+
+```vue
+import SkSystemBanner from '@lvntr/components/ui/SkSystemBanner.vue';
+
+<template #header="{ collapsed, isMobile, toggle }">
+  <AdminHeader … />
+  <SkSystemBanner />
+</template>
+```
+
+If you ejected the `Setting` module, your own settings page does not get the new tab.
+
+**Precognition.** Requests with the `Precognition` header are now validated only, on every route.
 
 ---
 
@@ -51,7 +251,7 @@ Run `composer audit`. If Symfony, Guzzle or Media Library is listed, run `compos
 - Run `php artisan sk:update`. The whole `config:cache` fix needs `app/Providers/SettingsServiceProvider.php` (stub): a customised copy must return early while `SettingService::storedSettingsSuspended()` is true. The same file holds the SMTP encryption fix.
 - A password change now revokes the user's OAuth tokens, personal access tokens included, and ends their other sessions. Give integrations that use a personal access token a new one after a password change.
 - **If you own `app/Domain/User` or `app/Domain/Role`** (a first `sk:install` ejects both by default), three of these fixes do not reach you through `composer update`. Port them by hand from `vendor/lvntr/laravel-starter-kit/src/Domain/`:
-  - `User/Actions/UpdateUserAction.php`: add `use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;` so the class uses the package's version (your older copy does not know the new arguments and would throw after the password is saved). Then copy the code from `$passwordChanged = …` to the end of the `executeForCredentialRotation()` block, including the `$revoked = …` assignment. **Without it, a password changed on the Users screen or through the API leaves the old tokens working.** The profile screen and password reset are covered by the package.
+  - `User/Actions/UpdateUserAction.php`: add `use Lvntr\StarterKit\Domain\User\Actions\RevokeUserAccessAction;` so the class uses the package's version (your older copy does not know the new arguments and would throw after the password is saved). Then copy the code from `$passwordChanged = …` to the end of the `executeForCredentialRotation()` block. **Without it, a password changed on the Users screen or through the API leaves the old tokens working.** The profile screen and password reset are covered by the package.
   - `Role/Actions/UpdateRoleAction.php`: the guard that refuses renaming a system role.
   - `Role/Actions/CreateRoleAction.php`: `rankBelowCreator()`.
 - Log masking stays off in an installed app. To turn it on, add `STARTER_KIT_LOG_MASKING=true` to `.env`. Masked values cannot be recovered. A published `config/starter-kit.php` without a `log_masking` block uses the kit's lists. See `docs/logs.md`.

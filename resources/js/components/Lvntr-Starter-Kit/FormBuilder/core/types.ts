@@ -189,6 +189,8 @@ export interface SelectFieldConfig extends BaseFieldConfig {
      *   Return null to skip fetching (used for cascading: dependent field not yet filled).
      */
     optionsUrl?: string | ((values: Record<string, unknown>) => string | null);
+    /** Set by `remoteSearch()`: `optionsUrl` is searched while typing instead of loaded whole. */
+    remote?: boolean;
     /**
      * Definition key (e.g. 'userStatus', 'gender').
      * Options are fetched from the /definitions endpoint.
@@ -383,7 +385,8 @@ export interface FileUploadFieldConfig extends BaseFieldConfig {
      * emitted keep-list; nothing is deleted until the form is saved. Requires
      * the server side to sync against that keep-list (`HasMediaCollections::
      * syncMediaCollection` deletes the ids missing from it) — without such a
-     * sync the file is never deleted at all.
+     * sync the file is never deleted at all. With `multiple`, an emptied list is
+     * sent as `null`, so the server rule needs `nullable`.
      */
     deferExistingRemoval?: boolean;
     /**
@@ -551,6 +554,17 @@ export interface FormActionLabels {
     hideActions?: boolean;
 }
 
+/** One step of a multi-step form (`FB.wizard()`). */
+export interface FormStepConfig {
+    key: string;
+    /** Step title (translation key). */
+    title?: string;
+    /** Short text above the step's fields (translation key). */
+    subtitle?: string;
+    /** Keys of the step's own entries in `FormBuilderConfig.fields` (a section counts as one entry). */
+    fieldKeys: string[];
+}
+
 export interface FormBuilderConfig {
     layout: FormLayout;
     /** Number of grid columns (default: 2). */
@@ -633,4 +647,8 @@ export interface FormBuilderConfig {
      * Set false to opt out of the dirty-navigation prompt.
      */
     confirmLeave?: boolean;
+    /** Steps of a multi-step form. Set by `FB.wizard()`; `fields` still holds every field. */
+    steps?: FormStepConfig[];
+    /** Check the current step on the server before moving to the next one. `FB.wizard()` default: true. */
+    validateSteps?: boolean;
 }

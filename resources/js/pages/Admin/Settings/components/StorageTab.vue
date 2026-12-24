@@ -553,7 +553,7 @@
                 <template v-if="mode === 'cloud'">
                     <small
                         v-if="activeForm?.isDirty"
-                        class="mr-auto flex items-center gap-1.5 text-amber-600 dark:text-amber-400"
+                        class="mr-auto flex items-center gap-1.5 text-amber-700 dark:text-amber-400"
                     >
                         <i class="pi pi-exclamation-circle text-xs" />
                         {{ $t('sk-common.unsaved') }}

@@ -10,6 +10,7 @@ The settings module centralizes operational configuration inside the admin panel
 - `storage` — media disk selection and S3-compatible / AWS credentials
 - `file_manager` — upload size, accepted MIME list, audio/video toggles
 - `turnstile` — feature toggle, provider (`provider`: `turnstile` or `recaptcha`), site key, and secret key
+- `system_banner` — the announcement shown to every signed-in user: text, type, start and end, closable or fixed. See [Announcement](#announcement)
 - `api_integrations` — Postman and Apidog sync credentials; two configuration cards in a single tab
 - `api_clients` — Passport OAuth2 client listing, creation, update, and delete
 - `api_tokens` — Personal Access Token listing, revocation, and one-time token minting
@@ -52,6 +53,8 @@ The admin module exposes routes such as:
 - `settings.delete.logo` — `DELETE settings/logo`
 - `system-health.run` — `POST /system-health/run` from the **Settings → System Health** tab
 - `settings.definitions.{list,add,reorder,save,remove}` — `/settings/definitions`, the **Definitions** tab. See [definitions.md](definitions.md)
+- `settings.system-banner.save` — `PUT /settings/system-banner`, the **Announcement** tab. Needs `settings.update`; override file `routes/web/system-banner-route.php`
+- `settings.maintenance.{show,enable,disable}` — `GET`, `POST` and `DELETE /settings/maintenance`, the **Maintenance Mode** tab. `system_admin` only; override file `routes/web/maintenance-route.php`. See [Maintenance mode](#maintenance-mode)
 
 ## Runtime Notes
 
@@ -85,6 +88,32 @@ The admin module exposes routes such as:
 - test-mail failures are logged server-side and return a generic flash error instead of exposing raw SMTP exception details
 - the **General** tab's `welcome_message` field is authored through `FB.editor()`; content is sanitised through `App\Support\HtmlSanitizer` on write (FormRequest `prepareForValidation` hook) and again on read (DashboardController defense-in-depth pass) before it renders on the admin dashboard
 - `SettingService::setValue()` / `setGroup()` run keys listed in the `HTML_SAFE_KEYS` whitelist through `HtmlSanitizer::clean()` — FormRequest, tinker, scheduled commands and queued jobs all go through the same sanitizer, so non-sanitised HTML cannot be persisted via the normal setting API
+
+## Announcement
+
+**Settings > Announcement** shows one message under the admin header to every signed-in user. The login page does not show it.
+
+- The text is plain, up to 500 characters, and appears as written: there is no translation per language.
+- Users see a new or changed announcement the next time they open a page. A page left open does not change by itself, not even when the end time passes.
+- Start and end are entered in the time of your device and stored in UTC. Blank means right away, and until you turn it off.
+- A closed announcement stays closed in that browser for that user. Changing the text, the type or the times shows it again; switching it off and on does not.
+
+The server sends it as the shared Inertia prop `systemBanner` (`{ version, message, severity, dismissible }` or `null`), and `SkSystemBanner` in `AdminLayout.vue` draws it. In PHP, `Lvntr\StarterKit\Domain\Setting\SystemBanner::current()` returns the same value.
+
+## Maintenance mode
+
+**Settings > Maintenance Mode** (`system_admin` only) closes the site and opens it again. It runs Laravel's own `php artisan down` and `php artisan up`, so the panel and the command line always agree.
+
+- Starting maintenance asks for your password. Your browser stays in; everyone else gets a 503 answer, the API included. `/up` keeps answering 200.
+- The tab shows an access link while maintenance is on. Whoever opens it can use the site for 12 hours, but still has to sign in. Your own access lasts 12 hours as well; open the link again after that. Ending maintenance makes the link useless.
+- Everyone who is inside sees a fixed warning in place of the announcement.
+- Queued jobs wait and run afterwards, unless a worker runs with `--force`. Scheduled tasks that fall into maintenance are skipped and do not run later, unless they use `evenInMaintenanceMode()`.
+- **If you can no longer get in, run `php artisan up` on the server.**
+- The default driver closes only the server that answered. With more than one server, set `APP_MAINTENANCE_DRIVER=cache` and point `APP_MAINTENANCE_STORE` to a cache store the servers share. With that driver, clearing the cache ends maintenance.
+- A deploy script that runs `php artisan down` replaces the access link, and its `php artisan up` ends the maintenance you started in the panel.
+- Visitors see Laravel's plain 503 page, which reloads every minute. For your own page, add `resources/views/errors/503.blade.php`.
+
+Starting and ending from the panel are written to the audit log, without the link. Both are blocked while impersonating.
 
 ## Auth setting keys
 

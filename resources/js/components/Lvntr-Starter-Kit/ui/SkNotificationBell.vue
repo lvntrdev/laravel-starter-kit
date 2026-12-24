@@ -8,7 +8,7 @@
      */
     import { trans } from 'laravel-vue-i18n';
     import Badge from 'primevue/badge';
-    import { computed, defineAsyncComponent, ref, watch } from 'vue';
+    import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
     import { useNotifications } from '@/composables/useNotifications';
 
     defineOptions({ name: 'SkNotificationBell', inheritAttrs: false });
@@ -44,11 +44,13 @@
     }
 
     // The async panel's ref is only set once its chunk has loaded; open it then.
-    watch(panelRef, (panel) => {
-        if (panel && pendingOpen && buttonRef.value) {
-            pendingOpen = false;
-            panel.toggle(buttonRef.value);
-        }
+    // Popover teleports its content one tick after mounting. Opened before that,
+    // it skips the enter transition: no position, no `show`, no list.
+    watch(panelRef, async (panel) => {
+        if (!panel || !pendingOpen) return;
+        pendingOpen = false;
+        await nextTick();
+        if (buttonRef.value) panel.toggle(buttonRef.value);
     });
 </script>
 

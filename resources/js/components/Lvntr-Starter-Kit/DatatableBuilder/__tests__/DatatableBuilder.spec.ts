@@ -104,3 +104,55 @@ describe('DB.table().exportable()', () => {
         expect(build(false).exportUrl).toBeNull();
     });
 });
+
+describe('DB.column() — editable()', () => {
+    const url = (row: { id: number }) => `/products/${row.id}`;
+    const column = (key = 'price') => DB.column<{ id: number }>().key(key);
+
+    it('carries the config through', () => {
+        const col = column().editable({ type: 'number', url, props: { min: 0 } }).build();
+
+        expect(col.editable).toMatchObject({ type: 'number', props: { min: 0 } });
+        expect(col.editable?.url({ id: 4 })).toBe('/products/4');
+    });
+
+    it('resolves the source of a select: options, then definitionKey, then its own definition', () => {
+        const options = [{ label: 'A', value: 'a' }];
+        const own = () => column('status').tag('definition').tagKey('orderStatus');
+
+        expect(own().editable({ type: 'select', url, options }).build().editable?.definitionKey).toBeUndefined();
+        expect(own().editable({ type: 'select', url, definitionKey: 'other' }).build().editable?.definitionKey).toBe('other');
+        // The order of the calls does not matter.
+        expect(
+            column('status').editable({ type: 'select', url }).tag('definition').tagKey('orderStatus').build().editable
+                ?.definitionKey,
+        ).toBe('orderStatus');
+    });
+
+    it('refuses a missing url, a select without a source and a dotted key', () => {
+        expect(() => column().editable({ type: 'text' } as never).build()).toThrow('must have a url callback');
+        expect(() => column().editable({ type: 'select', url }).build()).toThrow('must have options or a definitionKey');
+        // tagKey of a value-mode tag names a row property, not a definition.
+        expect(() => column().tag('value').tagKey('color').editable({ type: 'select', url }).build()).toThrow();
+        expect(() => column('user.name').editable({ type: 'text', url }).build()).toThrow('cannot have a dot');
+    });
+});
+
+describe('DB.table() — savedViews()', () => {
+    const table = () => DB.table().route('/api/x');
+
+    it('keeps the browser variants as they were', () => {
+        expect(table().build()).not.toHaveProperty('viewsKey');
+        expect(table().savedViews().build().savedViews).toBe(true);
+        expect(table().savedViews(false).build().savedViews).toBe(false);
+        expect(table().savedViews().build()).not.toHaveProperty('viewsKey');
+    });
+
+    it('takes a server key, and falls back to the browser without one', () => {
+        expect(table().savedViews({ server: 'users' }).build()).toMatchObject({ savedViews: true, viewsKey: 'users' });
+
+        const fallback = table().savedViews({ server: null }).build();
+        expect(fallback.savedViews).toBe(true);
+        expect(fallback).not.toHaveProperty('viewsKey');
+    });
+});

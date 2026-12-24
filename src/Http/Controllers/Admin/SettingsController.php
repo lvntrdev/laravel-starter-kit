@@ -22,10 +22,14 @@ use Lvntr\StarterKit\Domain\Setting\DTOs\FileManagerSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\DTOs\GeneralSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\DTOs\MailSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\DTOs\PostmanSettingsDTO;
+use Lvntr\StarterKit\Domain\Setting\DTOs\SocialLoginSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\DTOs\StorageSettingsDTO;
+use Lvntr\StarterKit\Domain\Setting\DTOs\SystemBannerSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\DTOs\TurnstileSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\Queries\SettingsDefaultsQuery;
 use Lvntr\StarterKit\Domain\Setting\SettingService;
+use Lvntr\StarterKit\Domain\Setting\SystemBanner;
+use Lvntr\StarterKit\Domain\SocialLogin\SocialProviders;
 use Lvntr\StarterKit\Exceptions\ApiException;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\SendTestMailRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateApidogSettingsRequest;
@@ -35,7 +39,9 @@ use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateFileManagerSettingsReque
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateGeneralSettingsRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateMailSettingsRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdatePostmanSettingsRequest;
+use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateSocialLoginSettingsRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateStorageSettingsRequest;
+use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateSystemBannerSettingsRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UpdateTurnstileSettingsRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UploadAppearanceLogoRequest;
 use Lvntr\StarterKit\Http\Requests\Admin\Settings\UploadFaviconRequest;
@@ -142,6 +148,36 @@ class SettingsController extends Controller
         $action->execute('turnstile', TurnstileSettingsDTO::fromArray($request->validated()));
 
         return back()->with('success', __('sk-setting.flash.turnstile'));
+    }
+
+    /**
+     * Update social login settings.
+     */
+    public function updateSocialLogin(UpdateSocialLoginSettingsRequest $request): RedirectResponse
+    {
+        // Not through UpdateSettingsAction: that one ends in the app's own copy of
+        // SettingService, and a copy ejected before social login existed does not
+        // know these secrets and would store them unencrypted.
+        $this->settings->setGroup(
+            SocialProviders::SETTINGS_GROUP,
+            SocialLoginSettingsDTO::fromArray($request->validated())->toArray(),
+        );
+
+        return back()->with('success', __('sk-setting.flash.social_login'));
+    }
+
+    /**
+     * Update the announcement banner shown to every signed-in user.
+     */
+    public function updateSystemBanner(UpdateSystemBannerSettingsRequest $request): RedirectResponse
+    {
+        // The service SystemBanner reads through, not the app's own copy of it.
+        $this->settings->setGroup(
+            SystemBanner::SETTINGS_GROUP,
+            SystemBannerSettingsDTO::fromArray($request->validated())->toArray(),
+        );
+
+        return back()->with('success', __('sk-setting.flash.system_banner'));
     }
 
     /**

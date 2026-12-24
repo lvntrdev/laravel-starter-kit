@@ -30,6 +30,7 @@ export type {
     ExistingMedia,
     OptionFilter,
     FormResourceConfig,
+    FormStepConfig,
     TranslatableTextFieldConfig,
     TranslatableTextareaFieldConfig,
     TranslatableEditorFieldConfig,
@@ -58,6 +59,8 @@ export {
     TranslatableTextBuilder,
     TranslatableTextareaBuilder,
     TranslatableEditorBuilder,
+    StepBuilder,
+    WizardBuilder,
 } from './builder';
 
 import {
@@ -83,6 +86,8 @@ import {
     TranslatableTextBuilder,
     TranslatableTextareaBuilder,
     TranslatableEditorBuilder,
+    StepBuilder,
+    WizardBuilder,
 } from './builder';
 
 /**
@@ -118,6 +123,9 @@ import {
  */
 export const FB = {
     form: () => new FormBuilder(),
+    /** Multi-step form: `FB.wizard().resource({...}).addSteps(FB.step('title').addFields(...)).build()`. */
+    wizard: () => new WizardBuilder(),
+    step: (title?: string) => new StepBuilder(title),
     inputText: () => new InputTextBuilder(),
     inputNumber: () => new InputNumberBuilder(),
     inputOtp: () => new InputOtpBuilder(),

@@ -2,7 +2,10 @@
 
 use App\Models\Setting;
 use App\Providers\SettingsServiceProvider;
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\Validator;
+use Laravel\Fortify\Contracts\PasskeyUser;
+use Laravel\Fortify\PasskeyAuthenticatable;
 use Lvntr\StarterKit\Domain\Setting\Actions\UpdateAuthSettingsAction;
 use Lvntr\StarterKit\Domain\Setting\DTOs\AuthSettingsDTO;
 use Lvntr\StarterKit\Domain\Setting\Queries\SettingsDefaultsQuery;
@@ -358,4 +361,73 @@ it('SettingsServiceProvider bridge reads via the query builder, never Eloquent',
     expect($contents)
         ->toContain("DB::table('settings')")
         ->not->toContain("Setting::getGroup('auth')");
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 7. Passkeys switch
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('auth() reports passkeys off until "1" is stored', function (?string $stored, bool $expected): void {
+    if ($stored !== null) {
+        app(SettingService::class)->setValue('auth.passkeys', $stored);
+    }
+
+    expect(app(SettingsDefaultsQuery::class)->auth()['passkeys'])->toBe($expected);
+})->with([
+    'absent' => [null, false],
+    'off' => ['0', false],
+    'on' => ['1', true],
+    'not a stored boolean' => ['true', false],
+]);
+
+it('auth() reports whether the user model of the Fortify guard can own passkeys', function (): void {
+    $capable = (new class extends User implements PasskeyUser
+    {
+        use PasskeyAuthenticatable;
+    })::class;
+
+    $supported = fn (): bool => app(SettingsDefaultsQuery::class)->auth()['passkeys_supported'];
+
+    config(['auth.providers.users.model' => User::class]);
+    expect($supported())->toBeFalse();
+
+    config(['auth.providers.users.model' => $capable]);
+    expect($supported())->toBeTrue();
+
+    // The Fortify guard decides, not the default `users` provider.
+    config([
+        'fortify.guard' => 'staff',
+        'auth.guards.staff' => ['driver' => 'session', 'provider' => 'staff'],
+        'auth.providers.staff' => ['driver' => 'eloquent', 'model' => User::class],
+    ]);
+    expect($supported())->toBeFalse();
+});
+
+it('saves the passkeys switch when it is submitted', function (bool $submitted, string $stored): void {
+    $payload = legacyAuthPayload() + ['passkeys' => $submitted];
+
+    $validated = Validator::make($payload, new UpdateAuthSettingsRequest()->rules())->validate();
+    app(UpdateAuthSettingsAction::class)->execute(AuthSettingsDTO::fromArray($validated));
+
+    expect(app(SettingService::class)->getValue('auth.passkeys'))->toBe($stored);
+})->with([[true, '1'], [false, '0']]);
+
+it('leaves the stored passkeys switch alone when an older SecurityTab saves', function (): void {
+    app(SettingService::class)->setValue('auth.passkeys', '1');
+
+    $validated = Validator::make(legacyAuthPayload(), new UpdateAuthSettingsRequest()->rules())->validate();
+    app(UpdateAuthSettingsAction::class)->execute(AuthSettingsDTO::fromArray($validated));
+
+    expect(app(SettingService::class)->getValue('auth.passkeys'))->toBe('1');
+});
+
+it('rejects a passkeys value that is not a boolean', function (): void {
+    $validator = Validator::make(legacyAuthPayload() + ['passkeys' => 'yes'], new UpdateAuthSettingsRequest()->rules());
+
+    expect($validator->errors()->has('passkeys'))->toBeTrue();
+});
+
+it('_03_SettingSeeder seeds passkeys switched off', function (): void {
+    expect(file_get_contents(dirname(__DIR__, 3).'/stubs/database/seeders/_03_SettingSeeder.php'))
+        ->toContain("'passkeys' => '0'");
 });

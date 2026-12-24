@@ -154,11 +154,13 @@ function ehcSettingsSnapshot(): array
 beforeEach(function (): void {
     Schema::dropIfExists('settings');
     Schema::dropIfExists('users');
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_100000_create_sk_webhook_tables.php')->up();
 });
 
 afterEach(function (): void {
     Schema::dropIfExists('settings');
     Schema::dropIfExists('users');
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_100000_create_sk_webhook_tables.php')->down();
 });
 
 /*
@@ -300,6 +302,38 @@ it('reports a missing table as unscannable rather than as clean', function (): v
         ->and($result['output'])->not->toContain('Safe to clear');
 });
 
+it('attributes webhook secrets, and vouches for nothing before their table exists', function (): void {
+    ehcCreateSettingsTable();
+    ehcCreateUsersTable();
+    ehcConfigureKeys(primarySeed: 'primary', previousSeeds: ['retired']);
+
+    $id = DB::table('sk_webhook_endpoints')->insertGetId([
+        'name' => 'Receiver',
+        'url' => 'https://hooks.example.test/in',
+        'secret' => ehcEncrypter('retired')->encryptString('whsec_old'),
+        'events' => '[]',
+    ]);
+
+    $surface = ehcJson()['surfaces'][2];
+
+    expect($surface['name'])->toBe('webhooks')
+        ->and($surface['previous'])->toBe(1)
+        ->and(ehcHealth()['status'])->toBe(1);
+
+    DB::table('sk_webhook_endpoints')->where('id', $id)->update(['secret' => ehcEncrypter('lost')->encryptString('whsec_lost')]);
+
+    expect(ehcHealth()['status'])->toBe(2)
+        ->and(ehcJson()['surfaces'][2]['identifiers'])->toBe(["id={$id} (secret)"]);
+
+    (require dirname(__DIR__, 3).'/database/migrations/2026_12_23_100000_create_sk_webhook_tables.php')->down();
+
+    $result = ehcHealth();
+
+    expect($result['status'])->toBe(1)
+        ->and($result['output'])->toContain('webhooks    NOT SCANNED')
+        ->and($result['output'])->not->toContain('Safe to clear');
+});
+
 it('reports a settings table with no encrypted flag column as unscannable', function (): void {
     ehcCreateSettingsTable(withEncryptedColumn: false);
     ehcCreateUsersTable();
@@ -420,7 +454,7 @@ it('--json emits the documented shape and never any key material', function (): 
         ->and($decoded['config_block']['env_chain_diverges'])->toBeNull()
         ->and($decoded['summary']['env_chain_diverged'])->toBeFalse();
 
-    expect($decoded['coverage'])->toHaveCount(2)
+    expect($decoded['coverage'])->toHaveCount(3)
         ->and(array_keys($decoded['coverage'][0]))
         ->toBe(['surface', 'status', 'encrypter', 'kit_built', 'detail'])
         ->and($decoded['coverage'][0]['surface'])->toBe('settings')
@@ -429,7 +463,7 @@ it('--json emits the documented shape and never any key material', function (): 
         ->and($decoded['summary']['unvouched'])->toBe(0)
         ->and($decoded['summary']['config_block_missing'])->toBeFalse();
 
-    expect($decoded['surfaces'])->toHaveCount(2)
+    expect($decoded['surfaces'])->toHaveCount(3)
         ->and(array_keys($decoded['surfaces'][0]))->toBe([
             'name', 'table', 'status', 'detail', 'scanned', 'primary', 'previous',
             'unreadable', 'by_source', 'identifiers', 'overflow',
@@ -441,7 +475,9 @@ it('--json emits the documented shape and never any key material', function (): 
         ->and($decoded['surfaces'][0]['previous'])->toBe(1)
         ->and($decoded['surfaces'][0]['by_source'])
         ->toBe([DataEncrypterFactory::PREVIOUS_ENV_KEY.'[0]' => 1])
-        ->and($decoded['surfaces'][1]['name'])->toBe('two-factor');
+        ->and($decoded['surfaces'][1]['name'])->toBe('two-factor')
+        ->and($decoded['surfaces'][2]['name'])->toBe('webhooks')
+        ->and($decoded['surfaces'][2]['table'])->toBe('sk_webhook_endpoints');
 
     // No key material anywhere in the payload — the chain is reported by env
     // var NAME only.

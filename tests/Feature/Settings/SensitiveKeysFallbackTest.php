@@ -88,6 +88,9 @@ it('encrypts sensitive setting writes via the fallback when config is absent', f
     'turnstile.secret_key',
     'postman.api_key',
     'apidog.access_token',
+    'social_login.google_client_secret',
+    'social_login.github_client_secret',
+    'social_login.microsoft_client_secret',
 ]);
 
 // ──────────────────────────────────────────────────────────────────────────────

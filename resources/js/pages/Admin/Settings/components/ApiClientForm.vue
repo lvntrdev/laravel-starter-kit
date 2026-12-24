@@ -160,7 +160,7 @@
                 <small class="text-base text-surface-400">
                     {{ $t('sk-api-clients.fields.redirect_uris_hint') }}
                 </small>
-                <small v-if="flatErrors['redirect_uris']" class="text-base text-red-500">
+                <small v-if="flatErrors['redirect_uris']" class="text-base text-red-600 dark:text-red-400">
                     {{ flatErrors['redirect_uris'] }}
                 </small>
             </div>

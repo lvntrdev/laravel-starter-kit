@@ -67,6 +67,19 @@ return [
         'connection_failed_hint' => '.env dosyanızda DB_HOST, DB_DATABASE, DB_USERNAME ve DB_PASSWORD değerlerini kontrol edin.',
     ],
 
+    // FailedJobsCheck
+    'failed_jobs' => [
+        'name' => 'Başarısız İşler',
+        'not_database' => 'Başarısız işler bir veritabanı tablosunda tutulmuyor (queue.failed.driver ":driver"), bu yüzden sayılmadı.',
+        'table_missing' => 'Başarısız iş tablosu ":table" yok; başarısız olan bir iş hiçbir kayıt bırakmaz.',
+        'table_missing_hint' => '`php artisan migrate` komutunu çalıştırın. Tabloyu oluşturan bir migration yoksa önce `php artisan make:queue-failed-table` komutunu çalıştırın.',
+        'recent' => 'Son 24 saatte :recent iş başarısız oldu (toplam :total).',
+        'recent_hint' => 'Ayarlar → Başarısız İşler ekranından inceleyin veya `php artisan queue:failed` komutunu çalıştırın.',
+        'none_recent' => 'Son 24 saatte başarısız olan iş yok (toplam :total).',
+        'error' => 'Başarısız işler sayılamadı: :error',
+        'error_hint' => 'config/queue.php içinde queue.failed altındaki bağlantıyı ve tabloyu kontrol edin.',
+    ],
+
     // FileManagerDiskCheck
     'file_manager_disk' => [
         'name' => 'FileManager Diski',

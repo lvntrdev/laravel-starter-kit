@@ -30,6 +30,7 @@ use App\Http\Middleware\EnsurePasswordNotExpired;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
+use Lvntr\StarterKit\Http\Middleware\CheckResourcePermission;
 use Lvntr\StarterKit\Tests\Stubs\ModuleRouteRegistryProbe;
 
 // Consumer-owned; the registry adds it to every vendor module tier when present.
@@ -305,6 +306,181 @@ it('(f) carries the sk-components descriptor and its loader mounts the role-gate
         // The role gate lives inside the route file itself — the showcase is
         // developer-only (system_admin), not permission-seeded.
         ->and($middleware)->toContain('role:system_admin');
+});
+
+it('(f2) carries the webhooks descriptor and mounts every route behind the role gate', function (): void {
+    $webhooks = collect((new ModuleRouteRegistryProbe(app()))->registryDescriptors())->firstWhere('name', 'webhooks');
+
+    expect($webhooks['middleware'])->toBe(['web', 'auth', 'verified', EnsurePasswordNotExpired::class])
+        ->and($webhooks['overrideStubs'])->toBe([base_path('routes/web/webhook-route.php')]);
+
+    $expected = [
+        'dt' => ['GET', 'settings/webhooks/dt'],
+        'form' => ['GET', 'settings/webhooks/form/{endpoint?}'],
+        'add' => ['POST', 'settings/webhooks'],
+        'save' => ['PUT', 'settings/webhooks/{endpoint}'],
+        'remove' => ['DELETE', 'settings/webhooks/{endpoint}'],
+        'secret' => ['POST', 'settings/webhooks/{endpoint}/secret'],
+        'test' => ['POST', 'settings/webhooks/{endpoint}/test'],
+        'deliveries.dt' => ['GET', 'settings/webhooks/deliveries/dt'],
+        'deliveries.detail' => ['GET', 'settings/webhooks/deliveries/{delivery}'],
+        'deliveries.retry' => ['POST', 'settings/webhooks/deliveries/{delivery}/retry'],
+    ];
+
+    /** @var Router $router */
+    $router = app('router');
+
+    foreach ($expected as $name => [$method, $uri]) {
+        $route = moduleRoute($router, "settings.webhooks.{$name}");
+
+        expect($route?->uri())->toBe($uri)
+            ->and($route->methods())->toContain($method)
+            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and(in_array('throttle:30,1,webhooks', $route->gatherMiddleware(), true))->toBe($method !== 'GET')
+            // An override stub is loaded under check.permission, which denies unknown names in production.
+            ->and(CheckResourcePermission::resolutionFor($route))->toBe('settings.update');
+    }
+
+    $mounted = array_filter(array_keys($router->getRoutes()->getRoutesByName()), fn (string $name): bool => str_starts_with($name, 'settings.webhooks.'));
+
+    expect($mounted)->toHaveCount(count($expected));
+});
+
+it('(f3) carries the failed-jobs descriptor and mounts every route behind the role gate', function (): void {
+    $failedJobs = collect((new ModuleRouteRegistryProbe(app()))->registryDescriptors())->firstWhere('name', 'failed-jobs');
+
+    expect($failedJobs['middleware'])->toBe(['web', 'auth', 'verified', EnsurePasswordNotExpired::class])
+        ->and($failedJobs['overrideStubs'])->toBe([base_path('routes/web/failed-job-route.php')]);
+
+    $expected = [
+        'summary' => ['GET', 'settings/failed-jobs/summary'],
+        'dt' => ['GET', 'settings/failed-jobs/dt'],
+        'detail' => ['GET', 'settings/failed-jobs/{job}'],
+        'retry-all' => ['POST', 'settings/failed-jobs/retry-all'],
+        'flush' => ['DELETE', 'settings/failed-jobs'],
+        'retry' => ['POST', 'settings/failed-jobs/{job}/retry'],
+        'remove' => ['DELETE', 'settings/failed-jobs/{job}'],
+    ];
+
+    /** @var Router $router */
+    $router = app('router');
+
+    foreach ($expected as $name => [$method, $uri]) {
+        $route = moduleRoute($router, "settings.failed-jobs.{$name}");
+
+        expect($route?->uri())->toBe($uri)
+            ->and($route->methods())->toContain($method)
+            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and(in_array('throttle:30,1,failed-jobs', $route->gatherMiddleware(), true))->toBe($method !== 'GET')
+            // An override stub is loaded under check.permission, which denies unknown names in production.
+            ->and(CheckResourcePermission::resolutionFor($route))->toBe('settings.update');
+    }
+
+    $mounted = array_filter(array_keys($router->getRoutes()->getRoutesByName()), fn (string $name): bool => str_starts_with($name, 'settings.failed-jobs.'));
+
+    expect($mounted)->toHaveCount(count($expected));
+});
+
+it('(f4) carries the backups descriptor and mounts every route behind the role gate', function (): void {
+    $backups = collect((new ModuleRouteRegistryProbe(app()))->registryDescriptors())->firstWhere('name', 'backups');
+
+    expect($backups['middleware'])->toBe(['web', 'auth', 'verified', EnsurePasswordNotExpired::class])
+        ->and($backups['overrideStubs'])->toBe([base_path('routes/web/backup-route.php')]);
+
+    // method, uri, throttled, needs a recent password
+    $expected = [
+        'index' => ['GET', 'settings/backups', false, false],
+        'start' => ['POST', 'settings/backups', true, false],
+        'download' => ['GET', 'settings/backups/{archive}/download', true, true],
+        'remove' => ['DELETE', 'settings/backups/{archive}', true, true],
+    ];
+
+    /** @var Router $router */
+    $router = app('router');
+
+    foreach ($expected as $name => [$method, $uri, $throttled, $confirmed]) {
+        $route = moduleRoute($router, "settings.backups.{$name}");
+
+        expect($route?->uri())->toBe($uri)
+            ->and($route->methods())->toContain($method)
+            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and(in_array('throttle:10,1,backups', $route->gatherMiddleware(), true))->toBe($throttled)
+            ->and(in_array('password.confirm', $route->gatherMiddleware(), true))->toBe($confirmed)
+            // An override stub is loaded under check.permission, which denies unknown names in production.
+            ->and(CheckResourcePermission::resolutionFor($route))->toBe('settings.update');
+    }
+
+    $mounted = array_filter(array_keys($router->getRoutes()->getRoutesByName()), fn (string $name): bool => str_starts_with($name, 'settings.backups.'));
+
+    expect($mounted)->toHaveCount(count($expected));
+});
+
+it('(f4b) carries the maintenance descriptor and mounts every route behind the role gate', function (): void {
+    $maintenance = collect((new ModuleRouteRegistryProbe(app()))->registryDescriptors())->firstWhere('name', 'maintenance');
+
+    expect($maintenance['middleware'])->toBe(['web', 'auth', 'verified', EnsurePasswordNotExpired::class])
+        ->and($maintenance['overrideStubs'])->toBe([base_path('routes/web/maintenance-route.php')]);
+
+    // method, throttled, needs a recent password
+    $expected = [
+        'show' => ['GET', false, false],
+        'enable' => ['POST', true, true],
+        'disable' => ['DELETE', true, false],
+    ];
+
+    /** @var Router $router */
+    $router = app('router');
+
+    foreach ($expected as $name => [$method, $throttled, $confirmed]) {
+        $route = moduleRoute($router, "settings.maintenance.{$name}");
+
+        expect($route?->uri())->toBe('settings/maintenance')
+            ->and($route->methods())->toContain($method)
+            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and(in_array('throttle:10,1,maintenance', $route->gatherMiddleware(), true))->toBe($throttled)
+            ->and(in_array('password.confirm', $route->gatherMiddleware(), true))->toBe($confirmed)
+            // An override stub is loaded under check.permission, which denies unknown names in production.
+            ->and(CheckResourcePermission::resolutionFor($route))->toBe('settings.update');
+    }
+
+    $mounted = array_filter(array_keys($router->getRoutes()->getRoutesByName()), fn (string $name): bool => str_starts_with($name, 'settings.maintenance.'));
+
+    expect($mounted)->toHaveCount(count($expected));
+});
+
+it('(f5) carries the datatable-views descriptor and declares every route unrestricted', function (): void {
+    $views = collect((new ModuleRouteRegistryProbe(app()))->registryDescriptors())->firstWhere('name', 'datatable-views');
+
+    expect($views['middleware'])->toBe(['web', 'auth', 'verified', EnsurePasswordNotExpired::class])
+        ->and($views['overrideStubs'])->toBe([base_path('routes/web/datatable-view-route.php')]);
+
+    $expected = [
+        'list' => ['GET', 'datatable-views/{key}'],
+        'save' => ['POST', 'datatable-views/{key}'],
+        'default' => ['PUT', 'datatable-views/{key}/default'],
+        'share' => ['PATCH', 'datatable-views/{key}/{view}'],
+        'remove' => ['DELETE', 'datatable-views/{key}/{view}'],
+    ];
+
+    /** @var Router $router */
+    $router = app('router');
+
+    foreach ($expected as $name => [$method, $uri]) {
+        $route = moduleRoute($router, "datatable-views.{$name}");
+
+        expect($route?->uri())->toBe($uri)
+            ->and($route->methods())->toContain($method)
+            ->and($route->gatherMiddleware())->toContain('auth', 'verified')
+            ->and(in_array('throttle:60,1,datatable-views', $route->gatherMiddleware(), true))->toBe($method !== 'GET')
+            // The controller checks the table's permission. Under check.permission (an override
+            // stub) a derived permission would be one that is never seeded.
+            ->and(CheckResourcePermission::resolutionFor($route))->toBeNull()
+            ->and(CheckResourcePermission::PACKAGE_UNRESTRICTED_ROUTES)->toContain("datatable-views.{$name}");
+    }
+
+    $mounted = array_filter(array_keys($router->getRoutes()->getRoutesByName()), fn (string $name): bool => str_starts_with($name, 'datatable-views.'));
+
+    expect($mounted)->toHaveCount(count($expected));
 });
 
 it('(g) skips the whole registry under route:cache — no duplicate mount', function (): void {

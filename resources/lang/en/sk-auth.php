@@ -22,6 +22,12 @@ return [
         'submit' => 'Sign In',
         'no_account' => "Don't have an account?",
         'create_account' => 'Create an account',
+        'passkey' => [
+            'submit' => 'Sign in with a passkey',
+            'failed' => 'Passkey sign-in failed. Try again or use your password.',
+            'throttled' => 'Too many attempts. Wait a minute and try again.',
+            'expired' => 'Your session has expired. Reload the page and try again.',
+        ],
     ],
 
     'register' => [
@@ -39,6 +45,22 @@ return [
         'submit' => 'Register',
         'has_account' => 'Already have an account?',
         'sign_in' => 'Sign in',
+    ],
+
+    'social_login' => [
+        'divider' => 'or',
+        'continue_with' => 'Continue with :provider',
+        'pending' => 'You are registering with your :provider account. It will be linked to your new account.',
+        'pending_email' => 'You are registering with your :provider account (:email). It will be linked to your new account.',
+        'pending_existing' => 'Already have an account here? Sign in with your password and link :provider from your profile.',
+        'pending_cancel' => 'Register without linking',
+        'cancelled' => 'Signing in with :provider was cancelled.',
+        'failed' => 'Could not connect to :provider. Please try again.',
+        'unknown' => 'This :provider account is not linked to an account here. Sign in with your password, then link it from your profile.',
+        'link_expired' => 'The request to link :provider is no longer valid. Start again from your profile.',
+        'taken' => 'This :provider account is already linked to another account.',
+        'already_linked' => 'Your account already has a different :provider account linked. Remove it first.',
+        'linked' => 'Your :provider account is linked. You can now sign in with it.',
     ],
 
     'forgot_password' => [

@@ -28,6 +28,7 @@ const fetchMock = vi.fn();
 type Api = Awaited<typeof import('../useNotifications')>['useNotifications'];
 let useNotifications: Api;
 let connectNotifications: Awaited<typeof import('../useNotifications')>['connectNotifications'];
+let openNotificationUrl: Awaited<typeof import('../useNotifications')>['openNotificationUrl'];
 
 function ok(data: unknown) {
     return { ok: true, status: 200, json: async () => ({ success: true, status: 200, message: '', data }) };
@@ -63,12 +64,13 @@ beforeEach(async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     toastAdd.mockReset();
+    routerVisit.mockReset();
     fetchMock.mockReset();
     pageState.userId = 1;
     vi.stubGlobal('fetch', fetchMock);
     // Module-level state: a fresh module per test.
     vi.resetModules();
-    ({ useNotifications, connectNotifications } = await import('../useNotifications'));
+    ({ useNotifications, connectNotifications, openNotificationUrl } = await import('../useNotifications'));
 });
 
 afterEach(() => {
@@ -262,6 +264,44 @@ describe('useNotifications — silent count failure', () => {
     });
 });
 
+describe('openNotificationUrl', () => {
+    const assign = vi.fn();
+
+    beforeEach(() => {
+        assign.mockReset();
+        // Deployed under /panel: Inertia reports '/admin' for this location.
+        vi.stubGlobal('location', { origin: 'https://app.test', pathname: '/panel/admin', assign });
+    });
+
+    it('opens a normal link through Inertia', () => {
+        expect(openNotificationUrl('/orders/42?x=1#top')).toBe(true);
+
+        expect(routerVisit).toHaveBeenCalledExactlyOnceWith('/panel/orders/42?x=1#top');
+        expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('opens a download as a browser navigation, with the deploy sub-path', () => {
+        expect(openNotificationUrl('/datatable-exports/users/1', true)).toBe(true);
+
+        expect(assign).toHaveBeenCalledExactlyOnceWith('/panel/datatable-exports/users/1');
+        expect(routerVisit).not.toHaveBeenCalled();
+    });
+
+    it('opens another origin as given, download or not', () => {
+        openNotificationUrl('https://files.test/a.csv');
+        openNotificationUrl('https://files.test/a.csv', true);
+
+        expect(assign.mock.calls).toEqual([['https://files.test/a.csv'], ['https://files.test/a.csv']]);
+    });
+
+    it('refuses a non-http(s) download', () => {
+        expect(openNotificationUrl('javascript:alert(1)', true)).toBe(false);
+
+        expect(assign).not.toHaveBeenCalled();
+        expect(routerVisit).not.toHaveBeenCalled();
+    });
+});
+
 describe('useNotifications — live updates over Echo', () => {
     /** Listeners per channel, like Echo keeps them. */
     function fakeEcho() {
@@ -298,6 +338,23 @@ describe('useNotifications — live updates over Echo', () => {
         expect(message).toMatchObject({ summary: 'New order', detail: '#42', severity: 'error', group: 'bc' });
         message.actions[0].command();
         expect(routerVisit).toHaveBeenCalledWith('/orders/42');
+        wrapper.unmount();
+    });
+
+    it('downloads from the toast of a notification that carries a file', async () => {
+        const assign = vi.fn();
+        vi.stubGlobal('location', { origin: 'https://app.test', pathname: '/admin', assign });
+        const { echo, push } = fakeEcho();
+        connectNotifications(() => echo);
+        fetchMock.mockResolvedValue(ok({ unread_count: 1 }));
+        const { wrapper } = mountBell();
+        await flushPromises();
+
+        push('App.Models.User.1', { title: 'Export', url: '/datatable-exports/users/1', download: true });
+        toastAdd.mock.calls[0][0].actions[0].command();
+
+        expect(assign).toHaveBeenCalledExactlyOnceWith('/datatable-exports/users/1');
+        expect(routerVisit).not.toHaveBeenCalled();
         wrapper.unmount();
     });
 

@@ -11,7 +11,8 @@ use Throwable;
 /**
  * The profile-screen twin of RevokeCredentialsOnPasswordReset: a user who
  * changes their own password drops every OAuth token and every other session.
- * The session they are changing it from stays.
+ * The session they are changing it from stays, and so do their passkeys and
+ * linked social accounts.
  *
  * Hooked on Fortify's event rather than in the app-owned UpdateUserPassword
  * action, so existing installs get it on `composer update`. Not queued, for the
@@ -34,6 +35,7 @@ class RevokeCredentialsOnPasswordChange
                 $user,
                 RevokeUserAccessAction::TRIGGER_PASSWORD_CHANGED,
                 request()->hasSession() ? request()->session()->getId() : null,
+                dropLoginMethods: false,
             );
         } catch (Throwable $e) {
             // The password change has already committed; never turn it into a 500.

@@ -63,6 +63,12 @@ it('applies the whole package migration chain on the target driver', function ()
         'file_manager_share_links',
         'storage_migration_runs',
         'notification_opt_outs',
+        'passkeys',
+        'sk_social_accounts',
+        'sk_webhook_endpoints',
+        'sk_webhook_deliveries',
+        'sk_datatable_views',
+        'sk_datatable_view_defaults',
     ];
 
     foreach ($kitTables as $table) {
@@ -89,6 +95,24 @@ it('applies the whole package migration chain on the target driver', function ()
     $ran = DB::table('migrations')->pluck('migration')->all();
     expect(count($ran))->toBe(count(array_unique($ran)))
         ->and(DB::table('migrations')->distinct()->count('batch'))->toBe(1);
+});
+
+it('stores the longest passkey id WebAuthn allows, case-sensitively, under a unique index', function () {
+    $column = collect(Schema::getColumns('passkeys'))->firstWhere('name', 'credential_id');
+
+    // 1023 bytes as unpadded base64url. The default 255 rejects ids over 191 bytes.
+    expect($column['type'])->toBe('varchar(1364)')
+        ->and($column['collation'])->toBe('ascii_bin')
+        ->and(migrationIndex('passkeys', 'sk_passkeys_credential_id_unique')['unique'] ?? false)->toBeTrue();
+});
+
+it('tells provider ids that differ only in case apart', function () {
+    $column = collect(Schema::getColumns('sk_social_accounts'))->firstWhere('name', 'provider_user_id');
+
+    expect($column['type'])->toBe('varchar(191)')
+        ->and($column['collation'])->toBe('utf8mb4_bin')
+        ->and(migrationIndex('sk_social_accounts', 'sk_social_accounts_identity_unique')['columns'])
+        ->toBe(['provider', 'provider_user_id']);
 });
 
 it('creates every declared index on the target driver', function () {
@@ -120,6 +144,27 @@ it('creates every declared index on the target driver', function () {
         ],
         'notification_opt_outs' => [
             'notification_opt_outs_unique' => true,
+        ],
+        'passkeys' => [
+            'passkeys_user_id_index' => false,
+            'sk_passkeys_credential_id_unique' => true,
+        ],
+        'sk_social_accounts' => [
+            'sk_social_accounts_user_provider_unique' => true,
+            'sk_social_accounts_identity_unique' => true,
+        ],
+        'sk_webhook_deliveries' => [
+            'sk_wd_uuid_unique' => true,
+            'sk_wd_endpoint_created_idx' => false,
+            'sk_wd_status_created_idx' => false,
+            'sk_wd_created_idx' => false,
+        ],
+        'sk_datatable_views' => [
+            'sk_dv_user_table_name_unique' => true,
+            'sk_dv_table_shared_idx' => false,
+        ],
+        'sk_datatable_view_defaults' => [
+            'sk_dvd_user_table_unique' => true,
         ],
         'media' => [
             'media_folder_id_index' => false,
@@ -182,6 +227,12 @@ it('creates every declared foreign key with its declared referential action', fu
         ['file_manager_share_revocations', 'file_manager_share_revocations_revoked_by_user_id_foreign', 'users', 'id', 'set null'],
         ['file_manager_share_links', 'file_manager_share_links_media_id_foreign', 'media', 'id', 'cascade'],
         ['file_manager_share_links', 'file_manager_share_links_created_by_user_id_foreign', 'users', 'id', 'set null'],
+        ['passkeys', 'passkeys_user_id_foreign', 'users', 'id', 'cascade'],
+        ['sk_social_accounts', 'sk_social_accounts_user_id_foreign', 'users', 'id', 'cascade'],
+        ['sk_webhook_deliveries', 'sk_wd_endpoint_foreign', 'sk_webhook_endpoints', 'id', 'cascade'],
+        ['sk_datatable_views', 'sk_dv_user_foreign', 'users', 'id', 'cascade'],
+        ['sk_datatable_view_defaults', 'sk_dvd_user_foreign', 'users', 'id', 'cascade'],
+        ['sk_datatable_view_defaults', 'sk_dvd_view_foreign', 'sk_datatable_views', 'id', 'cascade'],
     ];
 
     foreach ($expected as [$table, $name, $foreignTable, $foreignColumn, $onDelete]) {
@@ -212,6 +263,11 @@ it('resolves every uuid column in the chain to one driver-native type', function
         ['media', 'model_id'],
         ['file_manager_share_revocations', 'revoked_by_user_id'],
         ['file_manager_share_links', 'created_by_user_id'],
+        ['passkeys', 'user_id'],
+        ['sk_social_accounts', 'user_id'],
+        ['sk_webhook_deliveries', 'uuid'],
+        ['sk_datatable_views', 'user_id'],
+        ['sk_datatable_view_defaults', 'user_id'],
     ];
 
     $observed = [];
@@ -254,6 +310,12 @@ it('rolls the full migration batch back', function () {
         'file_manager_share_revocations',
         'file_manager_share_links',
         'notification_opt_outs',
+        'passkeys',
+        'sk_social_accounts',
+        'sk_webhook_endpoints',
+        'sk_webhook_deliveries',
+        'sk_datatable_views',
+        'sk_datatable_view_defaults',
         // Previously the KNOWN GAP of this file: create_media_table shipped
         // without a down(), so the migrator skipped it and `media` survived a
         // full rollback. It now declares one, so the batch unwinds completely.

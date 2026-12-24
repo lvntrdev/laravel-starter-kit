@@ -84,6 +84,12 @@ if (! class_exists(User::class)) {
 class EnforcementUser extends User
 {
     protected $table = 'enforcement_users';
+
+    // The passkeys() relation derives its key from the class name.
+    public function getForeignKey(): string
+    {
+        return 'user_id';
+    }
 }
 
 /**
@@ -374,6 +380,17 @@ beforeEach(function (): void {
         $table->dateTime('expires_at')->nullable();
     });
 
+    // Same columns as the laravel/passkeys migration, with a UUID owner.
+    Schema::create('passkeys', function (Blueprint $table): void {
+        $table->id();
+        $table->uuid('user_id')->index();
+        $table->string('name');
+        $table->string('credential_id')->unique();
+        $table->json('credential');
+        $table->timestamp('last_used_at')->nullable();
+        $table->timestamps();
+    });
+
     DB::table('oauth_clients')->insert([
         'id' => ENFORCEMENT_CLIENT_ID,
         'owner_type' => null,
@@ -644,4 +661,51 @@ it('revokes nothing when the surrounding transaction is rolled back', function (
     expect($revoker->scheduled)->toBe(1)
         ->and(DB::table('enforcement_users')->where('id', $user->getKey())->value('status'))->toBe('active')
         ->and(enforcementCredentialsLive($user, $tokenId))->toBeTrue();
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 5. Passkeys — kept by the status door, dropped when someone else sets the password
+// ──────────────────────────────────────────────────────────────────────────────
+
+it('drops the passkeys only when someone else sets the password', function (array $changes, bool $ownRow, int $kept): void {
+    $user = enforcementUser();
+    $admin = enforcementUser(['email' => 'admin@example.test']);
+
+    foreach ([$user, $admin] as $owner) {
+        $owner->passkeys()->create([
+            'name' => 'Laptop',
+            'credential_id' => Str::random(32),
+            'credential' => ['aaguid' => null],
+        ]);
+    }
+
+    Auth::setUser($ownRow ? $user->fresh() : $admin);
+    enforcementUpdate($user, $changes);
+
+    expect($user->passkeys()->count())->toBe($kept)
+        ->and($admin->passkeys()->count())->toBe(1);
+})->with([
+    'admin sets a password' => [['password' => 'Another-Password-2!'], false, 0],
+    'admin sets a password and deactivates' => [['password' => 'Another-Password-2!', 'status' => 'inactive'], false, 0],
+    'admin deactivates' => [['status' => 'inactive'], false, 1],
+    'admin renames' => [['first_name' => 'Grace'], false, 1],
+    'owner sets their own password' => [['password' => 'Another-Password-2!'], true, 1],
+    'owner sets their own password and deactivates' => [['password' => 'Another-Password-2!', 'status' => 'inactive'], true, 1],
+]);
+
+it('keeps the passkeys when the save that dropped them is rolled back', function (): void {
+    $user = enforcementUser();
+    $user->passkeys()->create(['name' => 'Laptop', 'credential_id' => 'rollback', 'credential' => ['aaguid' => null]]);
+
+    try {
+        DB::transaction(function () use ($user): void {
+            enforcementUpdate($user, ['password' => 'Another-Password-2!']);
+
+            throw new RuntimeException('outer pipeline failed');
+        });
+    } catch (RuntimeException) {
+        // Expected: a later step of the same pipeline failed.
+    }
+
+    expect($user->passkeys()->count())->toBe(1);
 });

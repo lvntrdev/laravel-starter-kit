@@ -219,3 +219,64 @@ describe('SkFormInput / SkFormFieldRenderer — aria-describedby contract', () =
         wrapper.unmount();
     });
 });
+
+describe('SkFormInput — typed date-time', () => {
+    const type = async (field: { build: () => FieldConfig }, text: string): Promise<unknown> => {
+        const wrapper = mount(SkFormInput, { props: { field: field.build(), value: null }, ...globalOpts });
+        await wrapper.get('input').setValue(text);
+        const updates = wrapper.emitted('update');
+        wrapper.unmount();
+        return updates?.at(-1)?.[0];
+    };
+    const picker = () => FB.datePicker().key('at').label('At');
+
+    it('reaches the form in 24-hour mode', async () => {
+        expect(await type(picker().showTime(), '25/12/2026 15:30')).toEqual(new Date(2026, 11, 25, 15, 30));
+        expect(await type(picker().showTime().selectionMode('range'), '25/12/2026 09:00 - 26/12/2026 18:15')).toEqual([
+            new Date(2026, 11, 25, 9, 0),
+            new Date(2026, 11, 26, 18, 15),
+        ]);
+    });
+
+    it('still needs AM or PM in 12-hour mode', async () => {
+        expect(await type(picker().showTime().hourFormat('12'), '25/12/2026 03:30 PM')).toEqual(new Date(2026, 11, 25, 15, 30));
+        expect(await type(picker().showTime().hourFormat('12'), '25/12/2026 03:30')).toBeUndefined();
+    });
+
+    it('takes neither an impossible time nor half a value', async () => {
+        expect(await type(picker().showTime(), '25/12/2026 25:00')).toBeUndefined();
+        expect(await type(picker().showTime(), '25/12/2026')).toBeUndefined();
+    });
+
+    it.each(['25/12/2026 15:300', '25/12/2026 15:30x', '25/12/2026 03:30 PM'])('does not cut %s to a time nobody typed', async (text) => {
+        expect(await type(picker().showTime(), text)).toBeUndefined();
+    });
+
+    it('reads the time after a date format that has one of its own', async () => {
+        expect(await type(picker().showTime().dateFormat("'UTC+02:00' dd/mm/yy"), 'UTC+02:00 25/12/2026 15:30')).toEqual(
+            new Date(2026, 11, 25, 15, 30),
+        );
+    });
+
+    it('leaves AM/PM of the open picker alone when it refuses the text', async () => {
+        const field = picker().showTime().hourFormat('12').maxDate(new Date(2026, 11, 26, 18, 0)).build();
+        const wrapper = mount(SkFormInput, { props: { field, value: new Date(2026, 11, 24, 10, 0) }, ...globalOpts });
+        const state = wrapper.findComponent({ name: 'DatePicker' }).vm as unknown as { pm: boolean };
+        await wrapper.get('input').setValue('26/12/2026 10:00 PM');
+        expect(wrapper.emitted('update')).toBeUndefined();
+        expect(state.pm).toBe(false);
+        await wrapper.get('input').setValue('26/12/2026 05:00 PM');
+        expect(wrapper.emitted('update')?.at(-1)?.[0]).toEqual(new Date(2026, 11, 26, 17, 0));
+        expect(state.pm).toBe(true);
+        wrapper.unmount();
+    });
+
+    it('keeps the time inside the bounds, not only the day', async () => {
+        const bounded = () => picker().showTime().minDate(new Date(2026, 11, 25, 12, 0, 30)).maxDate(new Date(2026, 11, 26, 18, 0));
+        expect(await type(bounded(), '25/12/2026 09:00')).toBeUndefined();
+        expect(await type(bounded(), '26/12/2026 18:01')).toBeUndefined();
+        expect(await type(bounded(), '25/12/2026 12:00')).toEqual(new Date(2026, 11, 25, 12, 0));
+        expect(await type(bounded(), '26/12/2026 18:00')).toEqual(new Date(2026, 11, 26, 18, 0));
+        expect(await type(bounded().selectionMode('range'), '25/12/2026 13:00 - 26/12/2026 19:00')).toBeUndefined();
+    });
+});

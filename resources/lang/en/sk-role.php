@@ -40,6 +40,7 @@ return [
         'api-tokens' => 'API Tokens',
         'dashboard' => 'Dashboard',
         'system.health' => 'System Health',
+        'saved-views' => 'Saved Table Views',
     ],
 
     'abilities' => [
@@ -50,5 +51,6 @@ return [
         'import' => 'Import',
         'export' => 'Export',
         'view' => 'View',
+        'share' => 'Share',
     ],
 ];

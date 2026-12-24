@@ -5,7 +5,10 @@ namespace Lvntr\StarterKit\Domain\Setting\Queries;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Storage;
 use Lvntr\StarterKit\Domain\FileManager\Concerns\ResolvesMediaModel;
+use Lvntr\StarterKit\Domain\Setting\SystemBanner;
+use Lvntr\StarterKit\Domain\SocialLogin\SocialProviders;
 use Lvntr\StarterKit\Support\CaptchaProvider;
+use Lvntr\StarterKit\Support\PasskeySupport;
 use Lvntr\StarterKit\Support\ThemeResolver;
 
 /**
@@ -29,9 +32,11 @@ class SettingsDefaultsQuery
             'storage' => $this->storage(),
             'file_manager' => $this->fileManager(),
             'turnstile' => $this->turnstile(),
+            'social_login' => $this->socialLogin(),
             'postman' => $this->postman(),
             'apidog' => $this->apidog(),
             'appearance' => $this->appearance(),
+            'system_banner' => $this->systemBanner(),
             'storage_usage' => $this->storageUsage(),
         ];
     }
@@ -88,6 +93,25 @@ class SettingsDefaultsQuery
     }
 
     /**
+     * The stored announcement as the settings form edits it, shown or not.
+     *
+     * @return array{enabled: bool, message: string|null, severity: string, dismissible: bool, starts_at: string|null, ends_at: string|null}
+     */
+    public function systemBanner(): array
+    {
+        $stored = Setting::getGroup(SystemBanner::SETTINGS_GROUP);
+
+        return [
+            'enabled' => ($stored['enabled'] ?? '0') === '1',
+            'message' => $stored['message'] ?? null,
+            'severity' => SystemBanner::severity($stored['severity'] ?? null),
+            'dismissible' => ($stored['dismissible'] ?? '1') === '1',
+            'starts_at' => $stored['starts_at'] ?? null,
+            'ends_at' => $stored['ends_at'] ?? null,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function apidog(): array
@@ -135,6 +159,31 @@ class SettingsDefaultsQuery
             // Never expose the secret value; only tell the UI whether one exists.
             'secret_key' => null,
             'secret_key_is_set' => $this->isFilled($secretKey),
+        ];
+    }
+
+    /**
+     * `supported` is not a setting: it tells the screen whether laravel/socialite
+     * is installed, without which no switch has an effect.
+     *
+     * @return array{supported: bool, providers: list<array{key: string, label: string, enabled: bool, client_id: string|null, client_secret_is_set: bool, callback_url: string}>, microsoft_tenant: string|null}
+     */
+    public function socialLogin(): array
+    {
+        $stored = Setting::getGroup(SocialProviders::SETTINGS_GROUP);
+
+        return [
+            'supported' => SocialProviders::supported(),
+            'providers' => array_map(fn (string $key): array => [
+                'key' => $key,
+                'label' => SocialProviders::label($key),
+                'enabled' => ($stored["{$key}_enabled"] ?? '0') === '1',
+                'client_id' => $stored["{$key}_client_id"] ?? null,
+                // Never expose the secret value; only tell the UI whether one exists.
+                'client_secret_is_set' => $this->isFilled($stored["{$key}_client_secret"] ?? null),
+                'callback_url' => SocialProviders::callbackUrl($key),
+            ], SocialProviders::keys()),
+            'microsoft_tenant' => $stored['microsoft_tenant'] ?? null,
         ];
     }
 
@@ -210,6 +259,10 @@ class SettingsDefaultsQuery
      * existing installs that never saved the new fields keep that exact
      * policy after sk:update (no silent weakening).
      *
+     * `passkeys` is the exception: a new way to sign in stays off until an
+     * admin turns it on. `passkeys_supported` is not a setting; it tells the
+     * screen whether the switch can have any effect.
+     *
      * @return array<string, bool|int>
      */
     public function auth(): array
@@ -227,6 +280,8 @@ class SettingsDefaultsQuery
             'password_require_mixed_case' => ($stored['password_require_mixed_case'] ?? '1') === '1',
             'password_require_numbers' => ($stored['password_require_numbers'] ?? '1') === '1',
             'password_require_symbols' => ($stored['password_require_symbols'] ?? '1') === '1',
+            'passkeys' => ($stored['passkeys'] ?? '0') === '1',
+            'passkeys_supported' => PasskeySupport::supported(),
         ];
     }
 

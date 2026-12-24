@@ -15,6 +15,7 @@ return [
     'search' => 'Ara',
     'back' => 'Geri',
     'edit' => 'Düzenle',
+    'edit_on_page' => 'Sayfada düzenle',
     'create' => 'Oluştur',
     'clear_all' => 'Tümünü Temizle',
     'view' => 'Görüntüle',
@@ -24,4 +25,6 @@ return [
     'reset' => 'Sıfırla',
     'refresh' => 'Yenile',
     'retry' => 'Tekrar dene',
+    'next' => 'İleri',
+    'previous' => 'Önceki',
 ];

@@ -16,6 +16,7 @@
     } from './core';
     import { applyLocaleFilters, resolveContentLocales } from './core/locales';
     import { SK_FORM_RENDER_CTX, colSpanClassMap, colsClassMap } from './core/renderContext';
+    import { useFormWizard } from './core/useFormWizard';
     import type { SharedPageProps } from '@/types';
     import { useApi } from '@/composables/useApi';
     import { useCan } from '@/composables/useCan';
@@ -23,6 +24,7 @@
     import { trans } from 'laravel-vue-i18n';
     import SkFormFieldRenderer from './SkFormFieldRenderer.vue';
     import type { RenderCtx } from './SkFormFieldRenderer.vue';
+    import SkFormSteps from './SkFormSteps.vue';
     import SkCard from '../ui/SkCard.vue';
     import { parseDateString } from '../utils/datetime';
 
@@ -407,6 +409,15 @@
                 .filter((f) => !NON_INPUT_TYPES.has(f.type))
                 .map((f) => {
                     let fromData = initial[f.key];
+                    // The keep-list decides which files the save deletes, so data that carries
+                    // the files only under `existingMediaKey` must not start with an empty one.
+                    if (f.type === 'file-upload') {
+                        const upload = f as FileUploadFieldConfig;
+                        const isEmpty = fromData == null || (Array.isArray(fromData) && fromData.length === 0);
+                        if (upload.multiple && upload.deferExistingRemoval && isEmpty && upload.existingMedia?.length) {
+                            return [f.key, upload.existingMedia.map((m) => m.id)];
+                        }
+                    }
                     if (fromData !== undefined && fromData !== null) {
                         if (f.type === 'date-picker') {
                             fromData = toDatePickerValue(f, fromData);
@@ -544,9 +555,17 @@
         return modelValue.value;
     });
 
-    const activeErrors = computed<Record<string, string>>(() =>
-        isInternalMode.value ? (internalForm.errors as Record<string, string>) : props.errors,
-    );
+    const activeErrors = computed<Record<string, string>>(() => {
+        const errors = isInternalMode.value ? (internalForm.errors as Record<string, string>) : props.errors;
+        const result = { ...errors };
+        // A refused upload is reported as `gallery.0`; the field has one place for a message.
+        for (const f of flatFields.value) {
+            if (f.type !== 'file-upload' || result[f.key]) continue;
+            const itemKey = Object.keys(result).find((k) => k.startsWith(`${f.key}.`));
+            if (itemKey) result[f.key] = result[itemKey];
+        }
+        return result;
+    });
 
     // ── Submit & Reset ────────────────────────────────────────────────────────────
 
@@ -625,16 +644,11 @@
         }
     }
 
-    function handleSubmit(): void {
-        if (!props.config.submit || isReadOnly.value) {
-            return;
-        }
-        // Double-submit guard: ignore re-entrant submits while a request is in flight.
-        if (internalForm.processing) {
-            return;
-        }
-        const { url, method, preserveScroll = true } = props.config.submit;
-
+    /**
+     * Form values as they go over the wire: date-only pickers become local
+     * `YYYY-MM-DD` strings. Shared by the submit and the step check of a wizard.
+     */
+    function toPayload(data: Record<string, unknown>): Record<string, unknown> {
         const dateOnlyFields = flatFields.value.filter(
             (f): f is DatePickerFieldConfig => f.type === 'date-picker' && !f.showTime,
         );
@@ -648,6 +662,15 @@
             }))
             .filter((r) => r.dates.length > 0);
 
+        // FormData has no entry for an empty array, so a keep-list the user emptied
+        // would look like a field that was not sent and the server would delete nothing.
+        const keepListFields = flatFields.value.filter(
+            (f) =>
+                f.type === 'file-upload' &&
+                (f as FileUploadFieldConfig).multiple &&
+                (f as FileUploadFieldConfig).deferExistingRemoval,
+        );
+
         function toLocalDateStr(d: Date): string {
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         }
@@ -658,28 +681,99 @@
             return val;
         }
 
+        if (dateOnlyFields.length === 0 && repeaterDateFields.length === 0 && keepListFields.length === 0) {
+            return data;
+        }
+        const result = { ...data };
+        for (const { key } of keepListFields) {
+            if (Array.isArray(result[key]) && result[key].length === 0) result[key] = null;
+        }
+        for (const field of dateOnlyFields) {
+            result[field.key] = serializeDate(result[field.key]);
+        }
+        for (const { key, dates } of repeaterDateFields) {
+            const rows = result[key];
+            if (!Array.isArray(rows)) continue;
+            result[key] = rows.map((row) => {
+                if (!isPlainObject(row)) return row;
+                const next: Record<string, unknown> = { ...row };
+                for (const d of dates) next[d.key] = serializeDate(next[d.key]);
+                return next;
+            });
+        }
+        return result;
+    }
+
+    // ── Multi-step form (`FB.wizard()`) ───────────────────────────────────────────
+
+    const wizard = useFormWizard({
+        config: () => props.config,
+        fields: () => resolvedFields.value,
+        isVisible,
+        isReadOnly: () => isReadOnly.value,
+        isEditMode: () => isEditMode.value,
+        isReady: () => !dataLoading.value && !dataError.value && (!props.config.dataUrl || remoteData.value !== null),
+        payload: () => toPayload(internalForm.data()),
+        errors: () => internalForm.errors as Record<string, string>,
+        setErrors: (errors) => internalForm.setError(errors),
+        clearErrors: (keys) => internalForm.clearErrors(...keys),
+        onCheckFailed: () =>
+            toast.add({
+                severity: 'error',
+                summary: trans('sk-common.error'),
+                detail: trans('sk-common.step_check_error'),
+                group: 'bc',
+                life: 4000,
+            }),
+    });
+    const { isWizard, activeStep, isFirstStep, isLastStep, checking } = wizard;
+
+    /** A new record is saved from its last step; an existing one from any step. */
+    const showSubmitButton = computed(
+        () =>
+            !props.config.actionLabels?.hideSubmit &&
+            !isReadOnly.value &&
+            (!isWizard.value || isEditMode.value || isLastStep.value),
+    );
+
+    /**
+     * Native submit: the save button, or Enter in a field. Browsers send Enter only
+     * to a submit button, so "Next" is one while the save button is not on screen,
+     * and the event then means "Next".
+     */
+    function handleNativeSubmit(event: Event): void {
+        if (!isWizard.value || showSubmitButton.value) {
+            handleSubmit();
+        } else if (!isLastStep.value) {
+            void wizard.next();
+        } else if ('submitter' in event && event.submitter) {
+            // No built-in save button here: save only through a submit button the host added.
+            handleSubmit();
+        }
+    }
+
+    /** While "Next" is a submit button its click arrives as the submit event above. */
+    function handleNextClick(): void {
+        if (showSubmitButton.value) void wizard.next();
+    }
+
+    function handleSubmit(): void {
+        if (!props.config.submit || isReadOnly.value) {
+            return;
+        }
+        // Double-submit guard: ignore re-entrant submits while a request is in flight.
+        if (internalForm.processing) {
+            return;
+        }
+        const { url, method, preserveScroll = true } = props.config.submit;
+
+        // The save checks every step, so a running step check has nothing left to say.
+        wizard.cancelCheck();
         selfSubmitting.value = true;
         // Snapshot of exactly what this request carries. `currentValues` rebuilds a
         // fresh object on every read, so this stays a true point-in-time copy.
         const submittedValues = currentValues.value;
-        const request = internalForm.transform((data: Record<string, unknown>) => {
-            if (dateOnlyFields.length === 0 && repeaterDateFields.length === 0) return data;
-            const result = { ...data };
-            for (const field of dateOnlyFields) {
-                result[field.key] = serializeDate(result[field.key]);
-            }
-            for (const { key, dates } of repeaterDateFields) {
-                const rows = result[key];
-                if (!Array.isArray(rows)) continue;
-                result[key] = rows.map((row) => {
-                    if (!isPlainObject(row)) return row;
-                    const next: Record<string, unknown> = { ...row };
-                    for (const d of dates) next[d.key] = serializeDate(next[d.key]);
-                    return next;
-                });
-            }
-            return result;
-        });
+        const request = internalForm.transform(toPayload);
         request[method](url, {
                 preserveScroll,
                 forceFormData: hasFileFields.value,
@@ -726,6 +820,7 @@
                         internalForm.defaults();
                     })();
                 },
+                onError: () => wizard.openFirstError(),
                 onFinish: () => {
                     selfSubmitting.value = false;
                 },
@@ -738,6 +833,7 @@
         }
         internalForm.reset();
         internalForm.clearErrors();
+        wizard.restart();
     }
 
     /** Programmatic submit — lets a host (e.g. a card-integrated footer) drive the form. */
@@ -759,7 +855,22 @@
         return fetchRemoteData();
     }
 
-    defineExpose({ reset, submit, reload, processing, isDirty, dataLoading, remoteData, currentValues, setValue });
+    defineExpose({
+        reset,
+        submit,
+        reload,
+        processing,
+        isDirty,
+        dataLoading,
+        remoteData,
+        currentValues,
+        setValue,
+        // Multi-step form, for a host that renders its own action bar.
+        next: wizard.next,
+        previous: wizard.previous,
+        activeStep,
+        isLastStep,
+    });
 
     // ── Dynamic Options ───────────────────────────────────────────────────────────
 
@@ -853,12 +964,17 @@
                 stillLoading.delete(field.key);
                 loadingOptions.value = stillLoading;
                 dynamicOptions.value = { ...dynamicOptions.value, [field.key]: [] };
+                // The parent was cleared: its child must not be submitted without it.
+                if (field.remote && !skipReset && prev !== undefined) setValue(field.key, null);
                 continue;
             }
 
             if (!skipReset && prev !== undefined) {
                 setValue(field.key, null);
             }
+
+            // A remote field searches on its own; only the reset above applies to it.
+            if (field.remote) continue;
 
             void fetchOptions(field, url);
         }
@@ -921,6 +1037,11 @@
         return field.disabled ? field.disabled(currentValues.value) : false;
     }
 
+    /** Resolved search endpoint of a `remoteSearch()` field. */
+    function remoteUrl(field: FieldConfig): string | null {
+        return dynamicOptionUrls.value[field.key] ?? null;
+    }
+
     function isLoading(field: FieldConfig): boolean {
         return loadingOptions.value.has(field.key);
     }
@@ -976,6 +1097,14 @@
 
     const gridClass = computed(() => colsClassMap[props.config.cols] ?? 'grid-cols-2');
 
+    /** Fields drawn by the loading skeleton: all of them, or the first step of a multi-step form. */
+    const skeletonFields = computed<FieldConfig[]>(() => {
+        const fields = isWizard.value
+            ? Array.from(iterateAllFields(wizard.steps.value[0].fields))
+            : flatFields.value;
+        return fields.filter((f) => !NON_INPUT_TYPES.has(f.type) && !f.hidden);
+    });
+
     // ── Card mode ────────────────────────────────────────────────────────────────
 
     const isTransparentCard = computed(() => props.config.inDialog || !props.config.isCard);
@@ -990,6 +1119,7 @@
         isVisible,
         isDisabled,
         isLoading,
+        remoteUrl,
         optionError,
         hasInlineLabel,
         hasInlineFieldLabel,
@@ -1023,7 +1153,7 @@
             <div v-if="dataLoading" class="sk-fb__skeleton" :class="config.cssClass">
                 <div class="grid gap-5" :class="gridClass">
                     <div
-                        v-for="field in flatFields.filter((f) => !NON_INPUT_TYPES.has(f.type) && !f.hidden)"
+                        v-for="field in skeletonFields"
                         :key="field.key"
                         class="flex flex-col gap-2"
                         :class="field.cssClass"
@@ -1064,10 +1194,11 @@
                     { 'sk-fb--dialog': isDialogMode, 'sk-fb--divided': config.dividers && config.layout === 'horizontal' },
                     config.cssClass,
                 ]"
-                @submit.prevent="handleSubmit"
+                :novalidate="isWizard || undefined"
+                @submit.prevent="handleNativeSubmit"
             >
                 <!-- ── Top actions ─────────────────────────────────────────────────────── -->
-                <div v-if="showTopActions && hasActionArea" class="sk-fb__actions sk-fb__actions--top">
+                <div v-if="showTopActions && hasActionArea" class="sk-fb__actions sk-fb__actions--top" :class="{ 'flex-wrap': isWizard }">
                     <slot name="actions-start" />
                     <template v-if="isInternalMode">
                         <Button
@@ -1082,8 +1213,31 @@
                     </template>
                     <slot name="actions" />
                     <template v-if="isInternalMode">
+                        <template v-if="isWizard">
+                            <Button
+                                v-if="!isFirstStep"
+                                :label="$t('sk-button.previous')"
+                                icon="pi pi-chevron-left"
+                                severity="secondary"
+                                :outlined="!isDialogMode"
+                                :text="isDialogMode"
+                                type="button"
+                                @click="wizard.previous"
+                            />
+                            <Button
+                                v-if="!isLastStep"
+                                :label="$t('sk-button.next')"
+                                icon="pi pi-chevron-right"
+                                icon-pos="right"
+                                :severity="showSubmitButton ? 'secondary' : 'primary'"
+                                :outlined="showSubmitButton"
+                                :type="showSubmitButton ? 'button' : 'submit'"
+                                :loading="checking"
+                                @click="handleNextClick"
+                            />
+                        </template>
                         <Button
-                            v-if="!config.actionLabels?.hideSubmit && !isReadOnly"
+                            v-if="showSubmitButton"
                             :label="
                                 config.actionLabels?.submit
                                     ? $t(config.actionLabels.submit)
@@ -1101,7 +1255,45 @@
                 </div>
 
                 <!-- ── Fields grid ─────────────────────────────────────────────────────── -->
-                <div class="sk-fb__grid" :class="gridClass">
+                <!-- Multi-step form: the same grid once per step. The plain form keeps its own branch and DOM. -->
+                <SkFormSteps
+                    v-if="isWizard"
+                    :steps="wizard.steps.value"
+                    :active-step="activeStep"
+                    @open="wizard.open"
+                >
+                    <template #default="{ step }">
+                        <div class="sk-fb__grid" :class="gridClass">
+                            <template v-for="field in step.fields" :key="field.key">
+                                <input
+                                    v-if="field.hidden && field.type !== 'section'"
+                                    type="hidden"
+                                    :name="field.key"
+                                    :value="String(getValue(field.key) ?? '')"
+                                >
+
+                                <div
+                                    v-else-if="isVisible(field)"
+                                    :class="[
+                                        field.type !== 'section' ? field.cssClass : undefined,
+                                        field.type !== 'section' && field.colSpan
+                                            ? colSpanClassMap[Math.min(Math.max(field.colSpan, 1), config.cols)]
+                                            : undefined,
+                                        isAsideSection(field) ? 'sk-fb__aside-wrap' : undefined,
+                                    ]"
+                                    :style="field.type === 'section' ? 'grid-column: 1 / -1' : undefined"
+                                >
+                                    <SkFormFieldRenderer :field="field" :ctx="renderCtx">
+                                        <template v-for="(_, name) in $slots" #[name]="slotData">
+                                            <slot :name="name" v-bind="slotData ?? {}" />
+                                        </template>
+                                    </SkFormFieldRenderer>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </SkFormSteps>
+                <div v-else class="sk-fb__grid" :class="gridClass">
                     <template v-for="field in resolvedFields" :key="field.key">
                         <!--
                             Section fields are handled by SkFormFieldRenderer (Card wrapper + grid).
@@ -1136,10 +1328,10 @@
                 </div>
 
                 <!-- ── Bottom actions ─────────────────────────────────────────────────── -->
-                <div v-if="showBottomActions && hasActionArea" class="sk-fb__actions sk-fb__actions--bottom">
+                <div v-if="showBottomActions && hasActionArea" class="sk-fb__actions sk-fb__actions--bottom" :class="{ 'flex-wrap': isWizard }">
                     <small
                         v-if="isInternalMode && !isDialogMode && !isReadOnly && internalForm.isDirty"
-                        class="mr-auto flex items-center gap-1.5 text-amber-600 dark:text-amber-400"
+                        class="mr-auto flex items-center gap-1.5 text-amber-700 dark:text-amber-400"
                     >
                         <i class="pi pi-exclamation-circle text-xs" />
                         {{ $t('sk-common.unsaved') }}
@@ -1159,8 +1351,31 @@
                     </template>
                     <slot name="actions" />
                     <template v-if="isInternalMode">
+                        <template v-if="isWizard">
+                            <Button
+                                v-if="!isFirstStep"
+                                :label="$t('sk-button.previous')"
+                                icon="pi pi-chevron-left"
+                                severity="secondary"
+                                :outlined="!isDialogMode"
+                                :text="isDialogMode"
+                                type="button"
+                                @click="wizard.previous"
+                            />
+                            <Button
+                                v-if="!isLastStep"
+                                :label="$t('sk-button.next')"
+                                icon="pi pi-chevron-right"
+                                icon-pos="right"
+                                :severity="showSubmitButton ? 'secondary' : 'primary'"
+                                :outlined="showSubmitButton"
+                                :type="showSubmitButton ? 'button' : 'submit'"
+                                :loading="checking"
+                                @click="handleNextClick"
+                            />
+                        </template>
                         <Button
-                            v-if="!config.actionLabels?.hideSubmit && !isReadOnly"
+                            v-if="showSubmitButton"
                             :label="
                                 config.actionLabels?.submit
                                     ? $t(config.actionLabels.submit)

@@ -66,14 +66,42 @@ use Throwable;
  *
  * ## Scope
  *
- * ONLY `removeAllFiles()` is overridden — the whole-object removal the delete
- * path uses. `removeFile()` / `removeResponsiveImages()` are conversion
+ * `removeAllFiles()` is overridden — the whole-object removal the delete path
+ * uses — and `add()`, for the opposite case: a rollback takes back the row of a
+ * new upload but not its file, so the file is removed with it. `removeFile()` / `removeResponsiveImages()` are conversion
  * housekeeping that runs outside a delete and keeps its original timing.
  *
  * @see MediaObserver::deleted()
  */
 class DeferredDeleteMediaFilesystem extends Filesystem
 {
+    public function add(string $file, Media $media, ?string $targetFileName = null): bool
+    {
+        // Registered before the copy: a listener or conversion can fail after it.
+        $this->removeOnRollBack($media);
+
+        return parent::add($file, $media, $targetFileName);
+    }
+
+    private function removeOnRollBack(Media $media): void
+    {
+        $connection = $media->getConnection();
+
+        if (! $media->wasRecentlyCreated || $connection->transactionLevel() === 0) {
+            return;
+        }
+
+        try {
+            // The parent's removal, not ours: an outer transaction may still be open, and
+            // ours would wait for a commit that may never come.
+            $connection->afterRollBack(function () use ($media): void {
+                $this->removeAllFilesNow($media, 'starter-kit: an uploaded file could not be removed after its transaction was rolled back; it is now orphaned.');
+            });
+        } catch (Throwable) {
+            // No transactions manager on this connection: the upload goes on, as before.
+        }
+    }
+
     public function removeAllFiles(Media $media): void
     {
         $connection = $media->getConnection();
@@ -94,7 +122,7 @@ class DeferredDeleteMediaFilesystem extends Filesystem
 
         try {
             $connection->afterCommit(function () use ($media): void {
-                $this->removeAllFilesAfterCommit($media);
+                $this->removeAllFilesNow($media, 'starter-kit: a media object could not be removed from disk after its row was deleted; the file is now orphaned.');
             });
         } catch (Throwable) {
             // No transactions manager on this connection (an exotic or manually
@@ -106,18 +134,18 @@ class DeferredDeleteMediaFilesystem extends Filesystem
     }
 
     /**
-     * Remove the object now that its row's deletion is durable.
+     * Remove the object now that its row is gone for good.
      *
      * Never throws — see the class docblock. The path is logged so an operator
      * can sweep the orphan; `getPath()` is derived from the media row and holds
      * no credential.
      */
-    private function removeAllFilesAfterCommit(Media $media): void
+    private function removeAllFilesNow(Media $media, string $message): void
     {
         try {
             parent::removeAllFiles($media);
         } catch (Throwable $e) {
-            Log::warning('starter-kit: a media object could not be removed from disk after its row was deleted; the file is now orphaned.', [
+            Log::warning($message, [
                 'media_id' => $media->getKey(),
                 'disk' => $media->disk,
                 'path' => $this->pathFor($media),

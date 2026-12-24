@@ -48,6 +48,13 @@ While impersonating, these routes are refused (matched by route name). JSON clie
 | `api-clients.store`, `api-clients.update`, `api-clients.destroy` | OAuth clients |
 | `passport.*` | Passport's own `/oauth/*` routes: an approval issues tokens that outlive the impersonation |
 | `impersonation.start` | Nested impersonation |
+| `datatable-exports.start` | Starting a queued CSV export: it would finish and notify the target after you leave |
+| `datatable-views.share` | Sharing a saved table view: the team would still see it after you leave. For the same reason a view that is already shared cannot be overwritten or deleted |
+| `social-login.redirect`, `social-login.callback`, `social-login.link`, `social-login.unlink` | Linked Google, GitHub and Microsoft accounts: a linked account can sign in after you leave. Reading the list stays allowed |
+| `settings.webhooks.add`, `settings.webhooks.save`, `settings.webhooks.remove`, `settings.webhooks.secret`, `settings.webhooks.test`, `settings.webhooks.deliveries.retry` | Webhook endpoints and their signing secret: an endpoint keeps receiving data after you leave. Reading the tables stays allowed |
+| `settings.failed-jobs.retry-all`, `settings.failed-jobs.flush`, `settings.failed-jobs.retry`, `settings.failed-jobs.remove` | Retrying and deleting failed jobs: neither can be undone. Reading the table stays allowed |
+| `settings.backups.start`, `settings.backups.download`, `settings.backups.remove` | Backups: an archive holds the database and the app's keys. Reading the list stays allowed |
+| `settings.maintenance.enable`, `settings.maintenance.disable` | Starting and ending maintenance mode: it reaches every user and outlives the impersonation |
 | `users.update`, `users.destroy` — only when `{user}` is the impersonated account | The target's own password and email through user management (editing other users stays allowed) |
 
 The list is `PreventDuringImpersonation::BLOCKED_ROUTES`. If you **rename** one of these routes in your app, the new name is not blocked: add it to a copy of the middleware list yourself. The "password expired" redirect (`EnsurePasswordNotExpired`) is skipped while impersonating, because the password form it points to is blocked.

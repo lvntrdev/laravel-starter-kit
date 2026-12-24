@@ -353,10 +353,15 @@ Yeni seçilen (henüz yüklenmemiş) bir dosya her zaman bekleyen seçimden anı
 
 ```php
 // $request->validated('attachments') id'lerin (korunan) ve UploadedFile örneklerinin (yeni) karışık bir dizisidir
-$user->syncMediaCollection('attachments', $request->validated('attachments'));
+if ($request->has('attachments')) {
+    // null, tüm dosyaların silindiği anlamına gelir
+    $user->syncMediaCollection('attachments', $request->validated('attachments') ?? []);
+}
 ```
 
 `syncMediaCollection()`, koleksiyondaki id'si submit edilen keep-list'te **olmayan** her medyayı siler ve dizideki her `UploadedFile`'ı ekler — yani frontend'in gönderdiği dizi bir diff değil, koleksiyonun **olması gereken son hâlidir**.
+
+Kullanıcı `multiple` bir alandaki tüm dosyaları sildiğinde form `null` gönderir (`FormData` boş dizi taşıyamaz). Bu yüzden request kuralında `nullable` olmalı ve `null`, yukarıdaki gibi `[]` olarak aktarılmalıdır. Anahtarı içermeyen bir istek dosyalara dokunmaz.
 
 ### Sürükle-bırak
 
@@ -471,7 +476,7 @@ Okunabilir mesajlar için joker özniteliği `lang/<locale>/validation.php` içi
 
 Desteklenen: `inputText`, `inputNumber`, `inputOtp`, `inputMask`, `textarea`, `password`, `select`, `multiselect`, `radio`, `selectButton`, `checkboxGroup`, `checkbox`, `toggleButton`, `toggleSwitch`, `datePicker`, `colorSelector`.
 
-Desteklenmeyen: `fileUpload`, `editor`, çevrilebilir alanlar, `title`, `section`, `slot`, iç içe repeater. `addFields()` bunlar için hata fırlatır. Alt select alanları statik `options()` veya `definitionKey` kullanabilir; `optionsUrl` hata fırlatır.
+Desteklenmeyen: `fileUpload`, `editor`, çevrilebilir alanlar, `title`, `section`, `slot`, iç içe repeater. `addFields()` bunlar için hata fırlatır. Alt select alanları statik `options()` veya `definitionKey` kullanabilir; `optionsUrl` ve `remoteSearch` hata fırlatır.
 
 ## Title İkonları
 
@@ -589,7 +594,8 @@ Select alanları seçenekleri şu kaynaklardan alabilir:
 
 - `options([...])` ile statik dizi
 - `definitionOptions('userStatus')` ile giriş gerektiren `/definitions` kayıtları
-- `optionsUrl(...)` ile uzaktan dinamik veri
+- `optionsUrl(...)` ile tamamı bir kerede yüklenen uzak veri
+- `remoteSearch(...)` ile büyük tablolarda, kullanıcı yazdıkça sunucuda arama
 
 `enumOptions(...)` geriye dönük uyumluluk için hâlâ duran, ancak yeni kodda tercih edilmemesi gereken deprecated bir alias'tır.
 
@@ -679,6 +685,105 @@ FB.select()
 
 `team` select'i departman seçilene kadar disable kalır. Seçildikten sonra API'den departmana göre filtrelenmiş takımlar çekilir.
 
+## Büyük Tablolarda Arama (`remoteSearch`)
+
+`optionsUrl` bütün seçenekleri indirir. Binlerce satırlık tablolarda `select` veya `multiselect` üzerinde `remoteSearch` kullanın:
+
+```ts
+FB.select().key('customer_id').remoteSearch('/admin/customers/options');
+
+FB.multiselect()
+    .key('contact_ids')
+    .remoteSearch((values) => (values.customer_id ? `/admin/contacts/options?customer=${values.customer_id}` : null));
+```
+
+- Select açılana kadar liste çekilmez. Kullanıcı yazınca, son tuştan 300 ms sonra `?q=<metin>&limit=20` gönderilir.
+- Formda zaten bulunan değerlerin etiketleri `?ids[]=<değer>` ile okunur. Endpoint'in döndürmediği değer olduğu gibi gösterilir.
+- Fonksiyon biçimi `optionsUrl` gibi çalışır: `null` alanı disable eder, URL değişince alanın değeri temizlenir.
+- `optionLabel()` / `optionValue()` geçerlidir. Etiketler sunucudan geldiği gibi, çevrilmeden gösterilir.
+
+İki isteği de `RemoteOptions` yanıtlar:
+
+```php
+use Lvntr\StarterKit\Http\Responses\RemoteOptions;
+
+// Route name: customers.options → `customers.read` ister
+public function options(Request $request)
+{
+    return to_api(RemoteOptions::from(
+        Customer::query()->visibleTo($request->user())->orderBy('name'),
+        search: ['name', 'email'],
+        label: 'name', // veya fn (Customer $c) => "{$c->code} · {$c->name}"
+    ));
+}
+```
+
+Kullanıcının görebileceği kayıtlarla sınırlanmış bir sorgu verin. Arama da `?ids[]=` de bu sorgu üzerinde çalışır; kapsam dışındaki bir kaydın adı id'siyle öğrenilemez. `q` en fazla 100 karakter, `limit` en fazla 50, `ids` en fazla 100 olabilir. Değer varsayılan olarak `id`'dir; başka bir kolon için `value:` argümanını kullanın.
+
+## Çok adımlı formlar
+
+`FB.wizard()` uzun bir formu adımlara böler. Formu yine `<SkForm :config>` çizer: adım çubuğu, **Önceki** / **İleri** düğmeleri ve bütün alanları taşıyan tek bir kaydetme isteği. `FB.form()` seçeneklerinin hepsini alır; alanlar `FB.step(başlık).addFields(...)` ve `addSteps(...)` ile eklenir.
+
+```vue
+<script setup lang="ts">
+    import { FB } from '@lvntr/components/FormBuilder/core';
+    import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
+
+    const props = defineProps<{ id?: string }>();
+
+    const formConfig = FB.wizard()
+        .resource({
+            store: '/admin/products',
+            update: `/admin/products/${props.id}`,
+            data: `/admin/products/${props.id}/data`,
+            key: 'product',
+            id: props.id,
+        })
+        .addSteps(
+            FB.step('product.steps.general')
+                .key('general')
+                .addFields(FB.inputText().key('name'), FB.select().key('status').definitionOptions('productStatus')),
+            FB.step('product.steps.price')
+                .key('price')
+                .subtitle('product.steps.price_help')
+                .addFields(FB.inputNumber().key('price')),
+            FB.step('product.steps.files')
+                .key('files')
+                .addFields(FB.fileUpload().key('cover')),
+        )
+        .build();
+</script>
+
+<template>
+    <SkForm :config="formConfig" />
+</template>
+```
+
+- `FB.step()` bir başlık (çeviri anahtarı) alır. `.subtitle()` alanların üstüne kısa bir metin ekler. `.key()` adımı adlandırır; `activeStep` bu değeri döner. Verilmezse anahtar `__step_1`, `__step_2` diye gider.
+- `build()`; hiç adım yoksa, `submit()` da `resource()` da çağrılmadıysa veya bir adım anahtarı ya da alan anahtarı tekrarlanıyorsa hata fırlatır. `addFields()` doğrudan formda çağrılırsa hata fırlatır.
+
+**Adım kontrolü.** **İleri**, o anki değerleri (dosyalar hariç) `Precognition: true` ve `Precognition-Validate-Only` header'larıyla submit adresine gönderir; ikinci header adımın görünen alanlarını listeler. Route kendi doğrulamasını çalıştırır, controller çalışmaz ve hiçbir şey kaydedilmez. Adımın hataları gösterilir ve form o adımda kalır; başka adımların hataları ilerlemeyi engellemez. Kontrole doğrulayıcıdan yanıt gelmezse hata bildirimi gösterilir ve form yerinde kalır. Laravel'in `HandlePrecognitiveRequests` middleware'ini kit eşleşen route'a kendisi ekler; sizin eklemeniz gerekmez.
+
+**Oluşturma ve düzenleme.** Modu metot belirler: `put` / `patch` düzenleme, `post` oluşturmadır.
+
+- Oluşturma: kaydet düğmesi yalnızca son adımda görünür. Adım çubuğundan o anki, önceki ve daha önce açılmış adımlara gidilir.
+- Düzenleme: bütün adımlar açıktır ve form her adımdan kaydedilebilir.
+- `.permission()` ile istenen yetki yoksa adımlar serbestçe gezilir, kontrol yapılmaz ve kaydet düğmesi görünmez.
+- Kaydetme başarısız olursa hata içeren ilk adım açılır.
+- `hideSubmit()` ile son adım yalnızca sizin eklediğiniz bir submit düğmesiyle veya expose edilen `submit()` ile kaydeder.
+
+**Atlanan adımlar.** Görünür alanı kalmayan adım (`visible()`, `hidden()`) adım çubuğundan çıkar ve kalan adımlar yeniden numaralanır.
+
+**Adım kontrolü olmadan.** `.validateSteps(false)` ile **İleri** yalnızca adım değiştirir; bütün hatalar kaydederken görünür.
+
+**Sınırlar.**
+
+- Adım bazında kontrol edilmesi için kurallar bir FormRequest'te olmalıdır. Controller içinde yazılan doğrulama yalnızca kaydederken çalışır.
+- Dosya alanları ve `FB.slot()` içeriği kaydederken kontrol edilir.
+- Her kontrol route'un rate limit'ine sayılır.
+- Turnstile ile korunan bir route `.validateSteps(false)` ister: kontrol token'ı harcar.
+- Precognition middleware'ini hariç tutan bir route korunmaz: kontrol isteği controller'a ulaşır.
+
 ## Yetki Kontrolü (Form-Level)
 
 Bir formu yalnızca belirli bir yetkisi olan kullanıcıların düzenlemesine izin vermek için `.permission()` metodu kullanılır:
@@ -731,3 +836,4 @@ Alan tanımlarını, formun ait olduğu sayfa veya sekmeye yakın tutun. Backend
 - `reload()` — mount-time yükleme ile aynı loading-state ve hata-toast semantiğiyle `dataUrl`'i istek üzerine yeniden çeker. Formda `dataUrl` yoksa no-op'tur. URL prop'u her değiştiğinde otomatik yeniden çekim yerine, açık bir yenileme tetikleyicisi ("Yenile" butonu, bir kardeş kaydetme olayı) istediğinizde `.reloadOnDataUrlChange()` yerine bunu kullanın.
 - `processing`, `isDirty`, `dataLoading`, `remoteData`, `currentValues` — host-render edilen bir action bar veya durum göstergesi için reaktif state ayna değerleri.
 - `setValue(key, value)` — tek bir field'ın değerini programatik olarak set eder.
+- `next()`, `previous()`, `activeStep` (adım anahtarı), `isLastStep` — [çok adımlı formlar](#çok-adımlı-formlar) için, kendi action bar'ını çizen host'lara. `next()` önce adım kontrolünü çalıştırır.

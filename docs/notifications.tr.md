@@ -27,10 +27,11 @@ Normal bir Laravel bildirimi ve `database` kanalı kullanın. Zil, bildirimin `t
 | `title`    | string | Satırın başlığı                                                     |
 | `body`     | string | İsteğe bağlı ayrıntı metni                                          |
 | `url`      | string | İsteğe bağlı bağlantı; yalnızca `http(s)` URL'leri izlenir          |
+| `download` | bool   | İsteğe bağlı; `url` bir dosya döndürüyorsa `true`                   |
 | `icon`     | string | İsteğe bağlı ikon sınıfı                                            |
 | `severity` | string | İsteğe bağlı önem düzeyi                                            |
 
-Tüm anahtarlar isteğe bağlıdır, fazladan anahtarlar saklanır. `url` aynı origin'deyse uygulama içinde, değilse normal gezinmeyle açılır.
+Tüm anahtarlar isteğe bağlıdır, fazladan anahtarlar saklanır. `url` aynı origin'deyse uygulama içinde, değilse normal gezinmeyle açılır. `download: true` ise her zaman normal tarayıcı gezinmesi kullanılır, böylece dosya iner.
 
 ```php
 namespace App\Notifications;

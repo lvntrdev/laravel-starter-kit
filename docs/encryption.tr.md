@@ -8,6 +8,7 @@ Starter kit veritabanındaki küçük bir hassas veri kümesini şifreler. Bu d�
 | --- | --- | --- |
 | Hassas ayar değerleri (`mail.password`, `storage.spaces_secret`, `storage.aws_secret`, `storage.hetzner_secret`, `storage.r2_secret`, `turnstile.secret_key`, `postman.api_key`, `apidog.access_token`) | `settings.value` | `DataCrypt` (adanmış anahtar) |
 | İki faktörlü doğrulama sırrı ve kurtarma kodları | `users.two_factor_secret`, `users.two_factor_recovery_codes` | `DataCrypt` (adanmış anahtar) |
+| Webhook imza anahtarları | `sk_webhook_endpoints.secret` | `DataCrypt` (adanmış anahtar) |
 | Session'lar, imzalı URL'ler, cookie'ler ve hâlâ `Crypt` facade'ını çağıran uygulama kodu | — | `APP_KEY` (değişmedi) |
 
 `DataCrypt` (`Lvntr\StarterKit\Support\Encryption\DataCrypt`), Laravel'in `Crypt` facade'ıyla aynı API'ye sahip bir facade'dır (`encryptString()`, `decryptString()`, `encrypt()`, `decrypt()`). Tek fark hangi anahtarın kullanıldığıdır.
@@ -17,7 +18,7 @@ Starter kit veritabanındaki küçük bir hassas veri kümesini şifreler. Bu d�
 Bunlar bağımsız yaşam döngülerine sahip iki ayrı anahtardır:
 
 - **`APP_KEY`** — Laravel'in kendi anahtarı. Session'ları, cookie'leri, imzalı URL'leri ve `Crypt` facade'ını destekler. `php artisan key:generate` bu anahtarı yeniden üretir.
-- **`DATA_ENCRYPTION_KEY`** — yukarıda listelenen ayar ve 2FA verisi için adanmış bir anahtar. Kendi `.env` değişkenine ve kendi komutlarına (`encryption:key`, `encryption:rekey`, `encryption:health`) sahiptir. **`php artisan key:generate` `DATA_ENCRYPTION_KEY` veya `DATA_ENCRYPTION_PREVIOUS_KEYS`'i asla okumaz veya yazmaz — yalnızca `APP_KEY`'e dokunur.**
+- **`DATA_ENCRYPTION_KEY`** — yukarıda listelenen ayar, 2FA ve webhook verisi için adanmış bir anahtar. Kendi `.env` değişkenine ve kendi komutlarına (`encryption:key`, `encryption:rekey`, `encryption:health`) sahiptir. **`php artisan key:generate` `DATA_ENCRYPTION_KEY` veya `DATA_ENCRYPTION_PREVIOUS_KEYS`'i asla okumaz veya yazmaz — yalnızca `APP_KEY`'e dokunur.**
 
 Bu ayrım şu nedenle var: `key:generate` çalıştığı anda her şifreli ayarı ve her kullanıcının 2FA sırrını sessizce bozuyordu (`Crypt`/Fortify'ın varsayılan encrypter'ı `APP_KEY`'e bağlı, `SettingService` de ortaya çıkan `DecryptException`'ı yutup `null` döndürüyor, dolayısıyla hata görünmüyordu bile). Adanmış anahtar bu bağımlılığı kaldırır.
 
@@ -41,7 +42,7 @@ Bu tablo bütün güvenlik özelliğidir. `DataEncrypterFactory` tarafından uyg
 | Komut | Amaç | Diske yazar mı? |
 | --- | --- | --- |
 | `php artisan encryption:key` | Yeni bir `DATA_ENCRYPTION_KEY` üretir ve yerini aldığı anahtarı `DATA_ENCRYPTION_PREVIOUS_KEYS`'te korur | Evet — `.env` |
-| `php artisan encryption:rekey` | Her ayar/2FA satırını mevcut birincil anahtara yeniden şifreler | Evet — veritabanı (`.env` değil) |
+| `php artisan encryption:rekey` | Her ayar, 2FA ve webhook satırını mevcut birincil anahtara yeniden şifreler | Evet — veritabanı (`.env` değil) |
 | `php artisan encryption:health` | Her satırın hangi anahtara ihtiyacı olduğunu ve `DATA_ENCRYPTION_PREVIOUS_KEYS`'in temizlenmesinin güvenli olup olmadığını raporlar | Hayır — salt okunur |
 
 ### `encryption:key`
@@ -65,12 +66,13 @@ php artisan encryption:rekey
 php artisan encryption:rekey --dry-run
 php artisan encryption:rekey --only=settings
 php artisan encryption:rekey --only=two-factor
+php artisan encryption:rekey --only=webhooks
 php artisan encryption:rekey --chunk=200
 ```
 
-- Birincil olmayan bir anahtarla çözülen her ayar ve 2FA satırını mevcut birincil anahtara yeniden şifreler. Yapılandırılmış hiçbir anahtarın okuyamadığı bir satır dokunulmadan bırakılır ve raporlanır — asla silinmez veya boşaltılmaz.
+- Birincil olmayan bir anahtarla çözülen her ayar, 2FA ve webhook satırını mevcut birincil anahtara yeniden şifreler. Yapılandırılmış hiçbir anahtarın okuyamadığı bir satır dokunulmadan bırakılır ve raporlanır — asla silinmez veya boşaltılmaz.
 - `--dry-run` her çözme denemesini yapar ve aynı özeti tek bir bayt yazmadan basar.
-- `--only=settings` veya `--only=two-factor` (birleştirmek için virgülle) çalıştırmayı tek bir yüzeyle sınırlar.
+- `--only=settings`, `--only=two-factor` veya `--only=webhooks` (birleştirmek için virgülle) çalıştırmayı tek bir yüzeyle sınırlar.
 - `--chunk=<n>` (varsayılan 200, maksimum 2000) her gidiş-dönüşte kaç satırın okunup kilitlenip yeniden yazılacağını kontrol eder.
 - Bu komut bir **bakım penceresine** aittir. Her chunk'ı bir transaction altında yeniden okur ve kilitler, böylece eşzamanlı bir yazma bayat bir yeniden yazmayla ezilmez — ama büyük bir rekey'in yoğun trafikli bir production veritabanında planlı bir pencere dışında çalıştırılmaması gerekir.
 - Rekey hiçbir `updated_at`'i güncellemez — bu bir depolama formatı değişikliğidir, iş kuralı değişikliği değil.
@@ -96,6 +98,8 @@ Sonuçlar (exit kodu makine tarafından okunabilir yarısıdır):
 | `key-error` | 2 | Anahtar zincirinin kendisi çözülmüyor; hiçbir şey atfedilemedi. |
 
 Sonuç yalnızca aşağı düşer, asla yükselmez — yanlış bir "safe to clear" bu komutun veri kaybına yol açabilecek tek çıktısıdır.
+
+`webhooks` yüzeyi, [webhook](webhooks.tr.md) adreslerinizin imza anahtarlarıdır. `php artisan migrate` `sk_webhook_endpoints` tablosunu oluşturana kadar `encryption:health` `incomplete` (exit kodu 1) raporlar.
 
 ### Yüzey kapsamı
 

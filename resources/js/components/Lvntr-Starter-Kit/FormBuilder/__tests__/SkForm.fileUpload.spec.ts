@@ -25,6 +25,8 @@ import type { ExistingMedia, FormBuilderConfig } from '../core';
 
 const apiGet = vi.fn();
 const apiDelete = vi.fn();
+/** Payload of every visit, after the form's `transform()`. */
+const visitData = vi.fn();
 const toastAdd = vi.fn();
 const confirmAccept = vi.fn((onAccept: () => void) => onAccept());
 
@@ -65,7 +67,8 @@ vi.mock('@inertiajs/core', async (importOriginal) => {
         onFinish?: (visit: unknown) => unknown;
     }
 
-    async function visit(_url: string, _data?: unknown, options: VisitOptions = {}): Promise<void> {
+    async function visit(_url: string, data?: unknown, options: VisitOptions = {}): Promise<void> {
+        visitData(data);
         options.onBefore?.({});
         options.onStart?.({});
         // A real visit never completes synchronously. Yielding here is what lets
@@ -437,6 +440,94 @@ describe('SkForm — file-upload interaction (full mount)', () => {
         expect(apiDelete).not.toHaveBeenCalled();
         expect(wrapper.vm.currentValues.attachments).toEqual([]);
         expect(wrapper.find('.sk-fb__file-item').exists()).toBe(false);
+    });
+
+    it.each([
+        ['at the top level', false],
+        ['inside a section', true],
+    ])('sends null when the last deferred file is removed, %s', async (_label, nested) => {
+        visitData.mockClear();
+        const field = FB.fileUpload()
+            .key('attachments')
+            .label('Attachments')
+            .multiple()
+            .existingMediaKey('media')
+            .deferExistingRemoval();
+        const config = FB.form()
+            .initialData({ attachments: [11], media: [media(11)] })
+            .submit({ url: '/api/form', method: 'put' })
+            .addFields(nested ? FB.section().key('files').label('Files').addFields(field) : field)
+            .build();
+        const wrapper = mountFull(config);
+
+        await wrapper.get('.sk-fb__file-remove').trigger('click');
+        await flushPromises();
+        wrapper.vm.submit();
+        await flushPromises();
+
+        // `[]` would leave no FormData entry at all, i.e. "field not sent".
+        expect(visitData).toHaveBeenCalledTimes(1);
+        expect(visitData.mock.calls[0][0]).toEqual({ attachments: null });
+    });
+
+    it.each([
+        ['an empty list', { attachments: [] }],
+        ['no value', {}],
+    ])('keeps the other files when the data has the media and %s for the field', async (_label, value) => {
+        visitData.mockClear();
+        const config = FB.form()
+            .initialData({ ...value, media: [media(11), media(12)] })
+            .submit({ url: '/api/form', method: 'put' })
+            .addFields(
+                FB.fileUpload()
+                    .key('attachments')
+                    .label('Attachments')
+                    .multiple()
+                    .existingMediaKey('media')
+                    .deferExistingRemoval(),
+            )
+            .build();
+        const wrapper = mountFull(config);
+
+        wrapper.vm.submit();
+        await flushPromises();
+        await wrapper.get('.sk-fb__file-remove').trigger('click');
+        await flushPromises();
+        wrapper.vm.submit();
+        await flushPromises();
+
+        expect(visitData.mock.calls.map(([data]) => data)).toEqual([{ attachments: [11, 12] }, { attachments: [12] }]);
+    });
+
+    it('shows the error of a single refused file under the field', async () => {
+        const config = FB.form()
+            .addFields(FB.fileUpload().key('attachments').label('Attachments').multiple())
+            .build();
+        const wrapper = mount(SkForm, {
+            props: { config, errors: { 'attachments.1': 'Not a PDF.' } },
+            global: { mocks: { $t: (key: string) => key }, stubs: { SkCard: SkCardStub } },
+        });
+        mountedWrappers.push(wrapper);
+
+        expect(wrapper.get('.sk-fb__error').text()).toBe('Not a PDF.');
+    });
+
+    it('sends a deferred keep-list that still has items, and an empty immediate-mode list, unchanged', async () => {
+        visitData.mockClear();
+        const config = FB.form()
+            .initialData({ deferred: [11], immediate: [] })
+            .submit({ url: '/api/form', method: 'put' })
+            .addFields(
+                FB.fileUpload().key('deferred').label('Deferred').multiple().deferExistingRemoval(),
+                FB.fileUpload().key('immediate').label('Immediate').multiple(),
+            )
+            .build();
+        const wrapper = mountFull(config);
+
+        wrapper.vm.submit();
+        await flushPromises();
+
+        expect(visitData.mock.calls[0][0]).toEqual({ deferred: [11], immediate: [] });
     });
 
     it('immediate mode (deferExistingRemoval unset) surfaces a delete-failure toast and keeps the media listed', async () => {

@@ -13,6 +13,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Lvntr\StarterKit\Domain\Setting\SettingService;
+use Lvntr\StarterKit\Domain\Webhook\Models\WebhookEndpoint;
 use Lvntr\StarterKit\Support\Encryption\DataEncrypterFactory;
 use Lvntr\StarterKit\Support\Encryption\EncrypterCoverage;
 use Throwable;
@@ -1087,6 +1088,7 @@ final class EncryptionHealthCommand extends Command
     {
         [$settingsConnection, $settingsTable, $settingsKey] = $this->resolveTarget('App\\Models\\Setting', 'settings', 'id');
         [$userConnection, $userTable, $userKey] = $this->resolveTarget($this->userModel(), 'users', 'id');
+        [$webhookConnection, $webhookTable, $webhookKey] = $this->resolveTarget(WebhookEndpoint::class, 'sk_webhook_endpoints', 'id');
 
         return [
             [
@@ -1114,6 +1116,22 @@ final class EncryptionHealthCommand extends Command
                 'table' => $userTable,
                 'key' => $userKey,
                 'columns' => ['two_factor_secret', 'two_factor_recovery_codes'],
+                'requires' => [],
+                'context' => [],
+                'where' => [],
+                'identifier' => static fn (object $row, string $keyName, string $column): string => sprintf(
+                    '%s=%s (%s)',
+                    $keyName,
+                    is_scalar($row->{$keyName} ?? null) ? (string) $row->{$keyName} : '?',
+                    $column,
+                ),
+            ],
+            [
+                'name' => EncryptionRekeyCommand::SURFACE_WEBHOOKS,
+                'connection' => $webhookConnection,
+                'table' => $webhookTable,
+                'key' => $webhookKey,
+                'columns' => ['secret'],
                 'requires' => [],
                 'context' => [],
                 'where' => [],

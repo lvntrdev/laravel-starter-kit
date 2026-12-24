@@ -69,6 +69,51 @@ Politika değiştiğinde mevcut kullanıcıların parolaları geçersiz olmaz �
 - forgot-password POST route'u, eşleşme anında dinamik olarak Turnstile middleware'i alır
 - **API'de self-delete blokelidir.** `UserPolicy::delete` actor === target durumunda `false` dönüyor, yani `DELETE /api/v1/users/{self}` `users.delete` izni taşıyan kullanıcılar için bile 403 dönüyor. Desteklenen tek self-removal akışı Profile UI'daki password-confirmed Fortify yolu.
 
+### Passkey ile giriş
+
+Kullanıcılar parola yerine parmak izi, yüz tanıma veya güvenlik anahtarıyla giriş yapabilir. Özellik **varsayılan olarak kapalıdır**.
+
+**Açma.** `php artisan migrate` çalıştırın (`passkeys` tablosu), ardından Ayarlar → Güvenlik altında **Passkey ile giriş** anahtarını (`auth.passkeys`) açın. Anahtar yalnızca kullanıcı modeli `Laravel\Fortify\Contracts\PasskeyUser` sözleşmesini uyguluyorsa görünür; kit'in `User` modeli uygular. Kapatma hemen etkili olur. Açtıktan sonra, route cache kullanıyorsanız `php artisan route:cache` komutunu yeniden çalıştırın ve Octane gibi uzun ömürlü worker'ları yeniden başlatın.
+
+Kullanıcılar passkey'lerini profil sayfalarında, iki adımlı doğrulamanın altından ekler ve siler. İkisi de yakın zamanda parola onayı ister ve kimliğe bürünme sırasında engellenir.
+
+- **Kim giriş yapabilir:** yalnızca status değeri `active` olan hesaplar. Kendi provider'ınız `Passkeys::authorizeLoginUsing()` çağırıyorsa bu kontrolün yerini alır ve aynı kuralı tekrarlaması gerekir.
+- **Neler atlanır:** passkey ile girişte 2FA kodu da Turnstile/reCAPTCHA da sorulmaz. Parola geçerlilik süresi yine uygulanır.
+- **İstek sınırı:** IP başına, giriş yapılmışsa kullanıcı başına da dakikada 10 istek. `auth.login_throttle` bu sınırı gevşetmez.
+- **Passkey'ler ne zaman silinir:** "Parolanızı mı unuttunuz?" ile sıfırlamada, parolayı başkası belirlediğinde (Kullanıcılar ekranı veya API) ve kullanıcı silindiğinde. Kullanıcı kendi parolasını değiştirdiğinde kalır; hesap pasife alındığında da kalır ama çalışmaz.
+- **HTTPS:** tarayıcılar HTTPS ister (`localhost` hariç); IP adresiyle açılan sitede passkey çalışmaz.
+- **Alan adı:** passkey'ler `APP_URL` host'una bağlıdır. `APP_URL`, kullanıcıların açtığı adresle aynı olmalıdır; yeni bir alan adına geçmek tüm passkey'leri geçersiz kılar.
+
+### Sosyal giriş
+
+Kullanıcılar Google, GitHub veya Microsoft hesabıyla giriş yapabilir. Her sağlayıcı **varsayılan olarak kapalıdır**.
+
+**Açma.**
+
+1. Kurulu bir uygulama `composer require laravel/socialite` (yeni kurulum `sk:install --modules=socialite` verebilir) ve `php artisan migrate` (`sk_social_accounts` tablosu) çalıştırır.
+2. Ayarlar → Güvenlik → **Sosyal Giriş** ekranını açıp sağlayıcının anahtarını açın. Callback adresi, client ID ve secret alanları görünür.
+3. Callback adresini kopyalayın: `https://your-app.test/auth/{provider}/callback`; `{provider}` yerine `google`, `github` veya `microsoft` gelir.
+4. Sağlayıcıda anahtarları oluşturun ve bu callback adresini kaydedin:
+   - **Google:** Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID, tür "Web application"; adres "Authorized redirect URIs" altına girilir.
+   - **GitHub:** Settings → Developer settings → OAuth Apps → New OAuth App; adres "Authorization callback URL" alanıdır.
+   - **Microsoft:** Microsoft Entra admin center → App registrations → New registration; adresi "Web" yönlendirme adresi olarak ekleyin ve "Certificates & secrets" altında bir secret oluşturun (kimliğini değil, değerini girin).
+5. Client ID ve secret değerlerini girip kaydedin. Anahtarlar `.env` dosyasında değil, yalnızca ayar deposunda durur (secret şifreli).
+
+Microsoft için **tenant** kimlerin giriş yapabileceğini belirler: `common` (varsayılan), `organizations`, `consumers` ya da kendi tenant ID veya alan adınız. Uygulama kaydında seçilen hesap türleriyle uyumlu olmalıdır.
+
+Callback adresi, sitenin açıldığı host'u izler. Kullanıcıların gerçekten açtığı adresi kaydedin; her ek host sağlayıcıda ayrıca kaydedilmelidir.
+
+- **Kim giriş yapabilir:** sağlayıcı hesabı, status değeri `active` olan bir hesaba bağlı olan kişi.
+- **Bağlama:** giriş yapmış kullanıcı, profildeki "Bağlı Hesaplar" sekmesinden bağlar ve bağlantıyı kaldırır. İkisi de yakın zamanda parola onayı ister ve kimliğe bürünme sırasında engellenir. Bir sağlayıcı hesabı tek kullanıcıya aittir; kullanıcı da sağlayıcı başına tek hesap bağlar.
+- **Yeni kişiler:** kayıt açıksa adı ve e-postası dolu gelen kayıt formuna gider, parolasını belirler ve hesap bağlı olarak açılır. E-posta doğrulaması dahil normal kayıt kuralları işler. Kayıt kapalıysa giremez.
+- **E-posta ile eşleştirme yok:** var olan bir hesap, adresler aynı diye bağlanmaz. Parolayla giriş yapıp profilden bağlayın.
+- **İkinci adım:** parolayla girişte olduğu gibi 2FA sorulur. Sosyal girişte Turnstile/reCAPTCHA sorulmaz ve "beni hatırla" yoktur. Parola geçerlilik süresi yine uygulanır.
+- **İstek sınırı:** giriş, callback ve bağlama adreslerinde IP başına, giriş yapılmışsa kullanıcı başına da dakikada 10 istek.
+- **Bağlantılar ne zaman silinir:** "Parolanızı mı unuttunuz?" ile sıfırlamada, parolayı başkası belirlediğinde (Kullanıcılar ekranı veya API) ve kullanıcı silindiğinde. Kullanıcı kendi parolasını değiştirdiğinde kalır; hesap pasife alındığında da kalır ama çalışmaz.
+- **Sağlayıcıyı kapatma:** giriş ve bağlama adresleri 404 döner. Var olan bağlantılar kalır ve kaldırılabilir; hiçbir sağlayıcı açık olmasa da bağlantısı olan kullanıcı profil sekmesini görür.
+- **Denetim kaydı:** bağlama ve kaldırma etkinlik günlüğüne yazılır. Parola ve silme kurallarıyla silinen bağlantılar yalnızca uygulama günlüğünde sayı olarak görünür.
+- **`SESSION_SAME_SITE=strict` çalışmaz:** tarayıcı sağlayıcıdan dönerken oturum çerezini göndermez; giriş ve bağlama başarısız olur. Varsayılan `lax` değerini koruyun.
+
 ### Zaten açık olan bir oturumu kesmek
 
 Yukarıdaki login anındaki kontrol, **zaten açık** bir oturuma ulaşamaz — aksi hâlde bir kullanıcıyı pasifleştiren yönetici, o kullanıcının çerezinin süresinin dolmasını beklemek zorunda kalırdı. Bu boşluğu iki parça kapatır.

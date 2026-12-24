@@ -6,7 +6,7 @@
  *   1. Toolbar (title, search, filters, columns button, actions)
  *   2. Column menu (visibility toggles + drag ordering)
  *   3. Active filter tags
- *   4. Table container, header & rows
+ *   4. Table container, header, rows & cell editing
  *   5. Loading & empty states
  *   6. Pagination
  *   7. Context menu & ID popover
@@ -504,6 +504,33 @@
     }
 }
 
+/* Account views: default / share / save-to-account toggles, same box as the delete button. */
+.sk-dt-views__action {
+    @apply grid place-items-center size-7 shrink-0 rounded-md border-0 bg-transparent cursor-pointer text-xs text-slate-500 dark:text-slate-400;
+
+    &:hover {
+        @apply bg-primary-500/10 text-primary-600 dark:text-primary-400;
+    }
+}
+
+.sk-dt-views__action--on {
+    @apply text-primary-600 dark:text-primary-400;
+}
+
+.sk-dt-views__action:disabled,
+.sk-dt-views__delete:disabled {
+    @apply pointer-events-none opacity-50;
+}
+
+.sk-dt-views__shared {
+    @apply shrink-0 text-[11px] text-slate-600 dark:text-slate-400;
+}
+
+/* Views still kept in this browser, below the ones in the account. */
+.sk-dt-views__local {
+    @apply mt-3 border-t pt-3;
+}
+
 .sk-dt-views__empty {
     @apply px-2.5 py-2 m-0 text-[13px] text-slate-500 dark:text-slate-400;
 }
@@ -708,21 +735,29 @@
 /* Sticky column (left-pinned) */
 .sk-dt__th--sticky,
 .sk-dt__td--sticky {
-    @apply sticky left-0 z-[1] bg-transparent;
+    @apply sticky left-0 z-[1];
+}
+
+/* The cells beside a pinned one scroll under it, so it needs the card's own
+   surface; the row's translucent hover and selected tints go on top of that. */
+.sk-dt__td--sticky,
+.sk-dt__td--sticky-right {
+    background: linear-gradient(var(--sk-dt-tint, transparent), var(--sk-dt-tint, transparent)) var(--p-surface-0);
+}
+
+:root.dark .sk-dt__td--sticky,
+:root.dark .sk-dt__td--sticky-right {
+    background-color: var(--p-surface-900);
 }
 
 .sk-dt__th--sticky {
     @apply bg-slate-50 dark:bg-slate-800 z-[2];
 }
 
-.sk-dt__row:hover .sk-dt__td--sticky {
-    @apply bg-slate-50 dark:bg-slate-800/50;
-}
-
 /* Sticky actions column (right-pinned) */
 .sk-dt__th--sticky-right,
 .sk-dt__td--sticky-right {
-    @apply sticky right-0 z-[1] bg-transparent;
+    @apply sticky right-0 z-[1];
     box-shadow: -4px 0 8px -4px rgba(0, 0, 0, 0.08);
 }
 
@@ -732,10 +767,6 @@
 
 :root.dark .sk-dt__td--sticky-right {
     box-shadow: -4px 0 8px -4px rgba(0, 0, 0, 0.3);
-}
-
-.sk-dt__row:hover .sk-dt__td--sticky-right {
-    @apply bg-slate-50 dark:bg-slate-800/50;
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -750,8 +781,13 @@
     }
 
     &:hover {
-        @apply bg-slate-50 dark:bg-slate-800/50;
+        --sk-dt-tint: var(--color-slate-50);
+        background: var(--sk-dt-tint);
     }
+}
+
+:root.dark .sk-dt__row:hover {
+    --sk-dt-tint: color-mix(in srgb, var(--color-slate-800) 50%, transparent);
 }
 
 .sk-dt__td {
@@ -760,6 +796,50 @@
 
 .sk-dt__td--actions {
     @apply text-right whitespace-nowrap;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CELL EDITING
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+/* Quiet pencil after the value. The negative margin keeps the row as high as before. */
+.sk-dt__edit {
+    @apply inline-grid size-7 -my-1 ml-1 cursor-pointer place-items-center rounded-md border-none bg-transparent align-middle text-slate-500 dark:text-slate-400 transition duration-150;
+
+    & .pi {
+        @apply text-xs;
+    }
+
+    &:hover {
+        @apply bg-primary-500/10 text-primary-600 dark:text-primary-400;
+    }
+}
+
+/* Shown on hover only where a pointer can hover: touch always sees it, and it stays tabbable. */
+@media (hover: hover) and (pointer: fine) {
+    .sk-dt__row:not(:hover) .sk-dt__edit:not(:focus-visible) {
+        @apply opacity-0;
+    }
+}
+
+.sk-dt-editor {
+    @apply -my-2 min-w-56;
+}
+
+.sk-dt-editor__row {
+    @apply flex items-center gap-1;
+}
+
+.sk-dt-editor__control {
+    @apply min-w-0 flex-1;
+
+    & .p-inputtext {
+        @apply w-full;
+    }
+}
+
+.sk-dt-editor__error {
+    @apply mt-1 block text-xs text-red-600 dark:text-red-400;
 }
 
 .sk-dt__actions-group {
@@ -920,10 +1000,19 @@
 
 /* Selected row highlight */
 .sk-dt__row--selected {
-    @apply bg-primary-50/60 dark:bg-primary-900/20;
+    --sk-dt-tint: color-mix(in srgb, var(--p-primary-50) 60%, transparent);
+    background: var(--sk-dt-tint);
 
     &:hover {
-        @apply bg-primary-50 dark:bg-primary-900/30;
+        --sk-dt-tint: var(--p-primary-50);
+    }
+}
+
+:root.dark .sk-dt__row--selected {
+    --sk-dt-tint: color-mix(in srgb, var(--p-primary-900) 20%, transparent);
+
+    &:hover {
+        --sk-dt-tint: color-mix(in srgb, var(--p-primary-900) 30%, transparent);
     }
 }
 

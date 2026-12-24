@@ -26,10 +26,12 @@ Bu döküman starter kit için komut referansıdır. DDD ile ilgili mimari notla
 | `php artisan api-dock:export`             | AI araçları ve OpenAPI tüketicileri için API Dock çıktıları üretir |
 | `php artisan sk:redact-activity-secrets`  | Mevcut aktivite kayıtlarından kimlik bilgilerini geri döndürülemez biçimde kaldırır |
 | `php artisan file-manager:purge-trash`    | Eski Dosya Yöneticisi çöpünü kalıcı olarak siler                 |
+| `php artisan datatable:purge-exports`     | Süresi dolan kuyruklu CSV dışa aktarma dosyalarını siler         |
+| `php artisan webhooks:purge`              | Eski webhook teslimat kayıtlarını siler                          |
 | `php artisan sk:storage-migrate`          | Media Library dosyalarını diskler arasında taşır ya da bir diski doğrular |
 | `php artisan sk:storage-purge-source`     | Taşınan dosyaları eski diskten siler (yıkıcı)                |
 | `php artisan encryption:key`              | Adanmış bir `DATA_ENCRYPTION_KEY` üretir, eski anahtarı korur    |
-| `php artisan encryption:rekey`            | Ayarları ve 2FA secret'larını birincil şifreleme anahtarına taşır |
+| `php artisan encryption:rekey`            | Ayarları, 2FA ve webhook secret'larını birincil şifreleme anahtarına taşır |
 | `php artisan encryption:health`           | Her şifreli değerin hangi anahtara ihtiyaç duyduğunu raporlar (salt-okunur) |
 
 ## `sk:doctor`
@@ -75,10 +77,13 @@ Kontroller (ad → `--only` seçicisi):
 | Missing Kit Dependencies | `missing-kit-dependencies` |
 | Backup Status          | `backup-status`          |
 | Definition Seeder      | `definition-seeder`      |
+| Failed Jobs            | `failed-jobs`            |
 
 `DefinitionSeederCheck`, bir seeder'da hâlâ eski `cleanRemovedRows()` varsa uyarır; bu metot, müşterinin Ayarlar → Tanımlar'da oluşturduğu listeleri bir sonraki `db:seed`'de siler. Bkz. [definitions.tr.md](definitions.tr.md#seed-etmek).
 
 `BackupStatusCheck` (`backup-status`), `backup.backup.destination.disks` üzerindeki en yeni `spatie/laravel-backup` arşivinin yaşını raporlar. Paket kurulu değilse ya da en yeni arşiv tazeyse OK; hiç `.zip` yoksa, en yeni arşiv azami yaştan eskiyse ya da bir disk listelenemezse WARN verir; asla FAIL olmaz.
+
+`FailedJobsCheck` (`failed-jobs`), son 24 saatte bir kuyruk işi başarısız olduysa WARN verir; aksi halde toplam başarısız iş sayısıyla OK döner. `queue.failed.driver`, `database-uuids` veya `database` değilse bir notla OK döner; tablo yoksa ya da okunamıyorsa WARN verir; asla FAIL olmaz. Bkz. [backups-and-failed-jobs.tr.md](backups-and-failed-jobs.tr.md).
 
 `ActivityLogSecretsCheck`, bir `activity_log` satırı hâlâ parola hash'i, token veya secret içeriyorsa FAIL döndürür. Bu durum, paket güncellenip (yeni satırlardaki sızıntı anında kapanır) `php artisan migrate` çalıştırılmadığında, yani geçmiş satırlar hiç temizlenmediğinde ortaya çıkar. Veritabanını yedekleyip `php artisan migrate` ya da `php artisan sk:redact-activity-secrets` çalıştırın; kaldırma geri döndürülemez. Aktivite kaydı tablosunun bulunmaması veya JSON payload kolonu olmaması OK, decode edilemeyen JSON payload WARN, veritabanı hatası ise başarı değil WARN sonucu verir.
 
@@ -125,7 +130,7 @@ php artisan sk:install --modules=telescope,pulse
 - `--without-ai-skill` Lvntr Starter Kit AI skill'lerinin yayınlanmasını tamamen atlar — hem Claude Code kopyaları (`.claude/skills/`) hem de Codex aynası (`.codex/skills/`). Kit'in skill bundle'ını ne Claude Code ne Codex ile kullanan consumer'lar için
 - `--without-eject` ilk kurulumda varsayılan `User` ve `Role` domain eject'ini atlar; runtime vendor'da kalır ve `class_alias` ile çözülür. Bu flag'i atlarsanız `app/Domain/User/` ve `app/Domain/Role/` otomatik oluşturulur. Sahiplik takası için [install.tr.md](./install.tr.md) belgesine bakın.
 - `--resume` daha önce yarıda kalmış bir kurulumu, zaten tamamlandığı işaretlenmiş adımları atlayarak devam ettirir. Tam resume akışı için [install.tr.md](./install.tr.md) belgesine bakın.
-- `--modules=` `composer require` ile eklenip devreye alınacak opsiyonel gözlemlenebilirlik recipe'lerini seçer (`telescope`, `pulse`, `horizon`, `sentry`; virgülle ayrılmış ya da tekrarlanabilir). Boş bırakılırsa TTY'de interaktif olarak sorulur, `--no-interaction` ya da interaktif olmayan bir oturumda tamamen atlanır. Tanınmayan bir anahtar, hiçbir şey yazılmadan önce hızlıca hata ile durur. Tam recipe tablosu ve davranış için install.tr.md içindeki [Opsiyonel Gözlemlenebilirlik Recipe'leri](./install.tr.md#opsiyonel-gözlemlenebilirlik-recipeleri) bölümüne bakın.
+- `--modules=` `composer require` ile eklenip devreye alınacak opsiyonel recipe'leri seçer (`telescope`, `pulse`, `horizon`, `sentry`, `socialite`; virgülle ayrılmış ya da tekrarlanabilir). Boş bırakılırsa TTY'de interaktif olarak sorulur, `--no-interaction` ya da interaktif olmayan bir oturumda tamamen atlanır. Tanınmayan bir anahtar, hiçbir şey yazılmadan önce hızlıca hata ile durur. Tam recipe tablosu ve davranış için install.tr.md içindeki [Opsiyonel Gözlemlenebilirlik Recipe'leri](./install.tr.md#opsiyonel-gözlemlenebilirlik-recipeleri) bölümüne bakın. Kurulu bir uygulama `socialite` paketini `composer require laravel/socialite` ile ekler.
 
 **Bu bir ilk kurulum komutudur, onarım aracı değil.** Banner yazdırılmadan önce fail-closed bir tespit taraması, kit şema tablolarını ve yalnızca kuruluma özgü yolları arar; eşleşen bir hash kaydı olmadan bunlardan herhangi birini bulursa komut **tek bayt yazmadan durur** ve `sk:update`, `sk:publish --tag=<alan>` ya da `--adopt` seçeneklerine yönlendirir. Mevcut bir `.env` ne ilk kurulumda ne de yeniden çalıştırmada asla üzerine yazılmaz: `.env.example` içindeki eksik anahtarlar eklenir, yalnızca ilk kuruluma özgü anahtarlar sadece yoksa yazılır ve mevcut başka hiçbir değer değiştirilmez. İlk kurulumda hâlâ Laravel varsayılanında duran iki değer kit varsayılanına geçer: `LOG_STACK=single` `daily` olur, `CACHE_STORE=database` ise Redis yanıt veriyorsa `redis` olur. `SESSION_DRIVER` `database` kalır, çünkü oturum listesi ve oturum iptali buna bağlıdır.
 
@@ -299,7 +304,7 @@ Temel flag'ler:
 
 | Flag | Ne yapar |
 | ---- | -------- |
-| `--fields="name:string,age:integer"` | Virgülle ayrılmış `alan:tip` çiftleri. Mevcut tipler: `string`, `integer`, `bigInteger`, `unsignedBigInteger`, `float`, `decimal`, `boolean`, `text`, `longText`, `json`, `date`, `dateTime`, `timestamp`. Atlanırsa alan alan interaktif sorulur. |
+| `--fields="name:string,age:integer"` | Virgülle ayrılmış `alan:tip` çiftleri. Mevcut tipler: `string`, `integer`, `bigInteger`, `unsignedBigInteger`, `float`, `decimal`, `boolean`, `text`, `longText`, `json`, `date`, `dateTime`, `timestamp`, `translatable`, `media`. Atlanırsa alan alan interaktif sorulur. |
 | `--id-type=id\|uuid\|ulid` | Primary key stratejisi. `id` (varsayılan) auto-increment bigint'tir; `uuid`/`ulid` model'e ilgili `HasUuids`/`HasUlids` concern'ini ekler ve migration'daki `id` kolonunu değiştirir. Atlanırsa interaktif sorulur — `--from-migration` kullanıldığında tamamen atlanır (migration dosyasından tespit edilir). |
 | `--api` / `--no-api` | API controller + route'ları zorla üretir veya zorla atlar. İkisi de verilmezse (varsayılan: evet) sorulur. |
 | `--admin` / `--no-admin` | Admin controller + route'ları zorla üretir veya zorla atlar. İkisi de verilmezse (varsayılan: evet) sorulur. |
@@ -319,9 +324,50 @@ Opt-in flag'ler (v2):
 | `--with-seeder` | Seeder |
 | `--with-test` | Feature test |
 | `--with-permissions` | Kaynağı (tüm ability'lerle) `config/permission-resources.php`'ye kaydeder, EN görünen ad ekler — TR etiketi ve rol ataması elle tamamlanmalı |
+| `--with-export` | Datatable için CSV dışa aktarma (aşağıya bakın) |
+| `--dry-run` | Hiçbir şey yazmadan dosyaları listeler |
 | `--with-relations` | İlişki scaffold'ı (`--relations` ile birlikte kullanılır) |
-| `--with=<policy,factory,seeder,test,permissions,relations>` | Toplu syntax — yukarıdaki opt-in'lerin herhangi bir kombinasyonu tek flag'de; tekil `--with-*` flag'leri buna eklemeli olarak uygulanır |
+| `--with=<policy,factory,seeder,test,permissions,relations,export>` | Toplu syntax — yukarıdaki opt-in'lerin herhangi bir kombinasyonu tek flag'de; tekil `--with-*` flag'leri buna eklemeli olarak uygulanır |
 | `--relations="belongsTo:User,hasMany:Comment,morphTo:commentable"` | Scaffold için ilişki tanımları. Desteklenen tipler: `belongsTo`, `hasMany`, `morphTo`. `--relations=` verilmesi `--with-relations`'ı zımnen içerir |
+
+### İlişkiler ve şifreler
+
+| | `belongsTo:Customer` için üretilen |
+| --- | --- |
+| Veritabanı | ilişkili tabloya foreign key'li `customer_id` |
+| Request'ler | zorunlu ve `exists:`; API güncellemesinde `sometimes` |
+| DTO, model, Resource, factory | `customer_id`; factory ilişkili bir kayıt oluşturur |
+| Tam Vue sayfaları | sunucuda arama yapan bir select; tabloda kolon yok |
+
+Select, `{resource}.customers.options` route'unu okur ve ilişkili kaynağın kendi iznini ister (`customers.read`); bu yüzden o modülü `--with-permissions` ile üretin. İzin yoksa select reddedilir. Önce ilişkili modülü üretip migration'ını çalıştırın: komut o zaman anahtar tipini, tabloyu ve kaydı adlandıran kolonu (`name`, `title`, `label`, `email` veya `code`) bulur. Böyle bir kolon yoksa select id gösterir ve controller'daki `TODO` değiştirilecek yeri işaretler. `belongsTo:User` için select yalnızca Kullanıcılar tablosunun göstereceği kullanıcıları listeler; request ise var olan her kullanıcının id'sini kabul eder, bu önemliyse kendi kuralınızı ekleyin. `--from-table` veya `--from-migration` ile kolon yalnızca zaten varsa kullanılır. `--with=factory` ile üretilen factory ilişkili kaydı da oluşturur; o modelin kolonlarını dolduran bir factory'si yoksa komut uyarır.
+
+`morphTo`, boş bırakılabilen bir `{ad}_type` / `{ad}_id` çifti ekler. Tip bir sınıf adı olduğu için formlar ve request'ler bunu istemez; kodunuzda atayın: `$comment->commentable()->associate($post)->save()`.
+
+`password` adlı alan bir şifre girişi ve onay alanı alır, hash'lenerek saklanır ve düzenlemede boş gönderilirse değişmez.
+
+### Çevrilebilir ve medya alanları, dışa aktarma, dry run
+
+`translatable` ve `media` alan tipleri (`--fields="title:translatable,gallery:media"`):
+
+| | `translatable` | `media` |
+| --- | --- | --- |
+| Veritabanı | `json` kolonu | kolon yok; dosyalar Media Library ile saklanır |
+| Model | `HasTranslations`, `$translatable` | `HasMedia`, `HasMediaCollections`, ham `media` ilişkisi gizli |
+| Request'ler | birincil içerik dili zorunlu, diğerleri isteğe bağlı; `max:255` | `nullable`, `array`, `max:20`; her öğeyi `MediaItem` denetler |
+| Resource | `title` (tüm diller, `Record<string, string>`), `title_current` (string) | `gallery?: number[]`, `gallery_media?: Array<{ id, name, url, size, mime_type }>` |
+| Full Vue sayfaları | `maxLength(255)` ile `FB.translatableText()`; tablo `title_current` gösterir, tüm dillerde arar, gösterdiği metne göre sıralar | `deferExistingRemoval()` ile `FB.fileUpload().multiple()`; tablo kolonu yok |
+
+Request'te `media` anahtarı, id'lerden (korunacak dosyalar) ve yeni dosyalardan oluşan bir dizi alır. `null` veya `[]` tüm dosyaları siler; anahtar hiç gönderilmezse dosyalar kalır. Çıkarılan dosyalar kayıt kaydedilirken silinir ve yalnız dosyaları değiştiren bir kayıt `Updated` olayı tetiklemez. Kayıt başarısız olursa kayıt ve dosyaları eski haliyle kalır. Media alanı olan bir domain'de hiçbir alanın adı `media` olamaz; `files` adlı bir media alanı ise Dosya Yöneticisi'nin koleksiyon adını paylaşır. MariaDB 10.7+ ve PostgreSQL'de media alanı `--id-type=uuid` ister, çünkü media tablosu dosyanın sahibini uuid kolonunda tutar; aksi halde komut durur. Media tablosunun migration'ı henüz çalışmadıysa da durur.
+
+Varsayılan dosya sınırları: `jpg`, `jpeg`, `png`, `webp`, `pdf`; dosya başına 10 MB (`10240` KB); 20 dosya. Bu değerler üretilen `Store*Request` / `Update*Request` sınıflarına (Admin ve API) ve form bileşenindeki `FB.fileUpload()` çağrısına yazılır; ikisinde birden değiştirin. Tek dosya için formda `.fileLimit(1)`, request'lerde `'max:20'` yerine `'max:1'` kullanın. Değer yine dizidir.
+
+Çok satırlı bir çevrilebilir girdi için formda `FB.translatableText()` yerine `FB.translatableTextarea()` yazın ve `.maxLength(255)` çağrısını silin (textarea builder'ında bu metot yok); metin daha uzun olabiliyorsa request'lerdeki `max:255` değerini de ayarlayın.
+
+**`--with-export`** (`--with=export` ile aynı) Admin katmanı ve `--vue=full` ister, `--with-permissions` seçeneğini de açar. Admin controller'a `export()`, bir `export` route'u (`{resource}.export`), datatable query'ye `builder()` ve `export()`, tabloya da `{resource}.export` izni olanlara görünen `.exportable()` ekler. `password` alanı tablonun ve dışa aktarmanın dışında bırakılır. `--no-vue-fields` ile tabloda ve dışa aktarmada yalnız id bulunur. İzin hiçbir role verilmez: `config/permission-resources.php` içinde atayın, sonra `php artisan sk:seed-permissions` çalıştırın. Resource zaten `export` olmadan kayıtlıysa komut dosyayı düzenlemez, ne eklemeniz gerektiğini söyler. `export_max_rows` üstü sonuçlar için bkz. [Büyük dışa aktarmalar (kuyruk)](datatable.tr.md#büyük-dışa-aktarmalar-kuyruk); üretilen `builder()` kullanıcı argümanı almaz, satırlar kullanıcıya göre sınırlanacaksa ekleyin.
+
+**`--dry-run`** çalışmanın oluşturacağı, güncelleyeceği veya atlayacağı dosyaları listeler ve hiçbir şey yazmaz; içeriklerini görmek için `-v` ekleyin. Son onayı sormaz.
+
+Etkileşimli sihirbazda alanları orada yazdıysanız ve `--with*` seçeneği ya da `--relations` vermediyseniz, ek seçenekleri sunan bir soru daha sorulur (`export` yalnız Admin katmanı ve full Vue sayfalarıyla). Bilinmeyen bir alan tipi uyarıyla `string` olarak üretilir.
 
 Action, DTO, Query, Request, Route ve Vue ekranı gibi paket konvansiyonlarını hızlıca kurmak istediğinizde kullanın.
 
@@ -469,7 +515,7 @@ Varsayılan bir çalıştırma sırasıyla: (1) mevcut birincil anahtarı çöze
 
 ## `encryption:rekey`
 
-Ayarları ve 2FA secret'larını birincil şifreleme anahtarına yeniden şifreler. Bunu bir bakım penceresinde çalıştırmadan önce [sunucu taşıma runbook'u](server-migration-runbook.tr.md)'nu okuyun.
+Ayarları, 2FA ve webhook secret'larını birincil şifreleme anahtarına yeniden şifreler. Bunu bir bakım penceresinde çalıştırmadan önce [sunucu taşıma runbook'u](server-migration-runbook.tr.md)'nu okuyun.
 
 ```bash
 php artisan encryption:rekey
@@ -481,7 +527,7 @@ php artisan encryption:rekey --chunk=500
 | Flag | Amaç |
 | --- | --- |
 | `--dry-run` | Her şifre çözme denemesini yapar, özetini yazdırır ama tek bir bayt yazmaz |
-| `--only=<yüzey>` | Çalışmayı `settings` veya `two-factor` ile sınırlar (birleştirmek için virgülle ayırın) |
+| `--only=<yüzey>` | Çalışmayı `settings`, `two-factor` veya `webhooks` ile sınırlar (birleştirmek için virgülle ayırın) |
 | `--chunk=<satır>` | Her turda okunan, kilitlenen ve yeniden yazılan satır sayısı (varsayılan 200, en fazla 2000) |
 
 Her satır, çözümleme zincirindeki her anahtara sırayla denenir. Satırı çözen ilk anahtar, birincil anahtarla yeniden şifreler ve geri yazar; zaten birincil anahtarda olan bir satır yazılmadan atlanır. **Hiçbir** anahtarla çözülemeyen bir satır bayt bayt değiştirilmeden bırakılır, sayılır ve özet içinde kimliğiyle (`settings.key` / `users.id`) listelenir — asla null'lanmaz, silinmez veya üzerine yazılmaz.
@@ -514,6 +560,22 @@ Varsayılan süre 7 gündür. Komut yalnız File Manager media kayıtlarını (`
 - `--chunk=<n>` (varsayılan 500, aralık 1–5000) her turda yüklenen satır sayısıdır; satırlar `chunkById` ile gezilir, böylece çöpün tamamı belleğe alınmaz.
 - Çalıştırma bir **cache lock** alır (`starter-kit:file-manager:purge-trash`, 1 saat TTL); böylece iki scheduler — ya da cron ile yarışan bir operatör — aynı satırları iki `forceDelete()` çağrısına veremez. Eşzamanlı ikinci çalıştırma uyarı verip purge yapmadan `0` ile çıkar.
 - Başarısız tek bir öğe çalıştırmayı durdurmaz; kalan öğeler yine işlenir ve geride bir şey kaldıysa komut **sıfırdan farklı bir kodla çıkar**.
+
+## `datatable:purge-exports`
+
+`export_disk` üzerindeki, `starter-kit.datatable.export_retention_hours` (varsayılan 24) süresinden eski [kuyruklu CSV dışa aktarma](datatable.tr.md#büyük-dışa-aktarmalar-kuyruk) dosyalarını siler ve sayısını yazar. Seçenek almaz, yalnız `datatable-exports/` klasörüne dokunur. Paketle gelen `routes/console.php` komutu `withoutOverlapping()` ile saatlik schedule eder.
+
+```bash
+php artisan datatable:purge-exports
+```
+
+## `webhooks:purge`
+
+`starter-kit.webhooks.retention_days` (varsayılan 30, en az 1) süresinden eski [webhook](webhooks.tr.md) teslimat kayıtlarını siler ve sayısını yazar. Seçenek almaz. Paketle gelen `routes/console.php` komutu `withoutOverlapping()` ile günlük schedule eder.
+
+```bash
+php artisan webhooks:purge
+```
 
 ## `sk:storage-migrate`
 

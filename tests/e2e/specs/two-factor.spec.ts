@@ -40,14 +40,15 @@ async function logIn(page: Page) {
     await page.goto('/login');
     await page.getByLabel('Email Address').fill(EMAIL);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 
     await expect(page).not.toHaveURL(/\/login/);
 }
 
 async function openTwoFactorTab(page: Page) {
     await page.goto('/profile');
-    await page.getByRole('tab', { name: 'Two-Factor Authentication' }).click();
+    // The upgrade fixture keeps the old profile page, where the tab is named after 2FA alone.
+    await page.getByRole('tab', { name: /^(Sign-in security|Two-Factor Authentication)/ }).click();
 }
 
 // Every 2FA change on the profile page asks for the password first.
@@ -104,6 +105,9 @@ test('enable 2FA, pass the login challenge with a recovery code, disable 2FA', a
     });
 
     await test.step('a fresh login is challenged and accepts the recovery code', async () => {
+        // Leave the page first: its last reload may still be in flight, and the
+        // answer would set the session cookie again after the clear.
+        await page.goto('about:blank');
         await page.context().clearCookies();
         await logIn(page);
         await expect(page).toHaveURL(/\/two-factor-challenge/);

@@ -32,6 +32,8 @@
     @apply border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600;
 }
 
+/* Danger and info fill with the 600 step: white on 500 is under WCAG AA's 4.5:1. */
+
 /* ── Danger ────────────────────────────────────────────────────────────────── */
 
 .confirm-dialog--danger .confirm-dialog-icon-wrapper {
@@ -39,7 +41,7 @@
 }
 
 .confirm-dialog--danger .confirm-dialog-btn--accept {
-    @apply bg-red-500 text-white hover:bg-red-600;
+    @apply bg-red-600 text-white hover:bg-red-700;
 }
 
 /* ── Warn ──────────────────────────────────────────────────────────────────── */
@@ -59,7 +61,7 @@
 }
 
 .confirm-dialog--info .confirm-dialog-btn--accept {
-    @apply bg-blue-500 text-white hover:bg-blue-600;
+    @apply bg-blue-600 text-white hover:bg-blue-700;
 }
 
 /* ── Success ───────────────────────────────────────────────────────────────── */

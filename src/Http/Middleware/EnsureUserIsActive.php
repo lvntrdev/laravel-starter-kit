@@ -339,6 +339,30 @@ class EnsureUserIsActive
     }
 
     /**
+     * Whether this account may open a new session through a door that never
+     * reaches the app's `authenticateUsing` closure (passkey, social login).
+     *
+     * Stricter than handle() on purpose, like that closure: only `active` signs
+     * in, and neither the kill switch nor the deny-list applies.
+     *
+     * @phpstan-assert-if-true Model&Authenticatable $user
+     */
+    public static function maySignIn(mixed $user): bool
+    {
+        // Null when the owner is soft-deleted.
+        if (! $user instanceof Model || ! $user instanceof Authenticatable) {
+            return false;
+        }
+
+        // Strict models throw on an attribute that is not there.
+        $status = array_key_exists(self::STATUS_ATTRIBUTE, $user->getAttributes())
+            ? $user->getAttribute(self::STATUS_ATTRIBUTE)
+            : null;
+
+        return self::normalizeStatus($status) === 'active';
+    }
+
+    /**
      * Reduce a status value to a comparable string, or null when it is not
      * comparable. Comparison is case-insensitive and trimmed so a column
      * holding `Inactive` still matches a deny-list entry of `inactive`; this

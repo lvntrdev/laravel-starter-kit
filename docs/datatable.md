@@ -76,8 +76,10 @@ Main capabilities:
 - `subtitle(subtitle)` — sub-heading shown under the toolbar title
 - `message(text | config, severity?)` — notice strip between the toolbar and the table head
 - `columnToggle(enabled)` — show/hide the column visibility & order menu button (default: `true`)
-- `savedViews(enabled = true)` — show the saved-views menu (default: off) — see [Saved Views](#saved-views)
-- `exportable(url | null)` — toolbar CSV export button (default: off) — see [Export (CSV)](#export-csv)
+- `savedViews(enabled = true | { server: key })` — show the saved-views menu (default: off); `server` keeps the views in the account — see [Saved Views](#saved-views)
+- `exportable(url | null, { queue? })` — toolbar CSV export button (default: off) — see [Export (CSV)](#export-csv)
+- `importable(key | null)` — toolbar CSV import button (default: off) — see [Import (CSV)](#import-csv)
+- `syncUrl(enabled = true)`: keep page, search, sort and filters in the page URL (default: `true`); see [Two tables and template refs](#two-tables-and-template-refs)
 - `perPage(count)`
 - `idColumn(config | false)`
 - `addColumns(...columns)`
@@ -86,6 +88,18 @@ Main capabilities:
 - `addMenuActions(...menuActions)`
 - `menuButton(config)`
 - `create(config)`
+
+### Two tables and template refs
+
+Only one table of a page can own the page URL. Give every other table `DB.table().syncUrl(false)`, or they read each other's page and search. Their state still survives a reload.
+
+`SkDatatable` exposes `refresh`, `pageData`, `total` and `filters` through a template ref. `filters` holds the active filter values by filter key, and writing one filters the table:
+
+```ts
+const table = ref<InstanceType<typeof SkDatatable>>();
+
+table.value!.filters.status = 'failed';
+```
 
 ## Toolbar Message
 
@@ -134,6 +148,7 @@ replaces the configured one:
 - `hidden()` — start hidden; the user can enable the column from the column menu
 - `visible(boolean)` — initial column-menu visibility (default: `true`)
 - `locked(enabled = true)` — always visible, cannot be hidden from the column menu
+- `editable(config)` — change the value inside the cell, see [Cell editing](#cell-editing)
 
 Tag rendering is definition-driven. Use `tag('definition')` when the column value maps to a definition key such as `userStatus`. `SkDatatable` resolves the label, severity, and icon from the definitions payload, and you can still override the visual layer with `colors({...})`, `icons({...})`, `tagSoft()`, `tagRounded()`, `tagOutlined()`, and `tagIconPos()`.
 
@@ -172,6 +187,88 @@ Notes:
 - when you do not override them, `SkDatatable` uses the severity and icon returned by `useDefinition()`
 - in value mode no definition lookup happens — label comes from `tagLabels()` (falling back to the raw value), severity only from `colors()`
 
+## Cell editing
+
+`editable()` puts a pencil button in the cell. It opens a text field, a number field or a select; Enter or the check button saves, Escape or the cross cancels. The table sends `PATCH url(row)` with `{ [column key]: value }`, shows the `errors[key]` message of a 422 under the field, and reads the rows again after a save.
+
+| Option | Meaning |
+| --- | --- |
+| `type` | `'text'`, `'number'` or `'select'` |
+| `url(row)` | Endpoint of the row |
+| `options` | Options of a `select`; labels pass through the translator |
+| `definitionKey` | Definition behind a `select` without `options`; defaults to the column's `tag('definition', key)` |
+| `when(row)` | Rows it returns `false` for get no button |
+| `props` | Passed to the PrimeVue control, for example `{ maxFractionDigits: 2 }` |
+
+A column key with a dot cannot be editable, and a row without an id has no button.
+
+### Route
+
+The route is named so that no permission is derived from it (`quick` is not a known action), and carries its own `check.permission`.
+
+```php
+// routes/web/product-route.php
+use App\Http\Controllers\Admin\ProductController;
+use Illuminate\Support\Facades\Route;
+
+Route::patch('products/{product}/quick', [ProductController::class, 'quick'])
+    ->middleware('check.permission:products.update')
+    ->name('products.quick');
+```
+
+### Controller
+
+Validate only the editable fields, each with `sometimes` because one request carries one field, authorize the record (here through a `ProductPolicy`) and update only what was validated. An empty input arrives as `null`.
+
+```php
+// app/Http/Controllers/Admin/ProductController.php
+public function quick(Request $request, Product $product)
+{
+    Gate::authorize('update', $product);
+
+    $data = $request->validate([
+        'price' => ['sometimes', 'required', 'numeric', 'min:0'],
+        'status' => ['sometimes', 'required', 'in:draft,active'],
+    ]);
+
+    $product->update($data);
+
+    ProductUpdated::dispatch($product);
+
+    return to_api();
+}
+```
+
+### Column
+
+```ts
+import products from '@/routes/products';
+
+const { can } = useCan();
+const canEdit = () => can('products.update');
+
+DB.column<Product>()
+    .key('price')
+    .editable({
+        type: 'number',
+        url: (row) => products.quick.url(row.id),
+        props: { maxFractionDigits: 2 },
+        when: canEdit,
+    });
+
+DB.column<Product>()
+    .key('status')
+    .tag('definition', 'productStatus')
+    .editable({ type: 'select', url: (row) => products.quick.url(row.id), when: canEdit });
+```
+
+### What to keep in mind
+
+- `when` only hides the button. The server must check the permission and the row's state again.
+- The kit dispatches no event for a cell edit. Dispatch your own domain event, as the controller above does.
+- The last save wins: there is no check whether someone else changed the value in the meantime.
+- Any 2xx JSON envelope from `ApiResponse` / `to_api()`, or a 204, counts as saved, and its data is ignored. A redirect or `back()` is a failure, and so is plain `response()->json($product)` without the envelope.
+
 ## Filter Builder
 
 - `key(string)`
@@ -180,6 +277,7 @@ Notes:
 - `options([...])`
 - `definitionOptions(key)`
 - `optionsUrl(url)`
+- `remoteSearch(url)`: a `select` filter searched on the server while typing, for large tables ([endpoint contract](formbuilder.md#searching-large-tables-remotesearch))
 - `placeholder(string)`
 - `inline()`
 - `placement('inline' | 'panel')`
@@ -206,6 +304,8 @@ Use `DB.action()` for buttons rendered directly in the row.
 - `tooltip`
 - `visible(fn)`
 - `handle(fn)`
+
+A button's accessible name is its `label`, or its `tooltip` when it has no label. Give every icon-only action a `tooltip`. The three-dot button is named by `sk-datatable.row_actions`.
 
 ### Menu actions
 
@@ -399,9 +499,47 @@ Column state (order + hidden set) persists in `localStorage` per table route, so
 DB.table<User>().route(users.dtApi.url()).savedViews()
 ```
 
-Views are stored in `localStorage` under `dt:views:<route>` — per browser, not per account, so they do not follow the user to another device. Applying a view resets the page to 1 and clears the row selection. A filter or column the table no longer declares is ignored, and a sort on a column that is no longer sortable falls back to the default.
+By default views are stored in `localStorage` under `dt:views:<route>` — per browser, not per account, so they do not follow the user to another device. Applying a view resets the page to 1 and clears the row selection. A filter or column the table no longer declares is ignored, and a sort on a column that is no longer sortable falls back to the default.
 
 On every fetch, `SkDatatable` sends the visible column keys as a `columns=key1,key2` query param. Backends that don't opt in simply ignore it; backends that declare `DatatableQueryBuilder::columns()` shape their payload to the selection (see below).
+
+### Views in the account
+
+`savedViews({ server: key })` keeps the views in the user's account instead, so they follow the user to other devices and can be shared. Register the key with the permission that opens the table; the kit registers `users` (permission `users.read`), and its Users page uses it. Two keys cannot differ only in case. Run `php artisan migrate` for the two tables.
+
+```php
+// app/Providers/AppServiceProvider.php, boot()
+use Lvntr\StarterKit\Facades\DatatableViews;
+
+DatatableViews::register('orders', 'orders.read');
+```
+
+```ts
+DB.table<Order>().route(orders.dtApi.url()).savedViews({ server: 'orders' })
+```
+
+The endpoints live under `/datatable-views/{key}`. A user keeps at most 50 own views per table; saving a name that already exists (case is ignored) replaces that view.
+
+### Sharing
+
+The owner shares a view with the users button. Sharing, and overwriting a view that is already shared, need the `saved-views.share` permission; stopping the share does not. A shared view is deleted by its owner or a `system_admin`. Stopping the share also removes it as other users' default. While impersonating, a view cannot be shared, and a shared one cannot be overwritten or deleted.
+
+**A shared view shows its search text and filters to everyone who can open the table.** Do not share a view that searches for personal or confidential data.
+
+### Defaults and opening order
+
+The star button makes one view, own or shared, the user's default for that table. When the table opens, the first of these applies:
+
+1. State of this table in the page URL (search, sort, page, page size, filters).
+2. After a page reload, the state kept in `sessionStorage`.
+3. The default view.
+4. The table's own settings.
+
+If the list of views cannot be loaded, the table opens without them.
+
+### Views left in the browser
+
+Views saved in this browser before the table switched to the account are listed separately in the menu. They can be applied, deleted or moved with **Save to my account**; the local copy is removed only after the server has stored it.
 
 ### Server-driven column list
 
@@ -490,7 +628,7 @@ DB.table<Product>()
     .exportable(can('products.export') ? products.export.url() : null)
 ```
 
-`null`/`false` leaves the button off. The button is disabled while the table is empty or the filtered total exceeds `export_max_rows`.
+`null`/`false` leaves the button off. The button is disabled while the table is empty or the filtered total exceeds `export_max_rows`; with the `queue` option it stays enabled up to `export_queued_max_rows` (see [Large exports (queue)](#large-exports-queue)).
 
 **Config** (`config/starter-kit.php` → `datatable`):
 
@@ -510,7 +648,145 @@ DB.table<Product>()
 - Formula-injection guard: a text cell starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'`. Plain numbers (`-5`) are left untouched.
 - Every export writes an `audit` activity-log entry (event `export`, description `datatable.export`) with the resource, row count, filters and columns, before the download starts.
 
-A failed export (403, or 422 over the row limit) opens as a JSON error page in the browser tab, since the download is a plain navigation.
+A failed direct export (403, or 422 over the row limit) opens as a JSON error page in the browser tab, since the download is a plain navigation.
+
+### Large exports (queue)
+
+A result above `export_max_rows` can be prepared on the queue instead. Register the table under a key and pass that key as the `queue` option. The direct export route stays: smaller results still download through it.
+
+```php
+use App\Models\User;
+use Lvntr\StarterKit\Facades\DatatableExports;
+
+// AppServiceProvider::boot()
+DatatableExports::register(
+    'products',          // key: letters, digits, - and _
+    'products.export',   // required permission
+    fn (User $user) => app(ProductDatatableQuery::class)->builder($user),
+);
+```
+
+```ts
+.exportable(can('products.export') ? products.export.url() : null, { queue: 'products' })
+```
+
+The closure receives the user who asked for the export and returns the `DatatableQueryBuilder` (with `columns()`, without `->response()`). The worker has no signed-in user, so narrow the rows with `$user`, never with `auth()`. The kit registers `users` (permission `users.export`) for its own Users table; `DatatableExports::forget('users')` removes it.
+
+Above `export_max_rows` the button sends the current search, filters, sort and columns to `POST /datatable-exports/{key}`. When the file is ready, a [notification](notifications.md) in the bell links to the download. Only the same user can download it, and only while they hold the permission. The file is a snapshot: rows it holds stay in it when the user's row-level access is narrowed later. Shorten `export_retention_hours` if that matters.
+
+| Key | Env | Default | Meaning |
+|---|---|---|---|
+| `export_queued_max_rows` | `STARTER_KIT_DATATABLE_EXPORT_QUEUED_MAX_ROWS` | `100000` | Row cap of a queued export |
+| `export_disk` | `STARTER_KIT_DATATABLE_EXPORT_DISK` | `local` | Disk that holds the files |
+| `export_retention_hours` | `STARTER_KIT_DATATABLE_EXPORT_RETENTION_HOURS` | `24` | How long a file can be downloaded (at least 1) |
+
+**Server requirements**
+
+- A running queue worker.
+- A queue connection with `retry_after` above 600 seconds.
+- An `export_disk` that the web and worker servers share (with separate servers, `local` does not work). It must never be public. On a local disk, run the worker and PHP-FPM as the same OS user: the files are stored private.
+- The scheduler, for the hourly [`datatable:purge-exports`](artisan-commands.md#datatablepurge-exports).
+
+## Import (CSV)
+
+A table can offer a toolbar "Import CSV" button that creates records from a CSV file. The user downloads the template, chooses a file, matches its columns, sees a preview with row errors and confirms. The import only creates records; it does not update existing ones.
+
+Write an action that extends `BaseCsvImportAction`, register it under a key and pass that key to `importable()`:
+
+```php
+namespace App\Domain\Product\Actions;
+
+use App\Models\Product;
+use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Validation\Rule;
+use Lvntr\StarterKit\Domain\DatatableImport\BaseCsvImportAction;
+
+class ImportProductsAction extends BaseCsvImportAction
+{
+    public function authorize(Authenticatable $user): bool
+    {
+        return $user instanceof Authorizable && $user->can('products.create');
+    }
+
+    public function columns(Authenticatable $user): array
+    {
+        return [
+            ['key' => 'sku', 'label' => 'SKU', 'required' => true, 'distinct' => true],
+            ['key' => 'name', 'label' => 'validation.attributes.name', 'required' => true],
+            ['key' => 'status', 'label' => 'validation.attributes.status', 'options' => ['active' => 'Active', 'passive' => 'Passive']],
+        ];
+    }
+
+    public function rules(Authenticatable $user): array
+    {
+        return [
+            'sku' => ['required', 'string', 'max:50', 'unique:products,sku'],
+            'name' => ['required', 'string', 'max:255'],
+            'status' => ['nullable', Rule::in(['active', 'passive'])],
+        ];
+    }
+
+    public function importRow(array $row, Authenticatable $user): void
+    {
+        Product::create([
+            'sku' => $row['sku'],
+            'name' => $row['name'],
+            'status' => $row['status'] ?? 'active',
+        ]);
+    }
+}
+```
+
+```php
+use App\Domain\Product\Actions\ImportProductsAction;
+use Lvntr\StarterKit\Facades\DatatableImports;
+
+// AppServiceProvider::boot()
+DatatableImports::register(
+    'products',                   // key: letters, digits, - and _
+    'products.import',            // required permission
+    ImportProductsAction::class,
+);
+```
+
+```ts
+.importable(can('products.import') && can('products.create') ? 'products' : null)
+```
+
+`null`/`false` leaves the button off. A consumer resource whose `config/permission-resources.php` entry lists explicit abilities (not `null`) must add `import`, then run `php artisan sk:seed-permissions`. No route is needed: the kit serves `/datatable-imports/{key}` and checks the registered permission and `authorize()` on every request. The kit registers `users` for its own Users table; `DatatableImports::forget('users')` removes it.
+
+**The action**
+
+| Method | Meaning |
+|---|---|
+| `columns($user)` | Columns a file may fill, in template order: `key`, `label` (translation key or text), and optionally `required` (the column must be matched), `distinct` (no repeated value in the file, ignoring case) and `options` (value => label; a cell may hold either) |
+| `rules($user)` | Validation rules for one row, keyed by column key. `options` does not restrict a cell, so add a rule |
+| `importRow(array $row, $user)` | Stores one valid row. It holds the matched columns only; an empty cell is `null` |
+| `authorize($user)` | Optional extra check on top of the registered permission. Default `true` |
+| `maxRows()` | Optional. Default `import_max_rows` |
+
+**All or nothing.** Every row is validated before the first write, and all `importRow()` calls run in one database transaction. If any row fails, nothing is written and the failing rows are listed (the preview shows the first 100 errors). The file is sent for the preview and again for the import, and is not stored on the server. A successful import writes an `audit` activity-log entry (event `import`, description `datatable.import`) with the resource and row count.
+
+**Mails and jobs.** `importRow()` runs inside the transaction, and a rollback cannot take back a mail or job that has already left. Queue them with `afterCommit()` (or implement `ShouldQueueAfterCommit` / `ShouldDispatchAfterCommit`), or start them from `DB::afterCommit()`.
+
+**Accepted files**
+
+- `.csv` or `.txt`; the first line is the header.
+- Delimiter `,`, `;` or tab, detected from the header line.
+- A row with more values than the header has columns is an error, so a shifted row is never stored.
+- UTF-8 with or without BOM. A file that is not valid UTF-8 is read as `import_fallback_encoding`. UTF-16 and binary files (such as `.xlsx`) are refused.
+- Headers are matched to the translated label or the column key, ignoring case, accents and punctuation; the user can change the matching.
+
+The template is a header line with the translated labels, separated by `export_delimiter` (`,`, `;` or tab; any other value falls back to `,`). Preview and import share a limit of 30 requests per minute per user.
+
+**Config** (`config/starter-kit.php` → `datatable`):
+
+| Key | Env | Default | Meaning |
+|---|---|---|---|
+| `import_max_rows` | `STARTER_KIT_DATATABLE_IMPORT_MAX_ROWS` | `1000` | Data rows per file; a longer file is refused with a 422. The import runs inside the request |
+| `import_max_kilobytes` | `STARTER_KIT_DATATABLE_IMPORT_MAX_KILOBYTES` | `2048` | Largest file; PHP's `upload_max_filesize` and `post_max_size` still apply |
+| `import_fallback_encoding` | `STARTER_KIT_DATATABLE_IMPORT_FALLBACK_ENCODING` | `Windows-1254` | Encoding assumed for a file that is not valid UTF-8 |
 
 ## Recommended Pattern
 

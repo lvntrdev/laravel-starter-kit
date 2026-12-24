@@ -15,6 +15,7 @@ import type {
     FormBuilderConfig,
     FormLayout,
     FormResourceConfig,
+    FormStepConfig,
     FormSubmitConfig,
     InputNumberFieldConfig,
     InputMaskFieldConfig,
@@ -408,6 +409,19 @@ export class SelectFieldBuilder extends BaseFieldBuilder<SelectFieldConfig> {
     optionsUrl(url: string | ((values: Record<string, unknown>) => string | null)): this {
         this.config.optionsUrl = url;
         return this;
+    }
+
+    /**
+     * Search the options on the server while the user types, for tables too large to
+     * load whole. The endpoint answers `?q=…&limit=20` with matches and `?ids[]=…` with
+     * the already selected records (see `RemoteOptions` in the PHP package).
+     */
+    remoteSearch(url: string | ((values: Record<string, unknown>) => string | null)): this {
+        if (this.config.type !== 'select' && this.config.type !== 'multiselect') {
+            throw new Error(`FB: remoteSearch() works on select and multiselect fields, not on "${this.config.type}".`);
+        }
+        this.config.remote = true;
+        return this.optionsUrl(url);
     }
 
     optionLabel(label: string): this {
@@ -996,7 +1010,7 @@ export class RepeaterBuilder extends BaseFieldBuilder<RepeaterFieldConfig> {
             }
             if ((child as SelectFieldConfig).optionsUrl !== undefined) {
                 throw new Error(
-                    `FB.repeater(): child field "${child.key}" uses optionsUrl, which is not supported inside ` +
+                    `FB.repeater(): child field "${child.key}" uses optionsUrl / remoteSearch, which is not supported inside ` +
                         'repeater rows. Use static options() or a definitionKey instead.',
                 );
             }
@@ -1211,5 +1225,124 @@ export class FormBuilder {
 
     build(): FormBuilderConfig {
         return { ...this.config };
+    }
+}
+
+// ── Multi-step form ───────────────────────────────────────────────────────────
+
+/** One step of a multi-step form. Create it with `FB.step()` and pass it to `WizardBuilder.addSteps()`. */
+export class StepBuilder {
+    private step: { key?: string; title?: string; subtitle?: string } = {};
+    private fields: FieldConfig[] = [];
+
+    constructor(title?: string) {
+        this.step.title = title;
+    }
+
+    /**
+     * Stable name of the step, the value `activeStep` reports. Without one the step
+     * is named by its place in the form (`__step_1`, `__step_2`, …). A running
+     * counter would rename every step when a computed config is rebuilt, and the
+     * user would be sent back to the first step.
+     */
+    key(key: string): this {
+        this.step.key = key;
+        return this;
+    }
+
+    /** Step title (translation key). */
+    title(title: string): this {
+        this.step.title = title;
+        return this;
+    }
+
+    /** Short text shown above the step's fields (translation key). */
+    subtitle(subtitle: string): this {
+        this.step.subtitle = subtitle;
+        return this;
+    }
+
+    addFields(...fields: BaseFieldBuilder<FieldConfig>[]): this {
+        this.fields.push(...fields.map((f) => f.build()));
+        return this;
+    }
+
+    /** @param position 1-based place in the form, used to name a step without a key. */
+    build(position: number): { step: FormStepConfig; fields: FieldConfig[] } {
+        return {
+            step: {
+                ...this.step,
+                key: this.step.key ?? `__step_${position}`,
+                fieldKeys: this.fields.map((f) => f.key),
+            },
+            fields: [...this.fields],
+        };
+    }
+}
+
+/**
+ * Multi-step form, rendered by the same `<SkForm :config>`. Takes every
+ * `FB.form()` option; fields are added through steps.
+ *
+ * @example
+ * const config = FB.wizard()
+ *   .resource({ store: '/products', update: `/products/${id}`, data: `/products/${id}/data`, key: 'product', id })
+ *   .addSteps(
+ *     FB.step('products.step_general').addFields(FB.inputText().key('name')),
+ *     FB.step('products.step_price').subtitle('products.step_price_help').addFields(FB.inputNumber().key('price')),
+ *   )
+ *   .build();
+ */
+export class WizardBuilder extends FormBuilder {
+    private steps: StepBuilder[] = [];
+    private checksSteps = true;
+
+    addSteps(...steps: StepBuilder[]): this {
+        this.steps.push(...steps);
+        return this;
+    }
+
+    /**
+     * Check a step on the server before the form moves on (default: on). The check
+     * runs the submit route's own FormRequest and saves nothing. Pass `false` to
+     * move freely and see every error on save.
+     */
+    validateSteps(enabled = true): this {
+        this.checksSteps = enabled;
+        return this;
+    }
+
+    /** Not available on a multi-step form: a field outside every step would never be shown. */
+    override addFields(..._fields: BaseFieldBuilder<FieldConfig>[]): this {
+        throw new Error('FB.wizard(): add fields to a step with FB.step().addFields(), not to the form.');
+    }
+
+    override build(): FormBuilderConfig {
+        const config = super.build();
+        if (this.steps.length === 0) {
+            throw new Error('FB.wizard(): add at least one step with addSteps().');
+        }
+        if (!config.submit) {
+            throw new Error('FB.wizard(): call submit() or resource(); a multi-step form saves its own data.');
+        }
+
+        const built = this.steps.map((step, index) => step.build(index + 1));
+        const fields = built.flatMap((b) => b.fields);
+        const steps = built.map((b) => b.step);
+
+        assertUnique(steps.map((s) => s.key), 'step');
+        assertUnique(
+            fields.flatMap((f) => [f.key, ...(f.type === 'section' ? (f as SectionFieldConfig).fields.map((c) => c.key) : [])]),
+            'field',
+        );
+
+        return { ...config, fields, steps, validateSteps: this.checksSteps };
+    }
+}
+
+function assertUnique(keys: string[], kind: 'step' | 'field'): void {
+    const repeated = keys.find((key, index) => keys.indexOf(key) !== index);
+    if (repeated !== undefined) {
+        throw new Error(`FB.wizard(): the ${kind} key "${repeated}" is used more than once.`);
     }
 }

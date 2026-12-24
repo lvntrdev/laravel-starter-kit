@@ -15,6 +15,7 @@ return [
     'search' => 'Search',
     'back' => 'Back',
     'edit' => 'Edit',
+    'edit_on_page' => 'Edit on page',
     'create' => 'Create',
     'clear_all' => 'Clear all',
     'view' => 'View',
@@ -24,4 +25,6 @@ return [
     'reset' => 'Reset',
     'refresh' => 'Refresh',
     'retry' => 'Retry',
+    'next' => 'Next',
+    'previous' => 'Previous',
 ];

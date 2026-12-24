@@ -7,8 +7,10 @@
     import { useDialog } from '@/composables/useDialog';
     import { trans } from 'laravel-vue-i18n';
     import Button from 'primevue/button';
+    import { useId } from 'vue';
 
     const { state, close } = useDialog();
+    const titleId = useId();
 
     const confirmBusy = ref(false);
 
@@ -65,7 +67,8 @@
         :style="{ width: state.width }"
         :breakpoints="{ '768px': '95vw' }"
         :pt="{
-            root: { class: 'sk-dlg' },
+            // PrimeVue points at the title of its own header, which is not rendered here.
+            root: { class: 'sk-dlg', 'aria-labelledby': titleId },
             mask: { class: ['sk-dlg__mask', { 'sk-dlg__mask--dark': state.darkMask }] },
         }"
         @update:visible="(val) => !val && close()"
@@ -79,7 +82,7 @@
                             <i :class="state.icon" />
                         </div>
                         <div class="sk-dlg__title-block">
-                            <h2 class="sk-dlg__title">
+                            <h2 :id="titleId" class="sk-dlg__title">
                                 {{ state.header }}
                             </h2>
                             <p v-if="state.subtitle" class="sk-dlg__subtitle">

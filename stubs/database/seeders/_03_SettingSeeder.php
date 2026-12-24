@@ -44,6 +44,8 @@ class _03_SettingSeeder extends Seeder
                 'password_require_mixed_case' => '1',
                 'password_require_numbers' => '1',
                 'password_require_symbols' => '1',
+                // A new way to sign in: an admin turns it on.
+                'passkeys' => '0',
             ],
             'mail' => [
                 'mailer' => config('mail.default', 'smtp'),

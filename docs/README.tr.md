@@ -19,6 +19,7 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | [ddd.tr.md](./ddd.tr.md) | Domain-first yapı: Action, DTO, Query, Event, Listener |
 | [api.tr.md](./api.tr.md) | `/api/v1` altında versiyonlanmış JSON API; `ApiResponse` / `ApiException` zarfı |
 | [api-clients.tr.md](./api-clients.tr.md) | Passport OAuth2 client ve Personal Access Token yönetimi için admin arayüzü |
+| [webhooks.tr.md](./webhooks.tr.md) | Giden webhook'lar: hazır ve kendi olaylarınız, imza doğrulama, yeniden deneme, Ayarlar > Webhook'lar |
 | [api-routes.tr.md](./api-routes.tr.md) | API Routes admin modülü — uygulamanın route yüzeyini incele |
 | [api-ai-metadata.tr.md](./api-ai-metadata.tr.md) | AI odaklı API metadata attribute'ları (`AiHint`, `AiPitfall`, `AiChangelog`, `AiExample`, `AiTool`, `ApiFeature`) ve `llms.txt` / MCP dışa aktarım yüzeyi |
 | [module-routes.tr.md](./module-routes.tr.md) | Modül route kaydı — vendor route gruplarının consumer uygulamaya nasıl bağlandığı |
@@ -50,6 +51,7 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | [auth.tr.md](./auth.tr.md) | Fortify web kimlik doğrulama + Passport OAuth2; 2FA, e-posta doğrulama, Turnstile |
 | [roles-permissions.tr.md](./roles-permissions.tr.md) | `config/permission-resources.php` ile yönetilen Spatie yetki katmanı |
 | [settings.tr.md](./settings.tr.md) | Ayarlar modülü: Genel, Kimlik Doğrulama, Mail, Depolama, Dosya Yöneticisi, Görünüm |
+| [backups-and-failed-jobs.tr.md](./backups-and-failed-jobs.tr.md) | Ayarlar > Yedekler ve Başarısız İşler: yedek alma, indirme, silme; başarısız kuyruk işlerini yeniden deneme veya silme |
 | [i18n.tr.md](./i18n.tr.md) | Locale ve çeviriler — `lang/` yapısı, `laravel-vue-i18n`, locale cookie |
 | [activity-logs.tr.md](./activity-logs.tr.md) | Admin işlemleri ve model değişikliklerini inceleyen denetim log modülü |
 | [logs.tr.md](./logs.tr.md) | `storage/logs/` içindeki dosyaları okuma, arama ve silme için log görüntüleyici |

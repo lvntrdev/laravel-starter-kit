@@ -78,6 +78,14 @@ User management is hierarchy-aware on both the admin panel and the API:
 
 The hierarchy also bounds user impersonation (opt-in, off by default): an operator can only sign in as users ranked strictly below their highest role, and never as a `system_admin`. See `docs/impersonation.md`.
 
+### Importing users from CSV
+
+The Users table's CSV import needs both `users.import` and `users.create`; `users.import` alone is refused. The role column accepts only roles the importing user may assign, the same list as the create form. See [datatable.md](datatable.md#import-csv).
+
+### Sharing saved table views
+
+`saved-views.share` lets a user share a saved table view with the team, and overwrite one that is already shared. It is a custom permission; `system_admin` and `admin` have it in the shipped config. Seeing shared views needs only the permission that opens the table. See [datatable.md](datatable.md#sharing).
+
 ## Regenerating Permissions
 
 `database/seeders/_01_RolePermissionSeeder.php` is responsible for:

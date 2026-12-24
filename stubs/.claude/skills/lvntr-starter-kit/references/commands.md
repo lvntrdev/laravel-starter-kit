@@ -77,7 +77,16 @@ php artisan make:sk-domain Product --with-permissions          # register in con
 php artisan make:sk-domain Product --no-api --no-events --no-soft-deletes   # --no-* negations
                                                                 # (aliases: make:domain, sk-make:domain)
 php artisan make:sk-domain Product --with-relations            # interactive relation wizard
-php artisan make:sk-domain Product --relations="belongsTo:User,hasMany:Comment"
+php artisan make:sk-domain Product --relations="belongsTo:User,hasMany:Comment"   # generate the related module first
+
+# Translatable text and file uploads
+php artisan make:sk-domain Product --fields="title:translatable,gallery:media"
+
+# CSV export (needs --admin --vue=full; implies --with-permissions; same as --with=export)
+php artisan make:sk-domain Product --admin --vue=full --with-export
+
+# Preview: list the files, write nothing (-v prints contents)
+php artisan make:sk-domain Product --dry-run
 
 # Parse fields from an existing migration instead of typing them
 php artisan make:sk-domain Product --from-migration=2026_03_21_create_products_table.php

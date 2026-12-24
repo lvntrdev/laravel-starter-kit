@@ -202,7 +202,7 @@ Database notifications of the signed-in user, behind the topbar bell (`SkNotific
 - `useNotifications({ autoRefresh: true })` (the bell) refreshes the count on mount and when the window regains focus or becomes visible, throttled to once per 30 seconds. There is no polling.
 - The count refresh fails **silently**: any error keeps the last known count, with no toast and no retry. `load()` sets `loadError` instead of toasting.
 - `load(page = 1)` replaces the list on page 1 and appends later pages; `loadMore()` loads the next page. `markRead(id)` and `markAllRead()` return `false` when the request failed (the error toast is shown).
-- `connectNotifications(() => echo())`, called once in `resources/js/app.ts`, adds live updates over Laravel Echo: a toast and a fresh count for every pushed notification. `openNotificationUrl(url)` follows a notification link the way the bell does.
+- `connectNotifications(() => echo())`, called once in `resources/js/app.ts`, adds live updates over Laravel Echo: a toast and a fresh count for every pushed notification. `openNotificationUrl(url, download?)` follows a notification link the way the bell does; pass `true` when the link is a file download.
 - Endpoints, `data` convention, live updates and user preferences: `docs/notifications.md`.
 
 ```ts

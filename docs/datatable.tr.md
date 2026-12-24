@@ -76,8 +76,10 @@ Temel yetenekler:
 - `subtitle(subtitle)` — toolbar başlığının altındaki alt başlık
 - `message(text | config, severity?)` — toolbar ile tablo başlığı arasındaki bilgi şeridi
 - `columnToggle(enabled)` — sütun görünürlük/sıralama menü butonunu aç/kapat (varsayılan: `true`)
-- `savedViews(enabled = true)` — kayıtlı görünümler menüsünü göster (varsayılan: kapalı) — bkz. [Kayıtlı Görünümler](#kayıtlı-görünümler)
-- `exportable(url | null)` — toolbar CSV dışa aktarma butonu (varsayılan: kapalı) — bkz. [Dışa Aktarma (CSV)](#dışa-aktarma-csv)
+- `savedViews(enabled = true | { server: key })` — kayıtlı görünümler menüsünü gösterir (varsayılan: kapalı); `server` görünümleri hesapta saklar — bkz. [Kayıtlı Görünümler](#kayıtlı-görünümler)
+- `exportable(url | null, { queue? })` — toolbar CSV dışa aktarma butonu (varsayılan: kapalı) — bkz. [Dışa Aktarma (CSV)](#dışa-aktarma-csv)
+- `importable(key | null)` — toolbar CSV içe aktarma butonu (varsayılan: kapalı) — aşağıdaki İçe Aktarma (CSV) bölümüne bakın
+- `syncUrl(enabled = true)`: sayfa, arama, sıralama ve filtreleri sayfa URL'sinde tutar (varsayılan: `true`); bkz. [İki tablo ve template ref](#iki-tablo-ve-template-ref)
 - `perPage(count)`
 - `idColumn(config | false)`
 - `addColumns(...columns)`
@@ -86,6 +88,18 @@ Temel yetenekler:
 - `addMenuActions(...menuActions)`
 - `menuButton(config)`
 - `create(config)`
+
+### İki tablo ve template ref
+
+Bir sayfada URL'yi yalnızca bir tablo kullanabilir. Diğer tablolara `DB.table().syncUrl(false)` verin, yoksa birbirlerinin sayfasını ve aramasını okurlar. Durumları sayfa yenilendiğinde yine korunur.
+
+`SkDatatable` template ref üzerinden `refresh`, `pageData`, `total` ve `filters` sunar. `filters`, etkin filtre değerlerini filtre anahtarına göre tutar; birine yazmak tabloyu filtreler:
+
+```ts
+const table = ref<InstanceType<typeof SkDatatable>>();
+
+table.value!.filters.status = 'failed';
+```
 
 ## Toolbar Mesajı
 
@@ -133,6 +147,7 @@ verileni geçersiz kılar:
 - `hidden()` — başlangıçta gizli; kullanıcı sütun menüsünden açabilir
 - `visible(boolean)` — sütun menüsündeki başlangıç görünürlüğü (varsayılan: `true`)
 - `locked(enabled = true)` — her zaman görünür, sütun menüsünden gizlenemez
+- `editable(config)` — değeri hücrenin içinde değiştirir, bkz. [Hücre Düzenleme](#hücre-düzenleme)
 
 Tag gösterimi artık definition tabanlıdır. `tag('definition')`, `userStatus` gibi bir definition key'i ile eşleşen kolonlarda kullanılır. `SkDatatable`, label, severity ve icon bilgisini definitions payload'undan çözer; istersen `colors({...})`, `icons({...})`, `tagSoft()`, `tagRounded()`, `tagOutlined()` ve `tagIconPos()` ile görünümü override edebilirsin.
 
@@ -171,6 +186,88 @@ Notlar:
 - override verilmezse `SkDatatable`, `useDefinition()` üzerinden gelen severity ve icon bilgisini kullanır
 - value modunda definition lookup yapılmaz — etiket `tagLabels()`'tan gelir (yoksa ham değer), severity yalnızca `colors()` ile verilir
 
+## Hücre Düzenleme
+
+`editable()` hücreye bir kalem butonu koyar. Buton bir metin alanı, sayı alanı veya select açar; Enter ya da onay butonu kaydeder, Escape ya da çarpı vazgeçer. Tablo `{ [sütun key]: value }` gövdesiyle `PATCH url(row)` gönderir, 422 yanıtındaki `errors[key]` mesajını alanın altında gösterir ve kayıttan sonra satırları yeniden okur.
+
+| Seçenek | Anlamı |
+| --- | --- |
+| `type` | `'text'`, `'number'` veya `'select'` |
+| `url(row)` | Satırın uç noktası |
+| `options` | `select` seçenekleri; label'lar çeviriden geçer |
+| `definitionKey` | `options` verilmeyen `select`'in tanımı; varsayılanı sütunun `tag('definition', key)` değeridir |
+| `when(row)` | `false` döndürdüğü satırlarda buton çıkmaz |
+| `props` | PrimeVue kontrolüne aktarılır, örneğin `{ maxFractionDigits: 2 }` |
+
+Key'inde nokta olan sütun düzenlenebilir olamaz; id'si olmayan satırda buton çıkmaz.
+
+### Route
+
+Route, adından permission türetilmeyecek şekilde adlandırılır (`quick` bilinen bir aksiyon değildir) ve kendi `check.permission` tanımını taşır.
+
+```php
+// routes/web/product-route.php
+use App\Http\Controllers\Admin\ProductController;
+use Illuminate\Support\Facades\Route;
+
+Route::patch('products/{product}/quick', [ProductController::class, 'quick'])
+    ->middleware('check.permission:products.update')
+    ->name('products.quick');
+```
+
+### Controller
+
+Yalnız düzenlenebilir alanları doğrulayın; bir istek tek alan taşıdığı için her biri `sometimes` alsın. Kaydı yetkilendirin (burada bir `ProductPolicy` ile) ve yalnız doğrulanan alanları güncelleyin. Boş girdi `null` olarak gelir.
+
+```php
+// app/Http/Controllers/Admin/ProductController.php
+public function quick(Request $request, Product $product)
+{
+    Gate::authorize('update', $product);
+
+    $data = $request->validate([
+        'price' => ['sometimes', 'required', 'numeric', 'min:0'],
+        'status' => ['sometimes', 'required', 'in:draft,active'],
+    ]);
+
+    $product->update($data);
+
+    ProductUpdated::dispatch($product);
+
+    return to_api();
+}
+```
+
+### Sütun
+
+```ts
+import products from '@/routes/products';
+
+const { can } = useCan();
+const canEdit = () => can('products.update');
+
+DB.column<Product>()
+    .key('price')
+    .editable({
+        type: 'number',
+        url: (row) => products.quick.url(row.id),
+        props: { maxFractionDigits: 2 },
+        when: canEdit,
+    });
+
+DB.column<Product>()
+    .key('status')
+    .tag('definition', 'productStatus')
+    .editable({ type: 'select', url: (row) => products.quick.url(row.id), when: canEdit });
+```
+
+### Akılda tutulacaklar
+
+- `when` yalnız butonu gizler. Sunucu, izni ve satırın durumunu yeniden kontrol etmelidir.
+- Kit hücre düzenlemesi için event yayınlamaz. Yukarıdaki controller gibi kendi domain event'inizi yayınlayın.
+- Son kayıt kazanır: arada değeri başkasının değiştirip değiştirmediği kontrol edilmez.
+- `ApiResponse` / `to_api()` kaynaklı her 2xx JSON zarfı veya 204 kaydedildi sayılır; içindeki veri yok sayılır. Redirect veya `back()` hatadır; zarfsız düz `response()->json($product)` de öyle.
+
 ## Filter Builder
 
 - `key(string)`
@@ -179,6 +276,7 @@ Notlar:
 - `options([...])`
 - `definitionOptions(key)`
 - `optionsUrl(url)`
+- `remoteSearch(url)`: büyük tablolar için, yazdıkça sunucuda arayan `select` filtresi ([endpoint sözleşmesi](formbuilder.tr.md#büyük-tablolarda-arama-remotesearch))
 - `placeholder(string)`
 - `inline()`
 - `placement('inline' | 'panel')`
@@ -205,6 +303,8 @@ Satırın içinde doğrudan görünen butonlar için `DB.action()` kullanılır.
 - `tooltip`
 - `visible(fn)`
 - `handle(fn)`
+
+Butonun erişilebilir adı `label` değeridir; etiket yoksa `tooltip` kullanılır. Yalnızca ikonlu her aksiyona bir `tooltip` verin. Üç nokta butonunun adı `sk-datatable.row_actions` metnidir.
 
 ### Menu actions
 
@@ -398,9 +498,47 @@ Sütun durumu (sıra + gizli küme) tablo route'u başına `localStorage` içind
 DB.table<User>().route(users.dtApi.url()).savedViews()
 ```
 
-Görünümler `localStorage`'da `dt:views:<route>` anahtarıyla saklanır: hesap başına değil tarayıcı başınadır, kullanıcıyla başka cihaza taşınmaz. Bir görünümü uygulamak sayfayı 1'e döndürür ve satır seçimini temizler. Tablonun artık tanımlamadığı bir filtre ya da sütun yok sayılır; artık sıralanamayan bir sütundaki sıralama varsayılana döner.
+Görünümler varsayılan olarak `localStorage`'da `dt:views:<route>` anahtarıyla saklanır: hesap başına değil tarayıcı başınadır, kullanıcıyla başka cihaza taşınmaz. Bir görünümü uygulamak sayfayı 1'e döndürür ve satır seçimini temizler. Tablonun artık tanımlamadığı bir filtre ya da sütun yok sayılır; artık sıralanamayan bir sütundaki sıralama varsayılana döner.
 
 `SkDatatable` her veri çekişinde görünür sütun anahtarlarını `columns=key1,key2` query parametresiyle gönderir. Opt-in yapmayan backend'ler bunu yok sayar; `DatatableQueryBuilder::columns()` tanımlayan backend'ler payload'ı seçime göre şekillendirir (aşağıya bakın).
+
+### Hesapta saklanan görünümler
+
+`savedViews({ server: key })` görünümleri kullanıcının hesabında saklar; böylece başka cihaza taşınır ve paylaşılabilir. Key'i, tabloyu açan permission ile kaydedin; kit `users` key'ini (permission `users.read`) kendisi kaydeder ve Kullanıcılar sayfası bunu kullanır. İki key yalnızca büyük/küçük harfle ayrılamaz. İki tablo için `php artisan migrate` çalıştırın.
+
+```php
+// app/Providers/AppServiceProvider.php, boot()
+use Lvntr\StarterKit\Facades\DatatableViews;
+
+DatatableViews::register('orders', 'orders.read');
+```
+
+```ts
+DB.table<Order>().route(orders.dtApi.url()).savedViews({ server: 'orders' })
+```
+
+Uç noktalar `/datatable-views/{key}` altındadır. Bir kullanıcı tablo başına en fazla 50 kendi görünümünü tutar; var olan bir adla kaydetmek (büyük/küçük harf yok sayılır) o görünümü değiştirir.
+
+### Paylaşma
+
+Sahibi görünümü kullanıcılar butonuyla paylaşır. Paylaşmak ve zaten paylaşılmış bir görünümün üzerine yazmak `saved-views.share` permission'ı ister; paylaşımı durdurmak istemez. Paylaşılan görünümü sahibi veya bir `system_admin` silebilir. Paylaşım durdurulunca görünüm diğer kullanıcıların varsayılanı olmaktan da çıkar. Kullanıcı taklidi sırasında görünüm paylaşılamaz; paylaşılmış bir görünümün üzerine yazılamaz ve o görünüm silinemez.
+
+**Paylaşılan görünüm, arama metnini ve filtrelerini tabloyu açabilen herkese gösterir.** Kişisel veya gizli veri arayan bir görünümü paylaşmayın.
+
+### Varsayılanlar ve açılış sırası
+
+Yıldız butonu, kendi ya da paylaşılan bir görünümü kullanıcının o tablodaki varsayılanı yapar. Tablo açılırken şunlardan ilk bulunanı uygulanır:
+
+1. Sayfa URL'indeki bu tabloya ait durum (arama, sıralama, sayfa, sayfa boyutu, filtreler).
+2. Sayfa yenilendiyse `sessionStorage`'daki durum.
+3. Varsayılan görünüm.
+4. Tablonun kendi ayarları.
+
+Görünüm listesi yüklenemezse tablo görünümler olmadan açılır.
+
+### Tarayıcıda kalan görünümler
+
+Tablo hesaba geçmeden önce bu tarayıcıda kaydedilen görünümler menüde ayrı listelenir. Uygulanabilir, silinebilir veya **Hesabıma kaydet** ile taşınabilir; yerel kopya ancak sunucu kaydettikten sonra silinir.
 
 ### Sunucu kaynaklı sütun listesi
 
@@ -491,7 +629,7 @@ DB.table<Product>()
     .exportable(can('products.export') ? products.export.url() : null)
 ```
 
-`null`/`false` butonu kapalı bırakır. Tablo boşken ya da filtrelenmiş toplam `export_max_rows` değerini aşınca buton devre dışıdır.
+`null`/`false` butonu kapalı bırakır. Tablo boşken ya da filtrelenmiş toplam `export_max_rows` değerini aşınca buton devre dışıdır; `queue` seçeneği verilirse `export_queued_max_rows` değerine kadar açık kalır (bkz. [Büyük dışa aktarmalar (kuyruk)](#büyük-dışa-aktarmalar-kuyruk)).
 
 **Config** (`config/starter-kit.php` → `datatable`):
 
@@ -511,7 +649,145 @@ DB.table<Product>()
 - Formül enjeksiyonu koruması: `=`, `+`, `-`, `@`, tab veya satır başı ile başlayan metin hücresinin başına `'` eklenir. Düz sayılar (`-5`) değişmez.
 - Her dışa aktarma, indirme başlamadan önce `audit` activity-log kaydı yazar (event `export`, açıklama `datatable.export`; kaynak, satır sayısı, filtreler, sütunlar).
 
-Başarısız bir dışa aktarma (403 veya satır limitini aşan 422) indirme düz bir navigasyon olduğu için tarayıcı sekmesinde JSON hata sayfası olarak açılır.
+Başarısız bir doğrudan dışa aktarma (403 veya satır limitini aşan 422) indirme düz bir navigasyon olduğu için tarayıcı sekmesinde JSON hata sayfası olarak açılır.
+
+### Büyük dışa aktarmalar (kuyruk)
+
+`export_max_rows` değerini aşan bir sonuç bunun yerine kuyrukta hazırlanabilir. Tabloyu bir anahtarla kaydedin ve aynı anahtarı `queue` seçeneği olarak verin. Doğrudan export route'u kalır: küçük sonuçlar yine oradan iner.
+
+```php
+use App\Models\User;
+use Lvntr\StarterKit\Facades\DatatableExports;
+
+// AppServiceProvider::boot()
+DatatableExports::register(
+    'products',          // anahtar: harf, rakam, - ve _
+    'products.export',   // zorunlu izin
+    fn (User $user) => app(ProductDatatableQuery::class)->builder($user),
+);
+```
+
+```ts
+.exportable(can('products.export') ? products.export.url() : null, { queue: 'products' })
+```
+
+Closure, dışa aktarmayı isteyen kullanıcıyı alır ve `DatatableQueryBuilder` döndürür (`columns()` ile, `->response()` olmadan). Worker'da oturum açmış kullanıcı yoktur; satırları `auth()` ile değil `$user` ile daraltın. Kit kendi Kullanıcılar tablosu için `users` anahtarını (izin `users.export`) kaydeder; `DatatableExports::forget('users')` bu kaydı kaldırır.
+
+`export_max_rows` üstünde buton, geçerli arama, filtre, sıralama ve sütunları `POST /datatable-exports/{key}` adresine gönderir. Dosya hazır olunca zildeki [bildirim](notifications.tr.md) indirme bağlantısını verir. Dosyayı yalnızca aynı kullanıcı, izni sürdüğü müddetçe indirebilir. Dosya o anın kopyasıdır: kullanıcının satır düzeyindeki erişimi sonradan daraltılırsa dosyadaki satırlar değişmez. Bu önemliyse `export_retention_hours` değerini kısaltın.
+
+| Anahtar | Env | Varsayılan | Anlamı |
+|---|---|---|---|
+| `export_queued_max_rows` | `STARTER_KIT_DATATABLE_EXPORT_QUEUED_MAX_ROWS` | `100000` | Kuyruklu dışa aktarmanın satır sınırı |
+| `export_disk` | `STARTER_KIT_DATATABLE_EXPORT_DISK` | `local` | Dosyaların durduğu disk |
+| `export_retention_hours` | `STARTER_KIT_DATATABLE_EXPORT_RETENTION_HOURS` | `24` | Dosyanın indirilebildiği süre (en az 1) |
+
+**Sunucu gereksinimleri**
+
+- Çalışan bir kuyruk worker'ı.
+- `retry_after` değeri 600 saniyenin üstünde bir kuyruk bağlantısı.
+- Web ve worker sunucularının ortak kullandığı bir `export_disk` (sunucular ayrıysa `local` çalışmaz). Disk asla herkese açık olmamalıdır. Yerel diskte worker ile PHP-FPM aynı işletim sistemi kullanıcısıyla çalışmalıdır; dosyalar özel (private) izinle yazılır.
+- Saatlik [`datatable:purge-exports`](artisan-commands.tr.md#datatablepurge-exports) için scheduler.
+
+## İçe Aktarma (CSV)
+
+Tablo, toolbar'a CSV dosyasından kayıt oluşturan bir "CSV İçe Aktar" butonu ekleyebilir. Kullanıcı şablonu indirir, dosyasını seçer, kolonları eşleştirir, satır hatalarını gösteren önizlemeye bakar ve onaylar. İçe aktarma yalnız yeni kayıt oluşturur; var olan kayıtları güncellemez.
+
+`BaseCsvImportAction` sınıfını genişleten bir action yazın, onu bir anahtarla kaydedin ve aynı anahtarı `importable()` metoduna verin:
+
+```php
+namespace App\Domain\Product\Actions;
+
+use App\Models\Product;
+use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Validation\Rule;
+use Lvntr\StarterKit\Domain\DatatableImport\BaseCsvImportAction;
+
+class ImportProductsAction extends BaseCsvImportAction
+{
+    public function authorize(Authenticatable $user): bool
+    {
+        return $user instanceof Authorizable && $user->can('products.create');
+    }
+
+    public function columns(Authenticatable $user): array
+    {
+        return [
+            ['key' => 'sku', 'label' => 'SKU', 'required' => true, 'distinct' => true],
+            ['key' => 'name', 'label' => 'validation.attributes.name', 'required' => true],
+            ['key' => 'status', 'label' => 'validation.attributes.status', 'options' => ['active' => 'Active', 'passive' => 'Passive']],
+        ];
+    }
+
+    public function rules(Authenticatable $user): array
+    {
+        return [
+            'sku' => ['required', 'string', 'max:50', 'unique:products,sku'],
+            'name' => ['required', 'string', 'max:255'],
+            'status' => ['nullable', Rule::in(['active', 'passive'])],
+        ];
+    }
+
+    public function importRow(array $row, Authenticatable $user): void
+    {
+        Product::create([
+            'sku' => $row['sku'],
+            'name' => $row['name'],
+            'status' => $row['status'] ?? 'active',
+        ]);
+    }
+}
+```
+
+```php
+use App\Domain\Product\Actions\ImportProductsAction;
+use Lvntr\StarterKit\Facades\DatatableImports;
+
+// AppServiceProvider::boot()
+DatatableImports::register(
+    'products',                   // anahtar: harf, rakam, - ve _
+    'products.import',            // zorunlu izin
+    ImportProductsAction::class,
+);
+```
+
+```ts
+.importable(can('products.import') && can('products.create') ? 'products' : null)
+```
+
+`null`/`false` butonu kapalı bırakır. `config/permission-resources.php` girdisi açık ability listesi veren (`null` olmayan) bir tüketici kaynağı `import` eklemeli, ardından `php artisan sk:seed-permissions` çalıştırmalıdır. Route yazmanız gerekmez: kit `/datatable-imports/{key}` adresini kendisi sunar ve her istekte kayıtlı izni ve `authorize()` sonucunu kontrol eder. Kit kendi Kullanıcılar tablosu için `users` anahtarını kaydeder; `DatatableImports::forget('users')` bu kaydı kaldırır.
+
+**Action**
+
+| Metot | Anlamı |
+|---|---|
+| `columns($user)` | Dosyanın doldurabileceği kolonlar, şablon sırasıyla: `key`, `label` (çeviri anahtarı veya metin) ve isteğe bağlı `required` (kolon eşleştirilmek zorunda), `distinct` (dosya içinde değer tekrarlanamaz, büyük/küçük harf ayrımı yok), `options` (değer => etiket; hücre ikisinden birini taşıyabilir) |
+| `rules($user)` | Tek satırın, kolon anahtarına göre doğrulama kuralları. `options` hücreyi kısıtlamaz; bunun için kural ekleyin |
+| `importRow(array $row, $user)` | Geçerli tek satırı kaydeder. Yalnız eşleştirilmiş kolonları taşır; boş hücre `null` olur |
+| `authorize($user)` | Kayıtlı izne ek, isteğe bağlı kontrol. Varsayılan `true` |
+| `maxRows()` | İsteğe bağlı. Varsayılan `import_max_rows` |
+
+**Ya hep ya hiç.** İlk yazmadan önce tüm satırlar doğrulanır ve bütün `importRow()` çağrıları tek bir veritabanı transaction'ında çalışır. Bir satır bile hatalıysa hiçbir şey yazılmaz ve hatalı satırlar listelenir (önizleme ilk 100 hatayı gösterir). Dosya önizleme için bir kez, içe aktarma için bir kez daha gönderilir ve sunucuda saklanmaz. Başarılı bir içe aktarma, kaynak ve satır sayısıyla bir `audit` activity-log kaydı yazar (event `import`, açıklama `datatable.import`).
+
+**Mail ve job'lar.** `importRow()` transaction içinde çalışır; geri alma, çoktan gönderilmiş bir maili veya job'ı geri getiremez. Bunları `afterCommit()` ile kuyruğa verin (ya da `ShouldQueueAfterCommit` / `ShouldDispatchAfterCommit` uygulayın) veya `DB::afterCommit()` içinden başlatın.
+
+**Kabul edilen dosyalar**
+
+- `.csv` veya `.txt`; ilk satır başlıktır.
+- Ayraç `,`, `;` veya sekme; başlık satırından algılanır.
+- Başlıktaki kolon sayısından fazla değer içeren satır hatadır; kaymış bir satır asla kaydedilmez.
+- BOM'lu veya BOM'suz UTF-8. Geçerli UTF-8 olmayan dosya `import_fallback_encoding` kodlamasıyla okunur. UTF-16 ve ikili dosyalar (ör. `.xlsx`) reddedilir.
+- Başlıklar, çevrilmiş etiket veya kolon anahtarıyla büyük/küçük harf, aksan ve noktalama farkı gözetmeden eşleştirilir; kullanıcı eşleştirmeyi değiştirebilir.
+
+Şablon, çevrilmiş etiketlerden oluşan tek bir başlık satırıdır; ayracı `export_delimiter` değeridir (`,`, `;` veya sekme; başka bir değer `,`'ye düşer). Önizleme ve içe aktarma, kullanıcı başına dakikada 30 istek sınırını paylaşır.
+
+**Config** (`config/starter-kit.php` → `datatable`):
+
+| Anahtar | Env | Varsayılan | Anlamı |
+|---|---|---|---|
+| `import_max_rows` | `STARTER_KIT_DATATABLE_IMPORT_MAX_ROWS` | `1000` | Dosya başına veri satırı; daha uzun dosya 422 ile reddedilir. İçe aktarma istek içinde çalışır |
+| `import_max_kilobytes` | `STARTER_KIT_DATATABLE_IMPORT_MAX_KILOBYTES` | `2048` | En büyük dosya boyutu; PHP'nin `upload_max_filesize` ve `post_max_size` sınırları ayrıca geçerlidir |
+| `import_fallback_encoding` | `STARTER_KIT_DATATABLE_IMPORT_FALLBACK_ENCODING` | `Windows-1254` | UTF-8 olmayan dosya için varsayılan kodlama |
 
 ## Önerilen Kullanım
 

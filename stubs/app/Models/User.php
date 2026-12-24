@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\Features;
+use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Passport\AccessToken;
 use Laravel\Passport\Contracts\OAuthenticatable;
@@ -47,10 +49,10 @@ use Spatie\Permission\Traits\HasRoles;
  *
  * @method AccessToken|TransientToken|null token()
  */
-class User extends Authenticatable implements HasMedia, MustVerifyEmail, OAuthenticatable
+class User extends Authenticatable implements HasMedia, MustVerifyEmail, OAuthenticatable, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasActivityLogging, HasApiTokens, HasFactory, HasMediaCollections, HasRoles, HasUuids, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
+    use HasActivityLogging, HasApiTokens, HasFactory, HasMediaCollections, HasRoles, HasUuids, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
      * The attributes that are mass assignable.
@@ -150,6 +152,15 @@ class User extends Authenticatable implements HasMedia, MustVerifyEmail, OAuthen
     public function getFullNameAttribute()
     {
         return $this->first_name.' '.$this->last_name;
+    }
+
+    /**
+     * The name an authenticator shows for this account. Overridden because the
+     * trait reads a `name` column, which this model does not have.
+     */
+    public function getPasskeyDisplayName(): string
+    {
+        return trim($this->full_name) ?: $this->email;
     }
 
     /**

@@ -8,9 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passport\Passport;
 use Lvntr\StarterKit\Domain\Impersonation\ImpersonationSession;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
+use Lvntr\StarterKit\Domain\SocialLogin\Models\SocialAccount;
 use Lvntr\StarterKit\Http\Middleware\EnsureUserIsActive;
 use Throwable;
 
@@ -29,6 +31,9 @@ use Throwable;
  *
  * Both run the SAME private internals, so the set of credentials the kit
  * considers "an access path for this account" can never mean two things.
+ * Passkeys and linked social accounts are the one difference: only the second
+ * door drops them. A disabled account cannot sign in with either, and keeps them
+ * for when it is enabled again.
  *
  * EnsureUserIsActive already cuts an open request the moment the account
  * behind it is disabled, but it can only act on a request that actually passes
@@ -183,14 +188,20 @@ class RevokeUserAccessAction extends BaseAction
      * `$exceptSessionId`: every other session goes, the one they are typing in
      * stays.
      *
+     * Passkeys and linked social accounts go as well: whoever knew the old
+     * password may have added their own. Pass `$dropLoginMethods = false` only
+     * when the account's owner set the new password while signed in.
+     *
      * @param  string  $trigger  one of the self::TRIGGER_* constants, for the log line
      * @param  string|null  $exceptSessionId  session row to keep
+     * @param  bool  $dropLoginMethods  whether passkeys and linked social accounts go too
      * @return bool whether revocation was scheduled
      */
     public function executeForCredentialRotation(
         Authenticatable $user,
         string $trigger = self::TRIGGER_PASSWORD_RESET,
         ?string $exceptSessionId = null,
+        bool $dropLoginMethods = true,
     ): bool {
         $message = match ($trigger) {
             self::TRIGGER_PASSWORD_CHANGED => 'starter-kit: password was changed; credentials revoked.',
@@ -198,8 +209,8 @@ class RevokeUserAccessAction extends BaseAction
             default => 'starter-kit: password was reset; credentials revoked.',
         };
 
-        $this->afterCommit($user, function () use ($user, $message, $trigger, $exceptSessionId): void {
-            $this->revoke($user, $message, ['trigger' => $trigger], $exceptSessionId);
+        $this->afterCommit($user, function () use ($user, $message, $trigger, $exceptSessionId, $dropLoginMethods): void {
+            $this->revoke($user, $message, ['trigger' => $trigger], $exceptSessionId, dropLoginMethods: $dropLoginMethods);
         });
 
         return true;
@@ -249,12 +260,28 @@ class RevokeUserAccessAction extends BaseAction
         array $context,
         ?string $exceptSessionId = null,
         bool $keepImpersonation = false,
+        bool $dropLoginMethods = false,
     ): void {
         $counts = $this->revokePassportCredentials($user);
         $counts['sessions'] = $this->purgeDatabaseSessions($user, $exceptSessionId, $keepImpersonation);
 
+        // After the sessions: one that is still open could add a new login method.
+        $counts['passkeys'] = $dropLoginMethods && $user instanceof PasskeyUser
+            ? $this->guardedUpdate('passkeys', $user, fn (): int => $user->passkeys()->delete())
+            : null;
+
+        $identifier = $this->identifierFor($user);
+
+        // As a string: MySQL compares an integer id with '5e0c…' numerically, so
+        // a model with integer keys could match another account's links.
+        $counts['social_accounts'] = $dropLoginMethods && $identifier !== null
+            ? $this->guardedUpdate('social accounts', $user, fn (): int => SocialAccount::query()
+                ->where('user_id', (string) $identifier)
+                ->delete())
+            : null;
+
         Log::info($message, [
-            'user_id' => $this->identifierFor($user),
+            'user_id' => $identifier,
         ] + $context + $counts);
     }
 

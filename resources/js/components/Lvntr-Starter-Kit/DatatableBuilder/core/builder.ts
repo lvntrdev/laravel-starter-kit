@@ -8,6 +8,7 @@ import type {
     ColumnConfig,
     CreateButtonConfig,
     DataTableConfig,
+    EditableConfig,
     FilterConfig,
     FilterOption,
     FilterPlacement,
@@ -16,6 +17,7 @@ import type {
     MenuActionConfig,
     MenuButtonConfig,
     MessageConfig,
+    SavedViewsOptions,
     TagColor,
     TagSeverity,
 } from './types';
@@ -135,11 +137,43 @@ export class ColumnBuilder<_T = unknown> {
         return this;
     }
 
+    /**
+     * Let the user change this value inside the cell. Saved with PATCH `url(row)` and
+     * `{ [key]: value }`; an empty value is sent as `null`, a 422 is read from `errors[key]`.
+     *
+     * @example .editable({ type: 'number', url: (row) => products.price.url(row.id), props: { maxFractionDigits: 2 } })
+     * @example .tag('definition').tagKey('orderStatus').editable({ type: 'select', url: (row) => orders.status.url(row.id) })
+     */
+    editable(config: EditableConfig<_T>): this {
+        this.config.editable = { ...config } as EditableConfig;
+        return this;
+    }
+
     build(): ColumnConfig {
         if (!this.config.key) {
             throw new Error('Column must have a key');
         }
+        if (this.config.editable) {
+            this.config.editable = this.resolveEditable(this.config.key, this.config.editable);
+        }
         return this.config as ColumnConfig;
+    }
+
+    private resolveEditable(key: string, editable: EditableConfig): EditableConfig {
+        if (typeof editable.url !== 'function') {
+            throw new Error(`Editable column "${key}" must have a url callback`);
+        }
+        if (key.includes('.')) {
+            throw new Error(`Editable column "${key}" cannot have a dot in its key`);
+        }
+        if (editable.type !== 'select' || editable.options) return editable;
+
+        const definitionKey =
+            editable.definitionKey ?? (this.config.tag === 'definition' ? this.config.tagKey : undefined);
+        if (!definitionKey) {
+            throw new Error(`Editable select column "${key}" must have options or a definitionKey`);
+        }
+        return { ...editable, definitionKey };
     }
 }
 
@@ -176,6 +210,16 @@ export class FilterBuilder {
     optionsUrl(url: string): this {
         this.config.optionsUrl = url;
         return this;
+    }
+
+    /**
+     * Search the filter options on the server while the user types. Same endpoint
+     * contract as `FB.select().remoteSearch()`. Makes this a `select` filter.
+     */
+    remoteSearch(url: string): this {
+        this.config.type = 'select';
+        this.config.remote = true;
+        return this.optionsUrl(url);
     }
 
     placeholder(placeholder: string): this {
@@ -411,9 +455,24 @@ export class TableBuilder<T = unknown> {
         return this;
     }
 
-    /** Let users save the current search/sort/filters/columns as named views (per browser). Default: off. */
-    savedViews(enabled = true): this {
-        this.config.savedViews = enabled;
+    /**
+     * Let users save the current search/sort/filters/columns as named views. Default: off.
+     *
+     * The views stay in the browser. `server` is a key registered with
+     * `DatatableViews::register()`: they then live in the user's account, can be shared
+     * and one of them can open the table. `null` falls back to the browser.
+     *
+     * @example .savedViews()
+     * @example .savedViews({ server: 'users' })
+     */
+    savedViews(options: boolean | SavedViewsOptions = true): this {
+        delete this.config.viewsKey;
+        if (typeof options === 'boolean') {
+            this.config.savedViews = options;
+            return this;
+        }
+        this.config.savedViews = true;
+        if (options.server) this.config.viewsKey = options.server;
         return this;
     }
 
@@ -421,9 +480,16 @@ export class TableBuilder<T = unknown> {
      * Toolbar CSV download of the table's current search/sort/filters/visible columns.
      * Accepts the same shapes as route(); `null`/`false` leaves export off (e.g. no permission).
      *
+     * `queue` is a key registered with `DatatableExports::register()`: a result above the
+     * direct row cap is then prepared in the background instead of disabling the button.
+     *
      * @example .exportable(can('users.export') ? users.export.url() : null)
+     * @example .exportable(can('users.export') ? users.export.url() : null, { queue: 'users' })
      */
-    exportable(url: string | { url: string } | ((...args: unknown[]) => { url: string }) | null | false): this {
+    exportable(
+        url: string | { url: string } | ((...args: unknown[]) => { url: string }) | null | false,
+        options: { queue?: string } = {},
+    ): this {
         if (url === null || url === false) {
             this.config.exportUrl = null;
         } else if (typeof url === 'function') {
@@ -433,6 +499,28 @@ export class TableBuilder<T = unknown> {
         } else {
             this.config.exportUrl = url.url;
         }
+        this.config.exportQueue = this.config.exportUrl ? options.queue : undefined;
+        return this;
+    }
+
+    /**
+     * Toolbar CSV import. `key` is registered with `DatatableImports::register()`;
+     * `null`/`false` leaves import off (e.g. no permission).
+     *
+     * @example .importable(can('users.import') ? 'users' : null)
+     */
+    importable(key: string | null | false): this {
+        this.config.importKey = key || null;
+        return this;
+    }
+
+    /**
+     * The table state lives in the page URL, which only one table can own: give the
+     * other tables of the page `.syncUrl(false)`, or they read each other's page and
+     * search. Their state still survives a reload.
+     */
+    syncUrl(enabled = true): this {
+        this.config.syncUrl = enabled;
         return this;
     }
 

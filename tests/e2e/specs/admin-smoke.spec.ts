@@ -40,7 +40,7 @@ test('login, create user, assign role, update settings, logout', async ({ page }
         await page.getByLabel('Email Address').fill(ADMIN_EMAIL);
         await page.getByLabel('Password', { exact: true }).fill(ADMIN_PASSWORD);
 
-        await page.getByRole('button', { name: 'Sign In' }).click();
+        await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 
         await expect(page).not.toHaveURL(/\/login/);
     });

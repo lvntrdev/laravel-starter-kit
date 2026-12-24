@@ -15,7 +15,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Actions\AttemptToAuthenticate;
@@ -24,6 +23,7 @@ use Laravel\Fortify\Actions\PrepareAuthenticatedSession;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Lvntr\StarterKit\Support\LoginThrottleKey;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -177,13 +177,15 @@ class FortifyServiceProvider extends ServiceProvider
 
         // ── Rate Limiters ────────────────────────────────────────────
         RateLimiter::for('login', function (Request $request) {
-            $email = Str::transliterate(Str::lower((string) $request->input(Fortify::username())));
+            // The account, not the typed text: the database can treat two
+            // different spellings as the same email.
+            $account = LoginThrottleKey::for('email', $request->input(Fortify::username()));
             $ip = (string) $request->ip();
 
             return [
                 Limit::perMinute(10)->by('ip:'.$ip),
-                Limit::perMinute(5)->by('email-ip:'.$email.'|'.$ip),
-                Limit::perMinute(3)->by('email:'.$email),
+                Limit::perMinute(5)->by('email-ip:'.$account.'|'.$ip),
+                Limit::perMinute(3)->by('email:'.$account),
             ];
         });
 

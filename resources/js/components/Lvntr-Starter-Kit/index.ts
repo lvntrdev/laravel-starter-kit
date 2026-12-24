@@ -44,11 +44,29 @@ export { default as ToggleFeatureCard } from './ui/ToggleFeatureCard.vue';
 export { default as MimePickerField } from './ui/MimePickerField.vue';
 export { default as SkCard } from './ui/SkCard.vue';
 export { default as SkPageLoader } from './ui/SkPageLoader.vue';
+export { default as SkRemoteSelect } from './ui/SkRemoteSelect.vue';
 export { default as TurnstileWidget } from './ui/TurnstileWidget.vue';
 export { default as SkNotificationBell } from './ui/SkNotificationBell.vue';
 export { default as SkNotificationPreferences } from './ui/SkNotificationPreferences.vue';
+export { default as SkSocialLogin } from './ui/SkSocialLogin.vue';
+export { default as SkSocialAccounts } from './ui/SkSocialAccounts.vue';
 export { default as SkCommandPalette } from './ui/SkCommandPalette.vue';
 export { default as SkImpersonationBanner } from './ui/SkImpersonationBanner.vue';
+export { default as SkSystemBanner } from './ui/SkSystemBanner.vue';
+
+// Dashboard widgets
+export { default as SkStatCard } from './ui/widgets/SkStatCard.vue';
+export { default as SkSparkline } from './ui/widgets/SkSparkline.vue';
+export { default as SkLineChart } from './ui/widgets/SkLineChart.vue';
+export { default as SkDonutChart } from './ui/widgets/SkDonutChart.vue';
+export { default as SkActivityList } from './ui/widgets/SkActivityList.vue';
+export type {
+    SkActivityItem,
+    SkDonutSegment,
+    SkLineSeries,
+    SkTrend,
+    SkWidgetColor,
+} from './ui/widgets/widgets';
 
 // FileManager
 export { default as FileManager } from './FileManager/FileManager.vue';

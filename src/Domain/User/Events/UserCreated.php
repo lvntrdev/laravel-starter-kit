@@ -4,14 +4,18 @@ namespace Lvntr\StarterKit\Domain\User\Events;
 
 use App\Models\User;
 use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
 /**
  * Dispatched when a new user is created.
  * Listeners can send welcome emails, assign default roles, etc.
+ *
+ * Sent after the commit: an import that is rolled back must not have started
+ * listeners for users that do not exist. Without a transaction it is sent at once.
  */
-class UserCreated
+class UserCreated implements ShouldDispatchAfterCommit
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
