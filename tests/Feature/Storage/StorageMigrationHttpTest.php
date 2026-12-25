@@ -125,7 +125,7 @@ it('mounts the three routes on a fresh install, each behind check.permission:set
         expect($route)->not->toBeNull()
             ->and($route->methods())->toContain($method)
             ->and($route->uri())->toBe("settings/storage-migration/{$name}")
-            ->and($route->gatherMiddleware())->toContain('web', 'auth', 'verified', 'check.permission:settings.update')
+            ->and($route->gatherMiddleware())->toContain('web', 'auth', 'check.permission:settings.update')
             ->and(CheckResourcePermission::hasExplicitPermissionArgument($route))->toBeTrue()
             ->and(CheckResourcePermission::PACKAGE_UNRESTRICTED_ROUTES)->not->toContain("settings.storage-migration.{$name}");
     }

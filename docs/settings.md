@@ -45,9 +45,9 @@ The admin module exposes routes such as:
 
 - `settings.index`
 - `settings.update.general`
-- `settings.update.auth`
-- `settings.update.mail`
-- `settings.update.storage` — partial update: only submitted keys are written (an empty secret keeps the stored one). The Storage tab saves each provider's credentials separately and activates a disk with `{ media_disk }` alone; the save is judged on the resulting values (submitted fields merged over the stored ones): a cloud disk cannot be activated without a bucket, key and secret (plus the region and/or endpoint its provider needs), the active disk's bucket or key cannot be cleared, and while a storage migration run is active the bucket, endpoint, region or key of a disk it uses cannot be changed.
+- `settings.update.auth` — needs the `system_admin` role to switch `two_factor` off, which erases it for every user
+- `settings.update.mail` — needs the `system_admin` role; other users with `settings.update` see the form read-only
+- `settings.update.storage` — partial update: only submitted keys are written (an empty secret keeps the stored one). The Storage tab saves each provider's credentials separately and activates a disk with `{ media_disk }` alone; the save is judged on the resulting values (submitted fields merged over the stored ones): a cloud disk cannot be activated without a bucket, key and secret (plus the region and/or endpoint its provider needs), the active disk's bucket or key cannot be cleared, and while a storage migration run is active the bucket, endpoint, region or key of a disk it uses cannot be changed. Every key except `media_disk` needs the `system_admin` role and a recently confirmed password; other users with `settings.update` see the provider forms read-only.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
 - `settings.update.postman` — `PUT /settings/postman`

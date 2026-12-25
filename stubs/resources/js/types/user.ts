@@ -11,6 +11,9 @@ export interface User {
     status: UserStatus;
     role?: string | null;
     role_color?: string | null;
+    /** Users table rows only. */
+    can_update?: boolean;
+    can_delete?: boolean;
     avatar_url: string | null;
     timezone: string | null;
     email_verified_at: string | null;

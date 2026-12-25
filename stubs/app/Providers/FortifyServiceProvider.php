@@ -235,7 +235,7 @@ class FortifyServiceProvider extends ServiceProvider
         // provider boots after the package's and wins.
 
         RateLimiter::for('two-factor', function (Request $request) {
-            return Limit::perMinute(5)->by($request->session()->get('login.id'));
+            return Limit::perMinute(5)->by('login:'.($request->session()->get('login.id') ?? 'ip:'.$request->ip()));
         });
     }
 }

@@ -95,7 +95,7 @@ it('narrows the kit\'s user provider with the rule of the users table', function
     $source = file_get_contents(dirname(__DIR__, 3).'/src/Domain/GlobalSearch/KitSearchProviders.php');
 
     expect(preg_match_all('/User::query\(\)/', $source))->toBe(1)
-        ->and($source)->toContain('UserDatatableQuery::applyVisibilityScope(User::query(), $actor)')
+        ->and($source)->toContain('$table::applyVisibilityScope(User::query()')
         ->and($source)->toContain("register('users', 'users.read'")
         ->and($source)->toContain("register('roles', 'roles.read'");
 });

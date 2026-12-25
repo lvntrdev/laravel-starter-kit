@@ -48,7 +48,7 @@ The password policy is driven by the **Settings → Security → Password Policy
 
 | Setting key | What it enforces |
 |---|---|
-| `auth.password_min_length` | Minimum character count (default: `8`) |
+| `auth.password_min_length` | Minimum character count (default: `10`) |
 | `auth.password_require_mixed_case` | Upper and lower case required |
 | `auth.password_require_numbers` | At least one digit required |
 | `auth.password_require_symbols` | At least one symbol required |
@@ -68,7 +68,7 @@ Setting `auth.password_expiry_days` to a value greater than `0` enables the `Ens
 - inactive users cannot start a web session; the Fortify login pipeline blocks accounts whose status is not `active`
 - login is rate-limited by IP and by email/IP combinations when `auth.login_throttle = '1'` (the default, strict limiter); setting it to `'0'` in Settings → Security swaps in a more generous `login-relaxed` floor instead of removing the limiter entirely — no admin setting can leave web login unthrottled. The API auth routes carry their own hardcoded `throttle:5,1` middleware, unaffected by this setting.
 - the two-factor challenge flow has its own limiter
-- the two-factor challenge is **single-use** — any wrong code, empty submit, or invalid recovery code immediately invalidates the challenge id; the client must re-login to obtain a fresh one
+- the two-factor challenge is **single-use** — any wrong code, empty submit, or invalid recovery code immediately invalidates the challenge id; the client must re-login to obtain a fresh one. A password change ends it too, on the web and in the API
 - the forgot-password POST route receives Turnstile middleware dynamically when the route is matched
 - **self-delete is blocked on the API.** `UserPolicy::delete` returns `false` when actor === target, so `DELETE /api/v1/users/{self}` returns 403 even for users holding `users.delete`. The only supported self-removal flow is the password-confirmed Fortify path in the Profile UI.
 

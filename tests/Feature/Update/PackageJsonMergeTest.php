@@ -30,6 +30,7 @@ beforeEach(function (): void {
         'name' => 'consumer-app',
         'scripts' => ['push' => 'git push', 'dev' => 'old-dev', 'ci:local' => 'composer test'],
         'devDependencies' => ['my-own-tool' => '^1.0'],
+        'overrides' => ['my-own-pin' => '1.2.3'],
     ], JSON_PRETTY_PRINT)."\n");
 });
 
@@ -46,6 +47,7 @@ it('keeps consumer scripts in their order and refreshes the kit scripts', functi
         ->and($merged['scripts']['dev'])->toBe($this->stub['scripts']['dev'])
         ->and($merged['scripts'])->toHaveKeys(array_keys($this->stub['scripts']))
         ->and($merged['devDependencies'])->toHaveKey('my-own-tool')
+        ->and($merged['overrides'])->toEqual(['my-own-pin' => '1.2.3', ...$this->stub['overrides']])
         ->and($merged['name'])->toBe('consumer-app');
 });
 

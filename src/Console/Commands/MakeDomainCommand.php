@@ -88,7 +88,7 @@ class MakeDomainCommand extends Command
 
     private string $domainNamespace; // namespace path e.g. Student or School\Student
 
-    /** @var array<int, array{name: string, type: string}> */
+    /** @var array<int, array{name: string, type: string, nullable?: bool, hasDefault?: bool, wide?: bool}> the flags come from an existing column */
     private array $fields = [];
 
     /** ID type: 'id' (auto-increment), 'uuid', or 'ulid' */
@@ -811,6 +811,17 @@ PHP);
         };
     }
 
+    /**
+     * Whether an existing column may be empty. A password has its own rules, and
+     * the DTO always gets the current one.
+     *
+     * @param  array{name: string, type: string, nullable?: bool, hasDefault?: bool, wide?: bool}  $field
+     */
+    private function isNullable(array $field): bool
+    {
+        return ($field['nullable'] ?? false) && $field['name'] !== 'password';
+    }
+
     private function isValidDomainName(string $raw): bool
     {
         return preg_match('/^[A-Za-z][A-Za-z0-9_-]*(?:[\/\\\\][A-Za-z][A-Za-z0-9_-]*)*$/', $raw) === 1;
@@ -835,7 +846,7 @@ PHP);
     /**
      * The fields that are neither translatable nor media.
      *
-     * @return array<int, array{name: string, type: string}>
+     * @return array<int, array{name: string, type: string, nullable?: bool, hasDefault?: bool, wide?: bool}>
      */
     private function plainFields(): array
     {
@@ -845,7 +856,7 @@ PHP);
     /**
      * The fields with a database column: all but media.
      *
-     * @return array<int, array{name: string, type: string}>
+     * @return array<int, array{name: string, type: string, nullable?: bool, hasDefault?: bool, wide?: bool}>
      */
     private function columnFields(): array
     {

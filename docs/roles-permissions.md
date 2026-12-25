@@ -70,10 +70,10 @@ User management is hierarchy-aware on both the admin panel and the API:
 - `system_admin` can assign any role
 - non-`system_admin` users only see roles at their own rank or lower
 - users who hold direct permissions but no role are treated as the lowest rank and cannot assign roles through the admin user flow
-- `UpdateUserRequest::authorize()` blocks lower-ranked users from editing higher-ranked targets even if they hold `users.update`; a target who holds a permission the actor lacks is refused as well
+- `UpdateUserRequest::authorize()` blocks lower-ranked users from editing higher-ranked targets even if they hold `users.update`; a target who holds a permission the actor lacks is refused as well. Deleting a user, alone or in bulk, follows the same rule
 - `UserDatatableQuery` (used by both the admin user listing and `GET /api/v1/users`) hides users whose minimum role `sort_order` is lower than the actor's — so a non-`system_admin` API consumer with `users.read` cannot enumerate higher-rank users
 - `Admin/RoleController::data` (the JSON sibling of `edit`) and `Admin/RoleController::edit` and `destroy` all run the same `CanManageRoleQuery` check, so a lower-rank admin cannot read higher-rank role JSON via the prefetch endpoint either
-- system roles (`RoleEnum`) can be neither deleted nor renamed; their display name, color and permissions stay editable
+- system roles (`RoleEnum`) can be neither deleted nor renamed; their display name, color and permissions stay editable. The same holds for a role with a permission the actor lacks; that permission stays on the role
 - a new role gets the bottom rank, or one below its creator when the creator already sits there, so the creator can always manage it
 
 The hierarchy also bounds user impersonation (opt-in, off by default): an operator can only sign in as users ranked strictly below their highest role who hold no permission the operator lacks, and never as a `system_admin`. See `docs/impersonation.md`.

@@ -67,16 +67,20 @@ use App\Domain\Auth\Actions\LogoutUserAction;
 use App\Models\Setting;
 use App\Models\User;
 use App\Providers\FortifyServiceProvider;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\RequestGuard;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -90,6 +94,8 @@ use Laravel\Passport\PersonalAccessTokenResult;
 use Lvntr\StarterKit\Exceptions\ApiExceptionHandler;
 use Lvntr\StarterKit\Http\Middleware\ValidateTurnstile;
 use Lvntr\StarterKit\Tests\Stubs\TestSetting;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 // RegisterRequest reads a setting; same stand-in as the Settings tests.
@@ -414,6 +420,7 @@ function apiAuthMountLegacyLogin(string $prefix, array $middleware): void
 
 it('issues a token in the ApiResponse envelope for valid credentials', function (): void {
     $user = apiAuthUser();
+    Event::fake([Login::class]);
 
     $response = apiLogin($user->email, API_AUTH_PASSWORD);
 
@@ -429,6 +436,8 @@ it('issues a token in the ApiResponse envelope for valid credentials', function 
 
     // The hash must never ride along in the payload.
     expect($response->json('data.user'))->not->toHaveKey('password');
+
+    Event::assertDispatchedTimes(Login::class, 1);
 
     // A real credential row was issued for this user, not just a string.
     expect(DB::table('oauth_access_tokens')->where('user_id', $user->id)->count())->toBe(1);
@@ -627,7 +636,14 @@ it('returns a challenge instead of a token when the account has 2FA confirmed', 
         'two_factor_confirmed_at' => now(),
     ])->save();
 
+    $user->forceFill(['remember_token' => 'browser-session'])->save();
+    Event::fake([Login::class]);
+
     $response = apiLogin($user->email, API_AUTH_PASSWORD);
+
+    // Not signed in yet: no login is recorded and other browsers stay signed in.
+    Event::assertNotDispatched(Login::class);
+    expect($user->fresh()->remember_token)->toBe('browser-session');
 
     $response->assertOk()
         ->assertJsonPath('data.requires_two_factor', true)
@@ -638,6 +654,13 @@ it('returns a challenge instead of a token when the account has 2FA confirmed', 
     expect($response->json('data'))->not->toHaveKey('token')
         ->and($response->json('data.challenge'))->toBeString()->not->toBeEmpty()
         ->and(DB::table('oauth_access_tokens')->count())->toBe(0);
+
+    // The second step compares this with the account, so a new password ends the login.
+    $key = LoginUserAction::challengeKey($response->json('data.challenge'));
+    // An older TwoFactorChallengeAction reads this key as the user id.
+    expect(Cache::get($key))->toBe($user->getKey())
+        ->and(Cache::get($key.':password'))->toBe(LoginUserAction::passwordFingerprint($user->fresh()))
+        ->not->toContain($user->fresh()->password);
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -759,4 +782,54 @@ it('keeps the same aliased route gated outside the api group, even under an /api
 
     expect(DB::table('oauth_access_tokens')->count())->toBe(0);
     Http::assertNothingSent();
+});
+
+// ── 8. Roles and permissions behind auth:api ────────────────────────────────
+
+/**
+ * Roles are seeded for the `web` guard, and `auth:api` makes `api` the default
+ * one. The probe route has the name and middleware of the shipped user update
+ * route, and does what CreateUserAction / UpdateUserAction do with a role.
+ */
+function apiAuthRoleProbe(): void
+{
+    // Spatie's own provider, not booted here, puts its permissions on the Gate this way.
+    app(PermissionRegistrar::class)->registerPermissions(app(Gate::class));
+
+    // A guarded create caches the columns of these short tables on the model for the whole run.
+    Model::unguarded(function (): void {
+        Permission::create(['name' => 'users.update', 'guard_name' => 'web']);
+        Role::create(['name' => 'admin', 'guard_name' => 'web'])->givePermissionTo('users.update');
+        Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    });
+
+    Route::middleware(['api', 'auth:api', 'check.permission'])
+        ->put('/api/v1/users/{id}', function (string $id): array {
+            $target = ApiAuthUser::findOrFail($id);
+            $target->syncRoles(['editor']);
+
+            return ['guard' => Auth::getDefaultDriver(), 'roles' => $target->getRoleNames()->all()];
+        })->name('api.v1.users.update');
+    Route::getRoutes()->refreshNameLookups();
+}
+
+it('honours the web roles of a token user and lets them assign one', function (): void {
+    apiAuthRoleProbe();
+
+    $admin = apiAuthUser();
+    $admin->assignRole('admin');
+    $target = apiAuthUser(['email' => 'target-api@example.test']);
+
+    $this->withToken($admin->createToken('probe')->accessToken)->putJson("/api/v1/users/{$target->id}")
+        ->assertOk()
+        ->assertExactJson(['guard' => 'api', 'roles' => ['editor']]);
+});
+
+it('still refuses a token user without the permission', function (): void {
+    apiAuthRoleProbe();
+
+    $user = apiAuthUser();
+    $user->assignRole('editor');
+
+    $this->withToken($user->createToken('probe')->accessToken)->putJson("/api/v1/users/{$user->id}")->assertForbidden();
 });

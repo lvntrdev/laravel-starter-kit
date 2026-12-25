@@ -4,9 +4,9 @@ Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölüm
 
 ---
 
-## v13.11.3 → v13.12.0 — Kayıt araması, canlı bildirimler, panelden yönetilen tanımlar
+## v13.11.2 → v13.12.0 — Kayıt araması, canlı bildirimler, panelden yönetilen tanımlar
 
-`php artisan migrate` çalıştırın: `definitions` tablosuna iki kolon, ayrıca `notification_opt_outs`, `passkeys`, `sk_social_accounts`, `sk_datatable_views` ve `sk_datatable_view_defaults` tabloları eklenir.
+`php artisan migrate` çalıştırın: `definitions` tablosuna iki kolon, ayrıca `notification_opt_outs`, `passkeys`, `sk_social_accounts`, `sk_webhook_endpoints`, `sk_webhook_deliveries`, `sk_datatable_views` ve `sk_datatable_view_defaults` tabloları eklenir.
 
 **Kayıtlı tablo görünümlerini paylaşma — permission'ı ekleyin.** `sk:update`, `config/permission-resources.php` dosyasına yazmaz. `saved-views.share` değerini dosyanıza ekleyip seed edin; o zamana kadar yalnız `system_admin` paylaşabilir.
 
@@ -83,6 +83,13 @@ if ($request->has('attachments')) {
      ```
   4. Forma `FB.password().key('password_confirmation')` ekleyin.
 - **`belongsTo` ile ürettiğiniz bir modül kayıt yapamaz**; foreign key'in modelin `$fillable` listesinde, DTO'da, request'lerde ve formda olması gerekir. Aynı modülü deneme amaçlı bir projede üretip bu satırları kopyalayın.
+- **Ürettiğiniz modüller için diğer düzeltmeler.** Bunları yalnız yeni modüller alır. Size uyanları kopyalayın:
+  - tabloda her boolean sütunda `.tag('definition')` sonrasına `.tagKey('yesNo')` ekleyin;
+  - listener'larda `ShouldQueue` yerine `ShouldQueueAfterCommit` kullanın;
+  - `text` ve `longText` alanlarının kurallarından `'max:255'` değerini silin;
+  - her boolean alan için modelin `casts()` metoduna `'active' => 'boolean'`, `float` ve `decimal` için `'float'` ekleyin;
+  - `NULL` olabilen bir kolon için request'lere `nullable`, DTO'ya `?type` ve `$data['x'] ?? null`, forma `.optional()` ekleyin;
+  - `nullableMorphs()` ile oluşan `morphTo` çifti yalnız tam sayı anahtar tutar. `User` gibi UUID anahtarlı bir modeli gösterecekse yeni bir migration'da `{ad}_id` kolonunu string yapın.
 
 Kalanı isteğe bağlıdır:
 
@@ -94,7 +101,7 @@ Kalanı isteğe bağlıdır:
 - **Editör görselleri.** Ortak `global` dosya yöneticisinden eklenen yeni görseller `/file-manager/embed/{uuid}` olarak kaydedilir; adreste alan adı yoktur ve görsel giriş yapmadan görülebilir. Editör içeriğini e-postayla gönderdiğiniz veya başka bir sunucuda gösterdiğiniz yerde uygulama URL'nizi başa ekleyin. Eski davranış için `file-manager.embed.enabled` değerini `false` yapın; bkz. `docs/file-manager.tr.md`.
 - Bildirim rotalarını değiştirmiş bir uygulama (`routes/web/notification-route.php`) iki `preferences` rotasını ekler.
 - **Kuyruklu CSV dışa aktarma** bir kuyruk worker'ı, 600 saniyenin üstünde `retry_after` ve web ile worker'ın ortak kullandığı özel bir disk ister; bkz. `docs/datatable.tr.md`. Aşağıdaki dosyaları özelleştirmiş bir uygulama her birine birer satır ekler:
-  - `routes/console.php`: `Schedule::command('datatable:purge-exports')->hourly()->withoutOverlapping();`. Bu satır yoksa eski dosyalar yalnız bir sonraki dışa aktarma çalışınca silinir.
+  - Scheduler'ınız çalışıyor olmalı: `routes/console.php` dosyanızda yoksa paket `datatable:purge-exports` komutunu saatlik schedule eder.
   - `resources/js/pages/Admin/Users/Index.vue`: `.exportable(can('users.export') && exportRoute ? exportRoute.url() : null, { queue: 'users' })`
 
 **CSV içe aktarma.** Kullanıcılar tablosu CSV dosyasından kullanıcı oluşturabilir; bkz. `docs/datatable.tr.md`.
@@ -104,6 +111,18 @@ Kalanı isteğe bağlıdır:
 - İçe aktarılan kullanıcıların bildiği bir parola yoktur. Giriş sayfasındaki "Parolanızı mı unuttunuz?" bağlantısıyla girerler. Ayarlar'da parola sıfırlama kapalıyken parolayı bir yönetici kullanıcı formundan verir.
 - `UserCreated` artık veritabanı commit'inden sonra gönderilir. Transaction yoksa eskisi gibi hemen gönderilir.
 - User domain'ini eject etmiş bir uygulama kendi event'ini kullanır: `app/Domain/User/Events/UserCreated.php` sınıfına `implements ShouldDispatchAfterCommit` (`Illuminate\Contracts\Events\ShouldDispatchAfterCommit`) ekleyin. Eklenmezse içe aktarma geri alınsa bile listener'lar çalışır.
+
+**API token'ında roller — `app/Models/User.php` dosyasına bir satır ekleyin.** Dosyayı düzenlediyseniz `sk:update` ona dokunmaz. Bu satır yoksa API token'ı ile giren kullanıcının orada rolü olmaz, yönetici 403 alır:
+
+```php
+protected string $guard_name = 'web';
+```
+
+`api` guard'ı için bilerek rol veya izin oluşturduysanız kendi düzeninizi koruyun, bu satırı eklemeyin.
+
+**npm.** `sk:update`, `package.json` dosyasına `"overrides": { "vitest": { "vite": "$vite" } }` ekler. Bu olmadan npm 10, `package-lock.json` dosyası olmayan bir projeyi kuramaz.
+
+**Vitest.** Paket kendi testlerini artık içermiyor. `vitest.config.ts` dosyanızı düzenlediyseniz ve kendi testiniz yoksa `test` altına `passWithNoTests: true` ekleyin; yoksa `npm run test`, "No test files found" hatasıyla durur.
 
 **Paket güncellemeleri.** Kit artık `laravel/fortify` 1.45 veya üstünü ister; bu yüzden `composer update lvntr/laravel-starter-kit -W` ile güncelleyin. Ardından `composer audit` çalıştırın. `league/commonmark` veya `phpseclib/phpseclib` hâlâ listeleniyorsa `composer update league/commonmark phpseclib/phpseclib` çalıştırın. Parola onaylama artık dakikada 6 denemeyle sınırlı; değiştirmek için `fortify.limiters.confirm-password` değerini ayarlayın.
 
@@ -128,7 +147,10 @@ RateLimiter::for('login', function (Request $request) {
 
 - **Uygulamanızdaki `app/Domain/Role`** (ilk `sk:install` onu varsayılan olarak oraya koyar): paket güncellemesi bu klasörü değiştirmez. `vendor/lvntr/laravel-starter-kit/src/Domain/` altındaki `Role/Queries/RoleSelectOptionsQuery.php` dosyasını kendi kopyanızın üzerine kopyalayın ve namespace'ini `App\Domain\Role\Queries` yapın. **O zamana kadar bir yönetici, kendisinden güçlü bir rolü atamaya devam edebilir.**
 - Ayarlar'ı eject ettiyseniz paketteki `UpdateMailSettingsRequest` sınıfından yeni `rules()` metodunu ve yardımcılarını alın. O zamana kadar SMTP sunucusunu değiştirmek şifre istemez.
-- `app/Policies/UserPolicy.php`: `update()` içindeki hiyerarşi kontrolünü `if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user))` yapın ve şunu ekleyin:
+- **`.env.example`:** `env:sync`, `DATABASE_URL` gibi adresleri şifresiyle birlikte kopyalıyordu. `.env` dosyanızda böyle bir anahtar varken komutu çalıştırdıysanız `.env.example` dosyasına bakın, değeri boşaltın; dosya commit edildiyse şifreyi değiştirin.
+- **Bulut disk ayarları:** `PUT /settings/storage`, `media_disk` dışındaki her anahtar için artık `system_admin` rolü ve yeni onaylanmış şifre ister. Sağlayıcı alanlarını gönderen kendi betiğiniz veya sayfanız 403 ya da şifre adımıyla karşılaşır. Ayarlar'ı eject ettiyseniz paketteki `UpdateStorageSettingsRequest` sınıfından `authorize()` metodunu alın; o zamana kadar `settings.update` yeterlidir.
+- **E-posta ayarları ve iki adımlı giriş:** `PUT /settings/mail` ile `PUT /settings/auth` içinde `two_factor` değerini kapatmak artık `system_admin` rolü ister. `settings.update` izni olan diğer kullanıcılar e-posta formunu salt okunur görür, betikler 403 alır. Ayarlar'ı eject ettiyseniz paketteki `UpdateMailSettingsRequest` ve `UpdateAuthSettingsRequest` sınıflarından `authorize()` metodunu alın; o zamana kadar `settings.update` izni olan biri her hesabı ele geçirebilir.
+- `app/Policies/UserPolicy.php`: `update()` ve `delete()` içindeki hiyerarşi kontrolünü `if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user))` yapın ve şunu ekleyin:
 
 ```php
 private function holdsPermissionsOf(User $actor, User $target): bool
@@ -140,6 +162,75 @@ private function holdsPermissionsOf(User $actor, User $target): bool
 }
 ```
 
+- `app/Domain/User/BulkActions/BulkDeleteUserAction.php`: eski kuralın kendi kopyasını taşır. `authorize()` gövdesini değiştirin:
+
+```php
+$items->loadMissing(['roles.permissions', 'permissions']);
+
+return $items->filter(
+    fn (User $target): bool => ! $user->is($target) && $user->can('delete', $target),
+)->values();
+```
+
+- `RoleController.php` (`app/Http/Controllers/Admin/`), `app/Policies/RolePolicy.php`, `app/Domain/Role/BulkActions/BulkDeleteRoleAction.php`, `UpdateRoleRequest.php` (`app/Http/Requests/Admin/Role/`): işlemi yapanda olmayan bir izni taşıyan rol silinemez ve adı değiştirilemez. Düzenlediğiniz dosyalara `sk:update` dokunmaz. Sorgu sınıfı paketle gelir:
+
+```php
+use App\Domain\Role\Queries\HoldsRolePermissionsQuery;
+
+// RoleController::destroy(), CanManageRoleQuery kontrolünden sonra
+abort_unless(app(HoldsRolePermissionsQuery::class)->check(Auth::user(), $role), 403);
+
+// RolePolicy::delete()
+return $actor->can('roles.delete')
+    && $this->outranks($actor, $role)
+    && app(HoldsRolePermissionsQuery::class)->check($actor, $role);
+
+// BulkDeleteRoleAction::authorize(): filtreden önce, sonra son satırı
+$items->loadMissing('permissions');
+return $this->canManageQuery->check($user, $role) && app(HoldsRolePermissionsQuery::class)->check($user, $role);
+
+// UpdateRoleRequest: `name` için bir kural daha
+function (string $attribute, mixed $value, \Closure $fail): void {
+    $role = $this->route('role');
+
+    if ($value !== $role->name && ! app(HoldsRolePermissionsQuery::class)->check($this->user(), $role)) {
+        $fail(__('sk-role.errors.stronger_role_name'));
+    }
+},
+```
+
+- `app/Domain/Auth/Actions/LoginUserAction.php` ve `TwoFactorChallengeAction.php`: ikisini de değiştirin. Yalnızca biri güncellenirse API girişi çalışmaya devam eder, ama parola değişikliği 2FA kodu bekleyen girişi sonlandırmaz.
+
+```php
+// LoginUserAction: mevcut Cache::put() çağrısından önce
+Cache::put(self::challengeKey($challenge).':password', self::passwordFingerprint($user), self::TWO_FACTOR_CHALLENGE_TTL + 60);
+
+public static function passwordFingerprint(User $user): string
+{
+    return hash_hmac('sha256', (string) $user->getAuthPassword(), (string) config('app.key'));
+}
+
+// TwoFactorChallengeAction
+// `$userId = Cache::pull($cacheKey);` satırından sonra
+$password = Cache::pull($cacheKey.':password');
+
+// `status` kontrolünden sonra
+if ($password !== null && ! hash_equals(LoginUserAction::passwordFingerprint($user), $password)) {
+    return null;
+}
+
+// LoginUserAction: `Auth::attempt()` yerine `Auth::once()`,
+// her `Auth::logout()` yerine `Auth::forgetUser()`
+
+// İki dosyada da `$user->createToken(...)` satırından hemen önce
+event(new \Illuminate\Auth\Events\Login(Auth::getDefaultDriver(), $user, false));
+```
+
+- `app/Http/Controllers/Admin/UserController.php`: `edit()` içinde `Gate::authorize('view', $user)` satırını `Gate::authorize('update', $user)` yapın.
+- Kullanıcılar tablosunda satır bazında Düzenle ve Sil. Düzenlenmiş kopyalarda üçü de taşınana kadar butonlar eskisi gibi kalır: `app/Http/Resources/Admin/User/UserResource.php` (`can_update` / `can_delete` içeren `mergeWhen()` bloğu), `app/Domain/User/Queries/UserDatatableQuery.php` (`->with(['roles.permissions', 'permissions', 'media'])` ve iki anahtar `alwaysInclude()` içinde), `resources/js/pages/Admin/Users/Index.vue` (`.visible((user) => can('users.update') && user.can_update !== false)`, silme için aynısı) ve `resources/js/types/user.ts` içindeki iki isteğe bağlı alan.
+- `app/Models/Definition.php`: `booted()` içinde önbelleği commit'ten sonra temizleyin: `$flush = static fn () => DB::afterCommit(static fn () => app(DefinitionService::class)->clearCache());`.
+- `app/Providers/FortifyServiceProvider.php`: `two-factor` sınırlayıcısında `->by('login:'.($request->session()->get('login.id') ?? 'ip:'.$request->ip()))` kullanın.
+- `app/Providers/SettingsServiceProvider.php`: düzenlenmiş kopyanız `config(['fortify.features' => ...])` değerini hâlâ `boot()` içinde atıyorsa, bu çağrıyı `register()` içindeki `$this->app->booting(...)` bloğuna taşıyın; paketteki dosya 13.6.0'dan beri böyledir. Paket artık e-posta doğrulama ayarını kendi sayfalarını kaydederken okur; ayar daha sonra açılırsa bu sayfalar doğrulanmış e-posta istemez.
 - `app/Providers/FortifyServiceProvider.php`: kayıt ve `password.email` route'larında `'turnstile'` öncesine `'throttle:mail-trigger'` ekleyin, `$event->route->middleware(['throttle:mail-trigger']);` içeren bir `elseif (in_array($routeName, ['verification.send', 'api.v1.auth.register'], true))` dalı açın ve sınırlayıcıyı tanımlayın:
 
 ```php
@@ -260,11 +351,7 @@ TB.item()
 
 **Giden webhook'lar.** `php artisan migrate` `sk_webhook_endpoints` ve `sk_webhook_deliveries` tablolarını da ekler. Ayarlar > Webhook'lar altından bir adres ekleyene kadar hiçbir şey gönderilmez. Göndermek için kuyruk worker'ı gerekir; bkz. `docs/webhooks.tr.md`.
 
-- `routes/console.php`: `sk:update` düzenlenmiş kopyayı korur. Şu satırı ekleyin, yoksa eski teslimat kayıtları (kişisel veri içerir) hiç silinmez:
-
-```php
-Schedule::command('webhooks:purge')->daily()->withoutOverlapping();
-```
+- Eski teslimat kayıtlarını (kişisel veri içerir) `webhooks:purge` her gün siler. `routes/console.php` dosyanızda bu satır yoksa komutu paket schedule eder; kendi satırınız varsa o geçerlidir. Scheduler'ınızın çalışıyor olması gerekir.
 
 - Yeni tablo eksik olduğu için `encryption:health`, migration çalışana kadar `incomplete` (exit kodu 1) raporlar. `encryption:rekey` artık webhook imza anahtarlarını da kapsar.
 - `app/Domain/Auth/Actions/RegisterUserAction.php` (stub) artık e-posta doğrulama kapalıyken de Laravel'in `Registered` olayını tetikliyor; böylece API kayıtları için `user.created` gönderilir. Bu dosyayı düzenlediyseniz satırı o dalda, `email_verified_at` kaydedildikten sonra kendiniz ekleyin:

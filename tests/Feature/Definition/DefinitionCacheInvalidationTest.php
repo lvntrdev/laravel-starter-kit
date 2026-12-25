@@ -3,6 +3,8 @@
 use App\Models\Definition;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Lvntr\StarterKit\Domain\Shared\Services\DefinitionService;
 
@@ -122,4 +124,17 @@ it('flushes every locale from a single write (single-key strategy)', function ()
     expect($service->get('status')[0]['label'])->toBe('Etkin');
     App::setLocale('en');
     expect($service->get('status')[0]['label'])->toBe('Active');
+});
+
+it('clears the cache after the commit, not inside the transaction', function (): void {
+    $row = makeDefinition();
+    $service = app(DefinitionService::class);
+    $service->get('status');
+
+    DB::transaction(function () use ($row): void {
+        $row->update(['label' => 'Renamed']);
+        expect(Cache::has(DefinitionService::CACHE_KEY))->toBeTrue();
+    });
+
+    expect($service->get('status')[0]['label'])->toBe('Renamed');
 });

@@ -134,7 +134,7 @@
                     class="inline-flex h-10 items-center gap-2 rounded border px-4 text-sm font-semibold transition-colors"
                     :class="
                         isLanguageOn(value as string[], opt.value)
-                            ? 'border-primary-500 bg-primary-500/8 text-primary-500 dark:bg-primary-500/15'
+                            ? 'border-primary-500 bg-primary-500/8 text-primary-800 dark:bg-primary-500/15 dark:text-primary-300'
                             : 'border-surface-200 text-surface-600 hover:border-surface-300 dark:border-surface-700 dark:text-surface-300 dark:hover:border-surface-600'
                     "
                     @click="toggleLanguage(value as string[], opt.value, onUpdate)"

@@ -4,9 +4,9 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
-## v13.11.3 → v13.12.0 — Record search, live notifications, managed definitions
+## v13.11.2 → v13.12.0 — Record search, live notifications, managed definitions
 
-Run `php artisan migrate`: two columns on `definitions` and the `notification_opt_outs`, `passkeys`, `sk_social_accounts`, `sk_datatable_views` and `sk_datatable_view_defaults` tables are added.
+Run `php artisan migrate`: two columns on `definitions` and the `notification_opt_outs`, `passkeys`, `sk_social_accounts`, `sk_webhook_endpoints`, `sk_webhook_deliveries`, `sk_datatable_views` and `sk_datatable_view_defaults` tables are added.
 
 **Sharing saved table views — add the permission.** `sk:update` does not write `config/permission-resources.php`. Add `saved-views.share` to your file and seed; until then only `system_admin` can share.
 
@@ -83,6 +83,13 @@ if ($request->has('attachments')) {
      ```
   4. Add `FB.password().key('password_confirmation')` to the form.
 - **A module you generated with `belongsTo` cannot save records** until the foreign key is in the model's `$fillable`, the DTO, the requests and the form. Generate the same module in a scratch project and copy those lines.
+- **Other fixes for modules you generated.** Only new modules get them. Copy what applies:
+  - in the table, add `.tagKey('yesNo')` after `.tag('definition')` on each boolean column;
+  - in listeners, `ShouldQueueAfterCommit` instead of `ShouldQueue`;
+  - remove `'max:255'` from the rules of `text` and `longText` fields;
+  - add `'active' => 'boolean'` to the model's `casts()` for each boolean field, `'float'` for `float` and `decimal`;
+  - for a column that may be `NULL`: `nullable` in the requests, `?type` and `$data['x'] ?? null` in the DTO, `.optional()` in the form;
+  - a `morphTo` pair made by `nullableMorphs()` holds integer keys only. If it has to point at a model with UUID keys, such as `User`, change `{name}_id` to a string column in a new migration.
 
 The rest is optional:
 
@@ -94,7 +101,7 @@ The rest is optional:
 - **Editor images.** New images from the shared `global` file manager are saved as `/file-manager/embed/{uuid}`, without a domain and readable without sign-in. Prefix the app URL where you send editor content by email or show it on another host. To keep the old behaviour, set `file-manager.embed.enabled` to `false`; see `docs/file-manager.md`.
 - An app that replaced the notification routes (`routes/web/notification-route.php`) adds the two `preferences` routes.
 - **Queued CSV export** needs a queue worker, `retry_after` above 600 seconds and a private disk shared by web and worker; see `docs/datatable.md`. An app that customised these files adds one line to each:
-  - `routes/console.php`: `Schedule::command('datatable:purge-exports')->hourly()->withoutOverlapping();`. Without it, old files are removed only when the next export runs.
+  - Your scheduler must be running: the package schedules `datatable:purge-exports` hourly when your `routes/console.php` does not.
   - `resources/js/pages/Admin/Users/Index.vue`: `.exportable(can('users.export') && exportRoute ? exportRoute.url() : null, { queue: 'users' })`
 
 **CSV import.** The Users table can create users from a CSV file; see `docs/datatable.md`.
@@ -104,6 +111,18 @@ The rest is optional:
 - Imported users get no known password. They sign in through "Forgot password?" on the login page. While password reset is switched off in Settings, an admin sets the password in the user form.
 - `UserCreated` is now dispatched after the database commit. Outside a transaction it is sent at once, as before.
 - An app that ejected the User domain keeps its own event: add `implements ShouldDispatchAfterCommit` (`Illuminate\Contracts\Events\ShouldDispatchAfterCommit`) to `app/Domain/User/Events/UserCreated.php`. Without it, listeners run even when an import is rolled back.
+
+**Roles under an API token — add one line to `app/Models/User.php`.** `sk:update` skips the file if you edited it. Without the line, a user who signs in with an API token has no role there, so an admin gets 403:
+
+```php
+protected string $guard_name = 'web';
+```
+
+If you created roles or permissions for the `api` guard on purpose, keep your own setup and leave the line out.
+
+**npm.** `package.json` gets `"overrides": { "vitest": { "vite": "$vite" } }` from `sk:update`. Without it, npm 10 cannot install a project that has no `package-lock.json`.
+
+**Vitest.** The package no longer contains its own specs. If you edited `vitest.config.ts` and have no specs of your own, add `passWithNoTests: true` under `test`; otherwise `npm run test` fails with "No test files found".
 
 **Package updates.** The kit now needs `laravel/fortify` 1.45 or newer, so update with `composer update lvntr/laravel-starter-kit -W`. Then run `composer audit`. If it still lists `league/commonmark` or `phpseclib/phpseclib`, run `composer update league/commonmark phpseclib/phpseclib`. Confirming a password is now limited to 6 attempts per minute; to change it, set `fortify.limiters.confirm-password`.
 
@@ -128,7 +147,10 @@ RateLimiter::for('login', function (Request $request) {
 
 - **`app/Domain/Role` in your app** (a first `sk:install` puts it there by default): the package update does not change it. Copy `Role/Queries/RoleSelectOptionsQuery.php` from `vendor/lvntr/laravel-starter-kit/src/Domain/` over your copy and change its namespace to `App\Domain\Role\Queries`. **Until then an admin can still assign a role stronger than their own.**
 - If you ejected Settings, take the new `rules()` and its helpers from the package's `UpdateMailSettingsRequest`. Until then, changing the SMTP host does not ask for the password.
-- `app/Policies/UserPolicy.php`: in `update()`, change the hierarchy check to `if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user))` and add:
+- **`.env.example`:** `env:sync` copied addresses such as `DATABASE_URL` with their password. If you ever ran it with such a key in `.env`, look in `.env.example`, empty the value, and change the password if the file was committed.
+- **Cloud disk settings:** `PUT /settings/storage` now needs `system_admin` and a recently confirmed password for every key except `media_disk`. A script or a page of your own that sends the provider fields gets 403 or the password step. If you ejected Settings, take `authorize()` from the package's `UpdateStorageSettingsRequest`; until then `settings.update` is enough.
+- **Mail settings and two-factor:** `PUT /settings/mail`, and turning `two_factor` off in `PUT /settings/auth`, now need `system_admin`. Other holders of `settings.update` see the mail form read-only and get 403 from a script. If you ejected Settings, take `authorize()` from the package's `UpdateMailSettingsRequest` and `UpdateAuthSettingsRequest`; until then a holder of `settings.update` can take over any account.
+- `app/Policies/UserPolicy.php`: in `update()` and `delete()`, change the hierarchy check to `if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user))` and add:
 
 ```php
 private function holdsPermissionsOf(User $actor, User $target): bool
@@ -140,6 +162,75 @@ private function holdsPermissionsOf(User $actor, User $target): bool
 }
 ```
 
+- `app/Domain/User/BulkActions/BulkDeleteUserAction.php`: it has its own copy of the old rule. Replace the body of `authorize()`:
+
+```php
+$items->loadMissing(['roles.permissions', 'permissions']);
+
+return $items->filter(
+    fn (User $target): bool => ! $user->is($target) && $user->can('delete', $target),
+)->values();
+```
+
+- `RoleController.php` (`app/Http/Controllers/Admin/`), `app/Policies/RolePolicy.php`, `app/Domain/Role/BulkActions/BulkDeleteRoleAction.php`, `UpdateRoleRequest.php` (`app/Http/Requests/Admin/Role/`): a role that holds a permission the actor lacks can be neither deleted nor renamed. `sk:update` skips the ones you edited. The query class comes with the package:
+
+```php
+use App\Domain\Role\Queries\HoldsRolePermissionsQuery;
+
+// RoleController::destroy(), after the CanManageRoleQuery check
+abort_unless(app(HoldsRolePermissionsQuery::class)->check(Auth::user(), $role), 403);
+
+// RolePolicy::delete()
+return $actor->can('roles.delete')
+    && $this->outranks($actor, $role)
+    && app(HoldsRolePermissionsQuery::class)->check($actor, $role);
+
+// BulkDeleteRoleAction::authorize(): before the filter, then its last line
+$items->loadMissing('permissions');
+return $this->canManageQuery->check($user, $role) && app(HoldsRolePermissionsQuery::class)->check($user, $role);
+
+// UpdateRoleRequest: one more rule for `name`
+function (string $attribute, mixed $value, \Closure $fail): void {
+    $role = $this->route('role');
+
+    if ($value !== $role->name && ! app(HoldsRolePermissionsQuery::class)->check($this->user(), $role)) {
+        $fail(__('sk-role.errors.stronger_role_name'));
+    }
+},
+```
+
+- `app/Domain/Auth/Actions/LoginUserAction.php` and `TwoFactorChallengeAction.php`: change both. With only one of them updated, API sign-in keeps working, but a password change does not end a sign-in that waits for its 2FA code.
+
+```php
+// LoginUserAction: before the existing Cache::put()
+Cache::put(self::challengeKey($challenge).':password', self::passwordFingerprint($user), self::TWO_FACTOR_CHALLENGE_TTL + 60);
+
+public static function passwordFingerprint(User $user): string
+{
+    return hash_hmac('sha256', (string) $user->getAuthPassword(), (string) config('app.key'));
+}
+
+// TwoFactorChallengeAction
+// after `$userId = Cache::pull($cacheKey);`
+$password = Cache::pull($cacheKey.':password');
+
+// after the `status` check
+if ($password !== null && ! hash_equals(LoginUserAction::passwordFingerprint($user), $password)) {
+    return null;
+}
+
+// LoginUserAction: `Auth::once()` instead of `Auth::attempt()`, and
+// `Auth::forgetUser()` instead of each `Auth::logout()`
+
+// Both files, just before `$user->createToken(...)`
+event(new \Illuminate\Auth\Events\Login(Auth::getDefaultDriver(), $user, false));
+```
+
+- `app/Http/Controllers/Admin/UserController.php`: in `edit()`, change `Gate::authorize('view', $user)` to `Gate::authorize('update', $user)`.
+- Users table, Edit and Delete per row. Edited copies keep the buttons as they were until all three are ported: `app/Http/Resources/Admin/User/UserResource.php` (the `mergeWhen()` block with `can_update` / `can_delete`), `app/Domain/User/Queries/UserDatatableQuery.php` (`->with(['roles.permissions', 'permissions', 'media'])` and both keys in `alwaysInclude()`), `resources/js/pages/Admin/Users/Index.vue` (`.visible((user) => can('users.update') && user.can_update !== false)`, the same for delete) with the two optional fields in `resources/js/types/user.ts`.
+- `app/Models/Definition.php`: in `booted()`, clear the cache after the commit: `$flush = static fn () => DB::afterCommit(static fn () => app(DefinitionService::class)->clearCache());`.
+- `app/Providers/FortifyServiceProvider.php`: in the `two-factor` limiter, use `->by('login:'.($request->session()->get('login.id') ?? 'ip:'.$request->ip()))`.
+- `app/Providers/SettingsServiceProvider.php`: if your edited copy still sets `config(['fortify.features' => ...])` in `boot()`, move that call into `$this->app->booting(...)` inside `register()`, as the shipped file does since 13.6.0. The package now reads the email verification switch when it registers its pages; switched on later, those pages would not ask for a verified email.
 - `app/Providers/FortifyServiceProvider.php`: add `'throttle:mail-trigger'` before `'turnstile'` on the register and `password.email` routes, add an `elseif (in_array($routeName, ['verification.send', 'api.v1.auth.register'], true))` branch with `$event->route->middleware(['throttle:mail-trigger']);`, and declare the limiter:
 
 ```php
@@ -260,11 +351,7 @@ TB.item()
 
 **Outgoing webhooks.** `php artisan migrate` also adds the `sk_webhook_endpoints` and `sk_webhook_deliveries` tables. Nothing is sent until you add an endpoint in Settings > Webhooks. To send, you need a queue worker; see `docs/webhooks.md`.
 
-- `routes/console.php`: `sk:update` keeps an edited copy. Add this line, or old delivery records (with personal data) are never deleted:
-
-```php
-Schedule::command('webhooks:purge')->daily()->withoutOverlapping();
-```
+- Old delivery records (with personal data) are deleted daily by `webhooks:purge`. The package schedules it when your `routes/console.php` does not; a line of your own wins. Your scheduler must be running.
 
 - `encryption:health` reports `incomplete` (exit code 1) until the migration has run, because the new table is missing. `encryption:rekey` now covers the webhook signing secrets too.
 - `app/Domain/Auth/Actions/RegisterUserAction.php` (stub) now fires Laravel's `Registered` event also when email verification is off, so `user.created` is sent for API registrations. If you edited this file, add the line yourself in that branch, after `email_verified_at` is saved:

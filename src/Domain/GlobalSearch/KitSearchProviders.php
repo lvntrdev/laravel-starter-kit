@@ -29,14 +29,21 @@ class KitSearchProviders
      */
     private static function users(string $term, User $actor): array
     {
-        $query = UserDatatableQuery::applyVisibilityScope(User::query(), $actor);
+        // The app's own copy of the table query, when it has one, may narrow the
+        // list further (a branch, a tenant).
+        $table = 'App\Domain\User\Queries\UserDatatableQuery';
+        $table = is_callable([$table, 'applyVisibilityScope']) ? $table : UserDatatableQuery::class;
+
+        $query = $table::applyVisibilityScope(User::query()->with(['roles.permissions', 'permissions']), $actor);
         DatatableQueryBuilder::applySearchWords($query, ['first_name', 'last_name', 'email'], $term);
+
+        $mayEdit = $actor->can('users.update');
 
         return $query->orderBy('first_name')->limit(GlobalSearchRegistry::LIMIT)->get()
             ->map(static fn (User $user): array => [
                 'title' => trim($user->first_name.' '.$user->last_name) ?: $user->email,
                 'subtitle' => $user->email,
-                'url' => self::url('users', $user, $actor->can('users.update')),
+                'url' => self::url('users', $user, $mayEdit && $actor->can('update', $user)),
             ])
             ->all();
     }

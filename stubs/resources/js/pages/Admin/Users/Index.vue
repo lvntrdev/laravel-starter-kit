@@ -9,6 +9,7 @@
     import type { User } from '@/types';
     import { router, usePage } from '@inertiajs/vue3';
     import { DB } from '@lvntr/components/DatatableBuilder/core';
+    import { formatDate } from '@lvntr/components/utils/datetime';
     import { trans } from 'laravel-vue-i18n';
 
     import UserForm from '@/pages/Admin/Users/components/UserForm.vue';
@@ -171,7 +172,10 @@
                 .tagSeverityKey('role_color')
                 .tagSoft(),
             DB.column<User>().key('status').tag('definition').tagKey('userStatus').tagOutlined(),
-            DB.column<User>().label('sk-common.created_at').key('created_at'),
+            DB.column<User>()
+                .label('sk-common.created_at')
+                .key('created_at')
+                .render((row, escape) => escape(formatDate(row.created_at))),
         )
         .addFilters(
             // inline() → header'da pill olarak; aynı filtreler filtre popover'ında da listelenir
@@ -185,7 +189,7 @@
                 .icon('pi pi-pencil')
                 .severity('warn')
                 .label('sk-button.edit')
-                .visible(() => can('users.update'))
+                .visible((user) => can('users.update') && user.can_update !== false)
                 .handle((user) => openEditDialog(user.id)),
             DB.action<User>()
                 .icon('pi pi-user')
@@ -197,7 +201,7 @@
                 .icon('pi pi-trash')
                 .severity('danger')
                 .label('sk-button.delete')
-                .visible(() => can('users.delete'))
+                .visible((user) => can('users.delete') && user.can_delete !== false)
                 .handle((user) => deleteUser(user)),
         )
         .build();

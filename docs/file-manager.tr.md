@@ -311,6 +311,8 @@ Validation registry üzerinden sürer — auto-resolve de edilemeyen tanımsız 
 
 Bir dosyayı başka klasöre taşımak sadece DB'deki `media.folder_id`'yi günceller — diskteki dosya asla hareket etmez.
 
+`public` diskte dosyaları uygulama değil web sunucunuz gönderir. `/storage` altında `X-Content-Type-Options: nosniff` başlığını eklemesini sağlayın; böylece tarayıcı yüklenmiş bir metin dosyasını HTML olarak okumaz.
+
 ## Ayarlar (Admin > Ayarlar > Dosya Yöneticisi)
 
 | Anahtar                       | Varsayılan                         | Açıklama                                  |

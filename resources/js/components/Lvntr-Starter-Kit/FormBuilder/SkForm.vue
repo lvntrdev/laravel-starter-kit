@@ -19,6 +19,7 @@
     import { useFormWizard } from './core/useFormWizard';
     import type { SharedPageProps } from '@/types';
     import { useApi } from '@/composables/useApi';
+    import { withBasePath } from '@/composables/useBasePath';
     import { useCan } from '@/composables/useCan';
     import { useDefinition } from '@/composables/useDefinition';
     import { trans } from 'laravel-vue-i18n';
@@ -774,7 +775,7 @@
         // fresh object on every read, so this stays a true point-in-time copy.
         const submittedValues = currentValues.value;
         const request = internalForm.transform(toPayload);
-        request[method](url, {
+        request[method](withBasePath(url), {
                 preserveScroll,
                 forceFormData: hasFileFields.value,
                 onSuccess: () => {

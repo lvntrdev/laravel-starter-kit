@@ -2,7 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\Logs\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Lvntr\StarterKit\Domain\Logs\Events\LogFilesDeleted;
 
 /**
@@ -13,7 +13,7 @@ use Lvntr\StarterKit\Domain\Logs\Events\LogFilesDeleted;
  * insert a duplicate row. Activity log loss on a transient failure is
  * preferable to silent duplication of audit records.
  */
-class LogActivityForLogFilesDeleted implements ShouldQueue
+class LogActivityForLogFilesDeleted implements ShouldQueueAfterCommit
 {
     public int $tries = 1;
 

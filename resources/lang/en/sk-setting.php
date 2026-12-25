@@ -104,6 +104,7 @@ return [
         'email_verification_hint' => 'The email address must be verified before login.',
         'two_factor_label' => 'Two-factor authentication (2FA)',
         'two_factor_hint' => 'Let users enable an extra verification step at login.',
+        'two_factor_locked_hint' => 'Users can enable an extra verification step at login. Only a system administrator can turn this off.',
         'two_factor_disable_title' => 'Disable two-factor authentication?',
         'two_factor_disable_warning' => 'Turning this off removes the extra login check for everyone. Existing 2FA secrets will be cleared and affected users will have to re-enroll if you enable it again later.',
         'passkeys_label' => 'Sign in with a passkey',
@@ -134,6 +135,7 @@ return [
         'test_title' => 'Test Email',
         'test_subtitle' => 'Send a test email to verify your mail configuration.',
         'test_send' => 'Send Test',
+        'system_admin_only' => 'Only a system administrator can change the mail settings.',
     ],
 
     'storage' => [
@@ -181,6 +183,7 @@ return [
         'active_disk_unusable' => 'New uploads go to this disk, so it needs its bucket, access key, region and endpoint. Activate another disk before clearing them.',
         'disk_in_migration' => 'A storage migration is using this disk. Wait until it finishes (or fails) before changing where the disk points.',
         'media_disk_in_migration' => 'A storage migration is running. Wait until it finishes (or fails) before switching the active storage.',
+        'system_admin_only' => 'Only a system administrator can change the provider settings.',
     ],
 
     'file_manager' => [

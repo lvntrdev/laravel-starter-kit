@@ -163,7 +163,9 @@ php artisan make:sk-domain Article --with=policy,factory,seeder,test,relations -
 
 Select, `{resource}.customers.options` route'unu okur ve ilişkili kaynağın kendi iznini ister (`customers.read`); bu yüzden o modülü `--with-permissions` ile üretin. İzin yoksa select reddedilir. Önce ilişkili modülü üretip migration'ını çalıştırın: komut o zaman anahtar tipini, tabloyu ve kaydı adlandıran kolonu (`name`, `title`, `label`, `email` veya `code`) bulur. Böyle bir kolon yoksa select id gösterir ve controller'daki `TODO` değiştirilecek yeri işaretler. `belongsTo:User` için select yalnızca Kullanıcılar tablosunun göstereceği kullanıcıları listeler; request ise var olan her kullanıcının id'sini kabul eder, bu önemliyse kendi kuralınızı ekleyin. `--from-table` veya `--from-migration` ile kolon yalnızca zaten varsa kullanılır. `--with=factory` ile üretilen factory ilişkili kaydı da oluşturur; o modelin kolonlarını dolduran bir factory'si yoksa komut uyarır.
 
-`morphTo`, boş bırakılabilen bir `{ad}_type` / `{ad}_id` çifti ekler. Tip bir sınıf adı olduğu için formlar ve request'ler bunu istemez; kodunuzda atayın: `$comment->commentable()->associate($post)->save()`.
+Alt namespace'teki bir model için yolunu yazın: `belongsTo:School/Student`, `App\Models\School\Student` modelini ve `student_id` kolonunu kullanır.
+
+`morphTo`, boş bırakılabilen bir `{ad}_type` / `{ad}_id` çifti ekler. İkisi de metindir; hedefin anahtarı tam sayı, UUID veya ULID olabilir. Tip bir sınıf adı olduğu için formlar ve request'ler bunu istemez; kodunuzda atayın: `$comment->commentable()->associate($post)->save()`.
 
 `password` adlı alan bir şifre girişi ve onay alanı alır, hash'lenerek saklanır ve düzenlemede boş gönderilirse değişmez.
 

@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Admin\Role;
 
+use App\Domain\Role\Queries\HoldsRolePermissionsQuery;
 use App\Enums\RoleEnum;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -45,7 +47,7 @@ class UpdateRoleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z0-9_]+$/', Rule::unique('roles')->ignore($this->route('role'))],
+            'name' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z0-9_]+$/', Rule::unique('roles')->ignore($this->route('role')), $this->keepsNameOfStrongerRole(...)],
             'display_name' => ['required', 'array'],
             'display_name.*' => ['required', 'string', 'max:255'],
             'group' => ['nullable', 'string', 'max:255'],
@@ -53,6 +55,20 @@ class UpdateRoleRequest extends FormRequest
             'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string', 'exists:permissions,name'],
         ];
+    }
+
+    /**
+     * Code may address a role by name, so a rename can cut its users off. For a
+     * role that holds more than the actor does, only the name is locked; the
+     * permissions the actor lacks are kept in validated().
+     */
+    private function keepsNameOfStrongerRole(string $attribute, mixed $value, Closure $fail): void
+    {
+        $role = $this->route('role');
+
+        if ($value !== $role->name && ! app(HoldsRolePermissionsQuery::class)->check($this->user(), $role)) {
+            $fail(__('sk-role.errors.stronger_role_name'));
+        }
     }
 
     /**

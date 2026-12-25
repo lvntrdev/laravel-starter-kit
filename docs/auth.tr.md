@@ -48,7 +48,7 @@ Parola politikası, **Ayarlar → Güvenlik → Parola Politikası** yönetici s
 
 | Ayar anahtarı | Uyguladığı kural |
 |---|---|
-| `auth.password_min_length` | Minimum karakter sayısı (varsayılan: `8`) |
+| `auth.password_min_length` | Minimum karakter sayısı (varsayılan: `10`) |
 | `auth.password_require_mixed_case` | Büyük ve küçük harf zorunlu |
 | `auth.password_require_numbers` | En az bir rakam zorunlu |
 | `auth.password_require_symbols` | En az bir sembol zorunlu |
@@ -68,7 +68,7 @@ Politika değiştiğinde mevcut kullanıcıların parolaları geçersiz olmaz �
 - pasif kullanıcılar web oturumu başlatamaz; Fortify login pipeline'ı status değeri `active` olmayan hesapları engeller
 - login denemeleri IP ve email/IP kombinasyonlarına göre rate-limit edilir; `auth.login_throttle = '1'` (varsayılan, sert limiter) olduğunda Fortify rate limiter aktiftir; Ayarlar → Güvenlik'ten `'0'` yapıldığında limiter tamamen kalkmaz, daha gevşek bir `login-relaxed` tabanına geçilir — hiçbir admin ayarı web login'ini tamamen limitsiz bırakamaz. API auth route'ları bu ayardan bağımsız kendi sabit `throttle:5,1` middleware'ini taşır.
 - iki faktör challenge akışının ayrı bir limiter'ı vardır
-- iki faktör challenge'ı **tek kullanımlık** — yanlış kod, boş submit veya geçersiz recovery code challenge id'sini anında iptal eder; client yeni bir id almak için tekrar login olmak zorundadır
+- iki faktör challenge'ı **tek kullanımlık** — yanlış kod, boş submit veya geçersiz recovery code challenge id'sini anında iptal eder; client yeni bir id almak için tekrar login olmak zorundadır. Şifre değişikliği de challenge'ı sona erdirir; bu hem web hem API için geçerlidir
 - forgot-password POST route'u, eşleşme anında dinamik olarak Turnstile middleware'i alır
 - **API'de self-delete blokelidir.** `UserPolicy::delete` actor === target durumunda `false` dönüyor, yani `DELETE /api/v1/users/{self}` `users.delete` izni taşıyan kullanıcılar için bile 403 dönüyor. Desteklenen tek self-removal akışı Profile UI'daki password-confirmed Fortify yolu.
 

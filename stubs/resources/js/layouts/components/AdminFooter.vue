@@ -45,7 +45,7 @@
     .admin-footer-link:hover {
         color: var(--p-primary-800);
     }
-    :global(.dark) .admin-footer-link {
+    :global(.dark .admin-footer-link) {
         color: var(--p-primary-300);
     }
 </style>

@@ -104,6 +104,7 @@ return [
         'email_verification_hint' => 'Giriş öncesi e-posta adresi doğrulanmalıdır.',
         'two_factor_label' => 'İki faktörlü doğrulama (2FA)',
         'two_factor_hint' => 'Kullanıcılar girişte ek bir doğrulama adımını etkinleştirebilir.',
+        'two_factor_locked_hint' => 'Kullanıcılar girişte ek bir doğrulama adımını etkinleştirebilir. Bunu yalnızca sistem yöneticisi kapatabilir.',
         'two_factor_disable_title' => 'İki adımlı doğrulama kapatılsın mı?',
         'two_factor_disable_warning' => 'Bu ayar kapatıldığında tüm kullanıcılar için ek giriş kontrolü kaldırılır. Mevcut 2FA sırları temizlenir; özelliği tekrar açarsan ilgili kullanıcıların yeniden kurulum yapması gerekir.',
         'passkeys_label' => 'Passkey ile giriş',
@@ -134,6 +135,7 @@ return [
         'test_title' => 'Test E-postası',
         'test_subtitle' => 'E-posta yapılandırmanızı doğrulamak için bir test e-postası gönderin.',
         'test_send' => 'Test Gönder',
+        'system_admin_only' => 'E-posta ayarlarını yalnızca sistem yöneticisi değiştirebilir.',
     ],
 
     'storage' => [
@@ -181,6 +183,7 @@ return [
         'active_disk_unusable' => 'Yeni yüklemeler bu diske gidiyor; bucket, erişim anahtarı, bölge ve endpoint gerekli. Bunları temizlemeden önce başka bir diski etkinleştirin.',
         'disk_in_migration' => 'Bu disk bir depolama taşımasında kullanılıyor. Diskin konumunu değiştirmeden önce taşımanın bitmesini (veya başarısız olmasını) bekleyin.',
         'media_disk_in_migration' => 'Depolama taşıması sürüyor. Aktif depolamayı değiştirmek için bitmesini (veya hata vermesini) bekleyin.',
+        'system_admin_only' => 'Sağlayıcı ayarlarını yalnızca sistem yöneticisi değiştirebilir.',
     ],
 
     'file_manager' => [

@@ -35,6 +35,18 @@ class UserResource extends JsonResource
             // Conditional: only when loaded
             'role' => $this->whenLoaded('roles', fn () => $this->roles->first()?->name),
             'role_color' => $this->whenLoaded('roles', fn () => $this->roles->first()?->color),
+
+            // Users table only: UserPolicy also compares permissions, so
+            // `users.update` alone does not say whether this row can be saved.
+            $this->mergeWhen(
+                $request->routeIs('*users.dtApi') && $this->resource->relationLoaded('permissions'),
+                fn () => [
+                    'can_update' => $request->user()->can('update', $this->resource),
+                    // A system admin skips the policy; DeleteUserAction still refuses their own account.
+                    'can_delete' => ! $request->user()->is($this->resource)
+                        && $request->user()->can('delete', $this->resource),
+                ],
+            ),
         ];
     }
 }

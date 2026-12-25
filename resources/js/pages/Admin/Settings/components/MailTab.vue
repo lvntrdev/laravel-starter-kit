@@ -3,6 +3,7 @@
     import { FB } from '@lvntr/components/FormBuilder/core';
     import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
     import adminSettings from '@/routes/settings';
+    import { useCan } from '@/composables/useCan';
     import { trans } from 'laravel-vue-i18n';
 
     interface Props {
@@ -23,6 +24,10 @@
 
     const props = defineProps<Props>();
 
+    // The server takes this form only from a system_admin.
+    const { hasRole } = useCan();
+    const canEdit = computed(() => hasRole('system_admin'));
+
     const mailerOptions = [{ label: 'SMTP', value: 'smtp' }];
 
     const encryptionOptions = [
@@ -39,6 +44,7 @@
             .cols(2)
             .cardTitle('sk-setting.mail.title')
             .cardSubtitle('sk-setting.mail.subtitle')
+            .hideActions(!canEdit.value)
             .initialData({
                 ...props.settings,
                 // This form only configures SMTP: saving it switches the mailer
@@ -122,7 +128,15 @@
 
 <template>
     <div class="space-y-6">
-        <SkForm :config="formConfig" />
+        <div class="space-y-2">
+            <small v-if="!canEdit" class="sk-fb__hint flex items-center gap-1.5">
+                <i class="pi pi-lock text-xs" aria-hidden="true" />
+                {{ $t('sk-setting.mail.system_admin_only') }}
+            </small>
+            <div :inert="!canEdit" :class="{ 'opacity-60': !canEdit }">
+                <SkForm :config="formConfig" />
+            </div>
+        </div>
         <SkForm ref="testMailRef" :config="testMailConfig" @success="onTestMailSuccess" />
     </div>
 </template>

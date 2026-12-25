@@ -330,6 +330,12 @@ Opt-in flag'ler (v2):
 | `--with=<policy,factory,seeder,test,permissions,relations,export>` | Toplu syntax — yukarıdaki opt-in'lerin herhangi bir kombinasyonu tek flag'de; tekil `--with-*` flag'leri buna eklemeli olarak uygulanır |
 | `--relations="belongsTo:User,hasMany:Comment,morphTo:commentable"` | Scaffold için ilişki tanımları. Desteklenen tipler: `belongsTo`, `hasMany`, `morphTo`. `--relations=` verilmesi `--with-relations`'ı zımnen içerir |
 
+### Alan tipleri
+
+- `string` 255 karakterle sınırlıdır; `text` ve `longText` için sınır yoktur.
+- `json` metin olarak düzenlenir ve geçerli JSON olmalıdır. Model onu cast etmez: `json_decode()` ile okuyun ya da bir cast ekleyip DTO'yu ve formu uyarlayın.
+- `--from-table` ve `--from-migration` ile nullable bir kolon request'lerde, DTO'da, TypeScript tipinde ve formda isteğe bağlıdır. Admin güncellemesi anahtarın boş da olsa gönderilmesini ister; böylece alanı içermeyen bir form kolonu boşaltamaz.
+
 ### İlişkiler ve şifreler
 
 | | `belongsTo:Customer` için üretilen |
@@ -341,7 +347,9 @@ Opt-in flag'ler (v2):
 
 Select, `{resource}.customers.options` route'unu okur ve ilişkili kaynağın kendi iznini ister (`customers.read`); bu yüzden o modülü `--with-permissions` ile üretin. İzin yoksa select reddedilir. Önce ilişkili modülü üretip migration'ını çalıştırın: komut o zaman anahtar tipini, tabloyu ve kaydı adlandıran kolonu (`name`, `title`, `label`, `email` veya `code`) bulur. Böyle bir kolon yoksa select id gösterir ve controller'daki `TODO` değiştirilecek yeri işaretler. `belongsTo:User` için select yalnızca Kullanıcılar tablosunun göstereceği kullanıcıları listeler; request ise var olan her kullanıcının id'sini kabul eder, bu önemliyse kendi kuralınızı ekleyin. `--from-table` veya `--from-migration` ile kolon yalnızca zaten varsa kullanılır. `--with=factory` ile üretilen factory ilişkili kaydı da oluşturur; o modelin kolonlarını dolduran bir factory'si yoksa komut uyarır.
 
-`morphTo`, boş bırakılabilen bir `{ad}_type` / `{ad}_id` çifti ekler. Tip bir sınıf adı olduğu için formlar ve request'ler bunu istemez; kodunuzda atayın: `$comment->commentable()->associate($post)->save()`.
+Alt namespace'teki bir model için yolunu yazın: `belongsTo:School/Student`, `App\Models\School\Student` modelini ve `student_id` kolonunu kullanır.
+
+`morphTo`, boş bırakılabilen bir `{ad}_type` / `{ad}_id` çifti ekler. İkisi de metindir; hedefin anahtarı tam sayı, UUID veya ULID olabilir. Tip bir sınıf adı olduğu için formlar ve request'ler bunu istemez; kodunuzda atayın: `$comment->commentable()->associate($post)->save()`.
 
 `password` adlı alan bir şifre girişi ve onay alanı alır, hash'lenerek saklanır ve düzenlemede boş gönderilirse değişmez.
 
@@ -382,9 +390,11 @@ php artisan remove:sk-domain Product --force
 
 - `--force` onay istemini atlar
 
+`make:sk-domain` komutunun yazdığı her şeyi siler: policy, seeder, test ve `config/permission-resources.php` içindeki satırlar da dahildir, dosyaları sonradan düzenlemiş olsanız bile. Aynı sınıf adına sahip başka bir domain'in policy veya seeder dosyası kalır. İzin dosyasına elle yazdığınız kayıtlar (yetki listesi, grup, rol) silinmez, bildirilir. Veritabanı tablosu ve daha önce seed edilmiş izinler yerinde kalır.
+
 ## `env:sync`
 
-`.env.example` dosyasını projenin `.env` anahtarlarıyla uyumlu tutar.
+`.env.example` dosyasını projenin `.env` anahtarlarıyla uyumlu tutar. Şifreler, anahtarlar, token'lar, DSN'ler ve kimlik bilgisi içeren adresler (`DATABASE_URL`) değersiz eklenir; commit etmeden önce sonuca göz atın.
 
 ```bash
 php artisan env:sync
@@ -404,6 +414,8 @@ php artisan site:install
 Komut onaydan önce hedef environment ve veritabanını gösterir, yalnızca `local` ve `setup` ortamlarında çalışır, production'a benzeyen environment adlarında ise kalıcı olarak engellenir.
 
 v13.4.1 itibarıyla akış `passport:keys` ile varsayılan admin seed'i arasında `passport:client --personal --provider=users` adımını da koşturur; böylece sıfır kurulum sonrası kişisel access token üretebilecek çalışan bir yolunuz hazır olur, ek bir manuel adım gerekmez.
+
+Yönetici hesabı (`admin@demo.com`) rastgele bir şifre alır; şifre sonda bir kez yazdırılır.
 
 ## `postman:sync`
 
@@ -563,7 +575,7 @@ Varsayılan süre 7 gündür. Komut yalnız File Manager media kayıtlarını (`
 
 ## `datatable:purge-exports`
 
-`export_disk` üzerindeki, `starter-kit.datatable.export_retention_hours` (varsayılan 24) süresinden eski [kuyruklu CSV dışa aktarma](datatable.tr.md#büyük-dışa-aktarmalar-kuyruk) dosyalarını siler ve sayısını yazar. Seçenek almaz, yalnız `datatable-exports/` klasörüne dokunur. Paketle gelen `routes/console.php` komutu `withoutOverlapping()` ile saatlik schedule eder.
+`export_disk` üzerindeki, `starter-kit.datatable.export_retention_hours` (varsayılan 24) süresinden eski [kuyruklu CSV dışa aktarma](datatable.tr.md#büyük-dışa-aktarmalar-kuyruk) dosyalarını siler ve sayısını yazar. Seçenek almaz, yalnız `datatable-exports/` klasörüne dokunur. Saatlik çalışır (`withoutOverlapping()` ile): `routes/console.php` üzerinden, orada schedule edilmemişse paket üzerinden.
 
 ```bash
 php artisan datatable:purge-exports
@@ -571,7 +583,7 @@ php artisan datatable:purge-exports
 
 ## `webhooks:purge`
 
-`starter-kit.webhooks.retention_days` (varsayılan 30, en az 1) süresinden eski [webhook](webhooks.tr.md) teslimat kayıtlarını siler ve sayısını yazar. Seçenek almaz. Paketle gelen `routes/console.php` komutu `withoutOverlapping()` ile günlük schedule eder.
+`starter-kit.webhooks.retention_days` (varsayılan 30, en az 1) süresinden eski [webhook](webhooks.tr.md) teslimat kayıtlarını siler ve sayısını yazar. Seçenek almaz. `withoutOverlapping()` ile her gün çalışır: `routes/console.php` içinden, o dosyada satır yoksa paketten.
 
 ```bash
 php artisan webhooks:purge

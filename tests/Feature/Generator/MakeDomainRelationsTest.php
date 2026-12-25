@@ -10,11 +10,13 @@
 |
 */
 
+use App\Models\SkGenBadge;
 use App\Models\SkGenDeal;
 use App\Models\SkGenLogin;
 use App\Models\SkGenPlace;
 use App\Models\SkGenRemark;
 use App\Models\SkGenRemarkOwner;
+use App\Models\SkGenRemarkUuid;
 use App\Models\SkGenTicket;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -145,6 +147,43 @@ it('saves a record with a morphTo relation and leaves its target to the code', f
 
     $remark->remarkable()->associate(SkGenRemarkOwner::query()->first())->save();
     expect($remark->fresh()->remarkable->name)->toBe('Ada');
+
+    // The kit's own models have UUID keys.
+    if (! class_exists('App\\Models\\SkGenRemarkUuid')) {
+        eval('namespace App\\Models; class SkGenRemarkUuid extends \\'.Model::class.' { use \\'.HasUuids::class.'; public $timestamps = false; }');
+    }
+    Schema::create('sk_gen_remark_uuids', fn (Blueprint $table) => $table->uuid('id'));
+    $target = SkGenRemarkUuid::query()->create();
+    $remark->remarkable()->associate($target)->save();
+    expect($remark->fresh()->remarkable->is($target))->toBeTrue()
+        ->and(file_get_contents(glob($dir.'/database/migrations/*.php')[0]))->toContain("string('remarkable_id', 36)")->not->toContain('nullableMorphs');
+});
+
+it('relates a record to a model in a sub-namespace', function () {
+    if (! class_exists('App\\Models\\SkGenSub\\Pupil')) {
+        eval('namespace App\\Models\\SkGenSub; class Pupil extends \\'.Model::class.' { protected $table = "sk_gen_sub_pupils"; public $timestamps = false; protected $guarded = []; }');
+    }
+    Schema::create('sk_gen_sub_pupils', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+    });
+    DB::table('sk_gen_sub_pupils')->insert(['name' => 'Ada']);
+    $dir = gftModule(gdrelArgs(['name' => 'SkGenBadge', '--fields' => 'subject:string', '--relations' => 'belongsTo:SkGenSub/Pupil,hasMany:SkGenSub/Mark,belongsTo:Bad(Name']));
+
+    expect(Artisan::output())->toContain("'Bad(Name' is not a model name");
+    $this->from('/form')->post('/sk_gen_badges', ['subject' => 'A', 'pupil_id' => 9])->assertSessionHasErrors('pupil_id');
+    $this->from('/form')->post('/sk_gen_badges', ['subject' => 'A', 'pupil_id' => 1])->assertSessionHasNoErrors();
+
+    expect(SkGenBadge::query()->sole()->pupil->name)->toBe('Ada')
+        ->and($this->getJson(route('sk_gen_badges.sk_gen_sub_pupils.options', [], false))->assertOk()->json('data'))->toBe([['label' => 'Ada', 'value' => 1]])
+        ->and(file_get_contents($dir.'/app/Models/SkGenBadge.php'))->toContain('function marks()')->toContain('hasMany(SkGenSub\\Mark::class)');
+});
+
+it('names the table of a nested related model that does not exist yet as its module would', function () {
+    $dir = bootGeneratorTree();
+
+    expect(Artisan::call('make:sk-domain', gdrelArgs(['name' => 'SkGenLater', '--fields' => 'subject:string', '--relations' => 'belongsTo:SkGenSub/Unborn'])))->toBe(0)
+        ->and(file_get_contents(glob($dir.'/database/migrations/*.php')[0]))->toContain("foreignId('unborn_id')->constrained('sk_gen_sub_unborns')");
 });
 
 it('writes a foreign key given as a field only once', function () {

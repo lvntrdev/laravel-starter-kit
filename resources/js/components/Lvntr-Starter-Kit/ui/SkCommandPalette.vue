@@ -21,6 +21,7 @@
     import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
     import type { CommandItem } from '@/composables/useCommandPalette';
     import { useApi } from '@/composables/useApi';
+    import { withBasePath } from '@/composables/useBasePath';
     import { useCommandPalette } from '@/composables/useCommandPalette';
 
     defineOptions({ name: 'SkCommandPalette' });
@@ -209,7 +210,7 @@
     function run(item: CommandItem | undefined): void {
         if (!item) return;
         if (item.action) item.action();
-        else if (item.href) router.visit(item.href);
+        else if (item.href) router.visit(withBasePath(item.href));
         closePalette();
     }
 

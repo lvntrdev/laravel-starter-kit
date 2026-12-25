@@ -115,7 +115,7 @@ class UserController extends Controller
      */
     public function edit(User $user, RoleSelectOptionsQuery $roleOptions): Response
     {
-        Gate::authorize('view', $user);
+        Gate::authorize('update', $user);
 
         return Inertia::render('Admin/Users/Edit', [
             'userId' => $user->id,

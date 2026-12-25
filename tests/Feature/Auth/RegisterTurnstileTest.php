@@ -246,6 +246,18 @@ it('resolves the turnstile alias to the package middleware', function (): void {
     expect(skTurnstileAlias())->toBe(ValidateTurnstile::class);
 });
 
+it('keeps the guards when something read the route before the request, as a long-running worker does', function (): void {
+    // sk:doctor walks every route from the System Health page. Under Octane the
+    // route objects live on, with the middleware list cached at that moment.
+    app()->bind(StatefulGuard::class, fn () => Auth::guard('web'));
+    $route = skFortifyRoute('register.store');
+    expect($route->gatherMiddleware())->not->toContain('turnstile');
+
+    skFireRouteMatched($route, 'POST', '/register');
+
+    expect($route->gatherMiddleware())->toContain('turnstile', 'throttle:5,1', 'throttle:mail-trigger');
+});
+
 it('attaches throttle and turnstile to the Fortify register POST', function (): void {
     $route = skFortifyRoute('register.store');
 

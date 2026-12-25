@@ -184,6 +184,17 @@ const AppPreset = definePreset(Material, {
                         danger: { color: '{red.700}' },
                     },
                 },
+                // Material's red.950 on red.400 is 3.95:1.
+                // Material'in red.400 üstündeki red.950 yazısı 3.95:1.
+                dark: {
+                    root: {
+                        danger: {
+                            color: '{surface.950}',
+                            hoverColor: '{surface.950}',
+                            activeColor: '{surface.950}',
+                        },
+                    },
+                },
             },
         },
 

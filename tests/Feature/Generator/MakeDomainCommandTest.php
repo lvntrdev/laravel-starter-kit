@@ -290,7 +290,7 @@ it('belongsTo relation adds foreignId column to migration', function () {
     expect($content)->toContain('constrained()');
 });
 
-// ── morphTo migration nullableMorphs() ─────────────────────────────────────────────
+// ── morphTo migration columns ─────────────────────────────────────────────
 
 it('morphTo relation adds morphs column to migration', function () {
     $args = array_merge(baseArgs('Tag', 'label:string'), ['--relations' => 'morphTo:taggable']);
@@ -303,7 +303,8 @@ it('morphTo relation adds morphs column to migration', function () {
     expect($migrations)->not->toBeEmpty();
 
     $content = file_get_contents($migrations[0]);
-    expect($content)->toContain("nullableMorphs('taggable')");
+    expect($content)->toContain("string('taggable_type')->nullable()")
+        ->and($content)->toContain("index(['taggable_type', 'taggable_id'])");
 });
 
 // ── Idempotency ────────────────────────────────────────────────────────────

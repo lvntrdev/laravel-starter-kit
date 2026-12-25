@@ -109,29 +109,38 @@ Yerleşik bir sayfa, kitin PrimeVue + SK bileşenlerini tüm varyantlarıyla gö
     - Giriş / Kayıt / Şifre Sıfırlama
     - E-posta Doğrulama
     - İki Faktörlü Doğrulama (Fortify)
+    - Passkey ve Google, GitHub veya Microsoft ile sosyal giriş; ikisi de varsayılan olarak kapalı ([rehber](./docs/auth.tr.md))
     - Laravel Passport ile OAuth2 API
 - **Kullanıcı ve Erişim Yönetimi**
     - Avatar yükleme ve soft delete destekli kullanıcı CRUD
     - Roller ve dinamik kaynak bazlı yetkiler (Spatie)
     - Oturum yönetimi
 - **Admin Modülleri**
-    - Dashboard
+    - Grafik kitaplığı gerektirmeyen widget'larla Dashboard
+    - Komut paletinde kayıt araması (Cmd/Ctrl+K)
     - Aktivite Kayıtları (gözatılabilir, filtrelenebilir)
-    - Ayarlar paneli (Genel / Kimlik Doğrulama / Mail / Depolama / Dosya Yöneticisi / İçerik Dilleri)
+    - Ayarlar paneli (Genel / Görünüm / Güvenlik / Mail / Depolama / Dosya Yöneticisi / İçerik Dilleri)
     - Çok dilli içerik: Ayarlar'da yönetilen aktif diller, yeniden derleme gerekmeden tüm [Çevrilebilir Alan](./docs/translatable-fields.tr.md) formlarını anında etkiler
     - İmzalı paylaşım linki destekli, pluggable context'lere sahip Dosya Yöneticisi
     - API Client ve Personal Access Token yönetimi
     - Sistem Sağlık paneli
+    - İmzalı istek, yeniden deneme ve teslimat kaydı olan giden webhook'lar ([rehber](./docs/webhooks.tr.md))
+    - Panelden yönetilen yedekler ve başarısız kuyruk işleri ([rehber](./docs/backups-and-failed-jobs.tr.md))
+    - Duyuru şeridi ve bakım modu ([rehber](./docs/settings.tr.md))
+    - Reverb ile canlı güncellenen (isteğe bağlı) ve kullanıcı tercihli bildirim zili ([rehber](./docs/notifications.tr.md))
     - API Route tarayıcısı
-    - Definitions (form ve tablolarda kullanılan DB tabanlı enum'lar)
+    - Ayarlar'dan yönetilen Definitions (form ve tablolarda kullanılan DB tabanlı enum'lar)
 - **Geliştirici Araçları**
     - DDD tarzı domain katmanı (Action / DTO / Query / Event / Listener)
     - FormBuilder, DatatableBuilder, TabBuilder fluent API'ları ([Çevrilebilir Alanlar](./docs/translatable-fields.tr.md) dahil)
     - `@lvntr/components` Vue komponent kütüphanesi (FormBuilder/DatatableBuilder/TabBuilder, UI primitifleri, Dosya Yöneticisi arayüzü) — npm'de yayınlanmaz; ayrı bir kurulum adımı gerekmeden Vite alias'ıyla paketin kendi `vendor/` kopyasından çözülür
     - `make:sk-domain` ile opt-in flag destekli domain iskeleti üretimi
     - Sayfa aşımı seçim desteği ile datatable bulk action API
+    - Datatable'da hücre düzenleme, kayıtlı ve paylaşılan görünümler, CSV içe aktarma ve büyük tablolar için kuyruklu CSV dışa aktarma ([rehber](./docs/datatable.tr.md))
+    - Çok adımlı formlar ve sunucu tarafında select araması ([rehber](./docs/formbuilder.tr.md))
     - `sk:update` ile güvenli güncelleme (hash tabanlı, kullanıcı değişikliklerini korur)
     - `sk:doctor` ile sistem sağlık kontrolü
+    - `local`, `do`, `hetzner`, `r2` ve `s3` arasında hash doğrulamalı depolama taşıma: `sk:storage-migrate`, `sk:storage-purge-source` ([rehber](./docs/storage-migration.tr.md))
     - Hassas ayarlar ve 2FA secret'ları için `APP_KEY`'den bağımsız, ayrı veri şifreleme anahtarı — `encryption:key`, `encryption:rekey`, `encryption:health` ile üret/döndür/doğrula
     - Yeniden derleme gerektirmeyen anlık geçişli yerleşik `main` ve `aura` kit temaları ile açık & koyu tema
 

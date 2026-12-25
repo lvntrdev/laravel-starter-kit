@@ -43,6 +43,9 @@ Newly added features and improvements to the starter kit are listed here.
 - New generated modules no longer send a `password` field to the browser. In a module you generated earlier, add `protected $hidden = ['password'];` to the model and remove the `password` line from its Admin Resource.
 - When one file of a multiple upload is refused, the form now says why.
 - Removing every file from a multi-file field with deferred removal now reaches the server. Your validation rule must allow `null`: see [UPGRADE.md](UPGRADE.md).
+- **`sk:update` tells you which ejected files differ from the package.** Fixes to those files have to be copied by hand.
+- **Expired CSV export files are deleted in every app.** You no longer have to add a line to `routes/console.php`; your scheduler must be running.
+- **The package is smaller.** It no longer contains its own frontend tests.
 
 ### Fixed
 
@@ -59,6 +62,20 @@ Newly added features and improvements to the starter kit are listed here.
 - **Easier to read and to use with a screen reader.** Dialogs are announced by their title, and selected items, section descriptions, hints and error messages in forms have more contrast.
 - **Maintenance mode no longer fills the log.** Every API request turned away during maintenance was logged as an error. Other 503 errors are still logged.
 - **A date-time can be typed.** In forms with a date and time field (`FB.datePicker().showTime()`, 24-hour mode), typed text was dropped and the old value came back. Only picking from the calendar worked.
+- **Generated modules handle more field types.** Long texts are no longer limited to 255 characters, switches show their saved value, and columns that may be empty in an existing table stay optional. A relation can point to a nested module (`belongsTo:School/Student`). Modules you already generated: see [UPGRADE.md](UPGRADE.md).
+- **`remove:sk-domain` cleans up completely.** It also removes the policy, seeder, test, permission entry and type export.
+- **Admins can use the API with their roles.** With an API token, an admin was refused actions their role allows. If you edited `app/Models/User.php`, add one line: see [UPGRADE.md](UPGRADE.md).
+- **Old webhook deliveries are deleted in every app.** You no longer have to add a line to `routes/console.php`; your scheduler must be running.
+- **`npm install` works with npm 10 in a project without a lock file.**
+- **Forms, multi-step forms and Cmd+K links work in an app that lives under a sub-path** such as `example.com/panel`.
+- **Signing in through the API no longer ends "remember me" in the browser.**
+- **Panel pages work when email verification is off.** Some pages from the package still asked for a verified email.
+- **Search and sorting work in the log file list.**
+- **Creation dates are readable** in the Users, API Clients and API Tokens tables.
+- **A yes/no column in a generated module shows its value.** Modules you already generated: see [UPGRADE.md](UPGRADE.md).
+- **`sk:doctor` reports more precisely** on missing folders, Passport keys set in the environment and Redis addresses.
+- **A language removed from your definition seeder is removed from the lists.** Entries edited or added in the panel stay.
+- **Text is easier to read** in the Aura sidebar and in dark mode: menu, header, footer and red buttons.
 
 ### Security
 
@@ -66,19 +83,29 @@ Newly added features and improvements to the starter kit are listed here.
 - **New generated modules store a `password` field hashed.** Before, it was saved as plain text. If you generated a module with a `password` field, fix it by hand: see [UPGRADE.md](UPGRADE.md).
 - **The login attempt limit can no longer be avoided with invisible characters.** Adding such a character to the email gave an attacker new attempts for the same account. If you edited `FortifyServiceProvider.php`, apply the change by hand: see [UPGRADE.md](UPGRADE.md).
 - **Sign-in attempts are limited again.** In a default install the login form and the two-factor code had no attempt limit. The package update fixes this.
-- **A login that waits for its 2FA code ends when the password changes.** The user signs in again.
+- **A login that waits for its 2FA code ends when the password changes.** The user signs in again. This covers the login form and the API.
+- **Nobody can delete or rename a role that holds more than they do.** Its label, color and the permissions they hold stay editable. **In an installed app you may have to apply this by hand.** See [UPGRADE.md](UPGRADE.md).
+- **The CAPTCHA and mail limits also hold under Laravel Octane.** They could stop working after someone opened the System Health page.
+- **`env:sync` no longer copies passwords in addresses to `.env.example`.** This concerns values such as `DATABASE_URL`. If you ran it before, check the file: see [UPGRADE.md](UPGRADE.md).
 - **`POST /oauth/token/refresh` is off by default.** The cookie it gave out kept working after a logout or a password reset. If your frontend uses it, set `PASSPORT_COOKIE_REFRESH=true`.
-- **Nobody can hand out more than they hold.** An admin can no longer assign a role that has permissions they lack, or edit or impersonate a user who has one. The Users table still lists those users and their roles. **An installed app has to apply part of this by hand.** See [UPGRADE.md](UPGRADE.md).
+- **Nobody can hand out more than they hold.** An admin can no longer assign a role that has permissions they lack, or edit, delete or impersonate a user who has one. The Users table still lists those users and their roles. **An installed app has to apply part of this by hand.** See [UPGRADE.md](UPGRADE.md).
 - **Impersonation ends when the target is promoted** above what the operator may impersonate.
 - **Changing the SMTP host asks for the password again.** Before, the saved password was sent to the new host.
+- **Only a system administrator can change cloud disk settings,** and the password is asked again. Other admins with `settings.update` can still choose the active disk.
+- **Only a system administrator can change the mail settings or turn two-factor sign-in off for everyone.** Before, a custom role with `settings.update` could use the two together to get into any account.
+- **`site:install` creates its admin with a random password** and prints it, instead of a fixed one.
 - **One address can no longer use up the hourly mail limit.** Password reset, registration and verification mails share a smaller limit per address. If you edited `FortifyServiceProvider.php`, see [UPGRADE.md](UPGRADE.md).
 - **The HTML sanitizer removes comments and the raw content of `xmp`, `noembed` and `noframes`.** A script handler could get through inside them.
 - **A file context you registered yourself is used under its own name only.** Other spellings of the model name skipped your permission check.
 - **Creating a share link needs permission to read the file**, not only to update it.
 - **A generated module named `Component` checks permissions.** It was open to every signed-in user. Modules you already generated: see [UPGRADE.md](UPGRADE.md).
 - **`make:sk-domain` hides secret columns.** With `--from-table` or `--from-migration`, columns such as `api_token` and `remember_token` are left out of the module and hidden in the model. If the model already exists and does not hide them, the command stops.
+- **The edit page of a user opens only for someone who may save that user.** Cmd+K follows the same rule. See [UPGRADE.md](UPGRADE.md).
+- **The Users table shows Edit and Delete only for users you may change.** Before, the button was there and the save was refused. See [UPGRADE.md](UPGRADE.md).
 
 ## 2026-12-20 — v13.11.3
+
+_This version was never published. Its changes come with v13.12.0._
 
 ### Changed
 

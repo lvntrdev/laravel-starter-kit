@@ -17,7 +17,7 @@ uses(TestCase::class);
 | SHADOW notice must stay quiet about them — and still report a real stale copy.
 */
 
-function vrnNotice(array $registry): string
+function vrnNotice(array $registry, string $method = 'printVendorResidentNotice'): string
 {
     $hashFile = tempnam(sys_get_temp_dir(), 'sk_vrn_');
     file_put_contents($hashFile, json_encode(['_format' => 'v2'] + $registry));
@@ -31,7 +31,7 @@ function vrnNotice(array $registry): string
     (new ReflectionProperty($command, 'components'))->setValue($command, new ComponentsFactory($style));
 
     try {
-        (new ReflectionMethod($command, 'printVendorResidentNotice'))->invoke($command);
+        (new ReflectionMethod($command, $method))->invoke($command);
     } finally {
         unlink($hashFile);
     }
@@ -85,6 +85,25 @@ it('still reports an unstamped domain copy and an edited ApiException', function
         ->toContain('app/Domain/Role/Actions/')
         ->toContain('app/Exceptions/ApiException.php')
         ->not->toContain('app/Domain/User/Actions/');
+});
+
+it('names the ejected files whose package version differs', function (): void {
+    $eject = function (string $path, string $extra = ''): void {
+        $source = file_get_contents(dirname(__DIR__, 3).'/src/'.substr($path, 4));
+        file_put_contents(base_path($path), str_replace('Lvntr\\StarterKit\\Domain\\Role\\', 'App\\Domain\\Role\\', $source).$extra);
+    };
+    $eject('app/Domain/Role/Actions/CreateRoleAction.php');
+    $eject('app/Domain/Role/Actions/DeleteRoleAction.php', "\n// older\n");
+
+    $output = vrnNotice([
+        'app/Domain/Role/Actions/CreateRoleAction.php' => '__ejected__',
+        'app/Domain/Role/Actions/DeleteRoleAction.php' => '__ejected__',
+        'app/Domain/Role/Actions/Gone.php' => '__ejected__',
+    ], 'printEjectedDriftNotice');
+
+    expect($output)->toContain('app/Domain/Role/Actions/DeleteRoleAction.php')
+        ->not->toContain('CreateRoleAction', 'Gone.php')
+        ->and(vrnNotice(['app/Domain/Role/Actions/CreateRoleAction.php' => '__ejected__'], 'printEjectedDriftNotice'))->toBe('');
 });
 
 it('never overwrites the provider files the installer edits, even with --force', function (): void {

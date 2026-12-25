@@ -192,7 +192,7 @@ test.describe('views kept in the account', () => {
             await shareButton(page).click();
             await expect(shareButton(page)).toHaveAccessibleName(`${name}: Stop sharing`);
             await expect(deleteButton(page)).toBeVisible();
-            // Scanned at rest: the "Shared" text is too pale (4.34) on the grey of a hovered row.
+            // Off the button: its tooltip fades in from a script, and half faded it is too pale.
             await page.mouse.move(0, 0);
             await expectNoA11yViolations(page);
         });

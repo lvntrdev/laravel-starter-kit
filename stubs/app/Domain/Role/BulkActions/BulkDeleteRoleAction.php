@@ -4,6 +4,7 @@ namespace App\Domain\Role\BulkActions;
 
 use App\Domain\Role\Actions\DeleteRoleAction;
 use App\Domain\Role\Queries\CanManageRoleQuery;
+use App\Domain\Role\Queries\HoldsRolePermissionsQuery;
 use App\Enums\RoleEnum;
 use App\Http\BulkActions\BulkDeleteAction;
 use App\Models\Role;
@@ -29,6 +30,8 @@ use Illuminate\Support\Facades\Auth;
  *     other actor may only delete roles ranked strictly BELOW their own
  *     (sort_order greater than their minimum; an equal-rank peer role is
  *     denied).
+ *   - HoldsRolePermissionsQuery, as in destroy(): no permission on the role
+ *     that the actor lacks.
  *
  * @extends BulkDeleteAction<Role>
  */
@@ -62,7 +65,10 @@ class BulkDeleteRoleAction extends BulkDeleteAction
             return new Collection;
         }
 
-        return $items->filter(function (Role $role) use ($user): bool {
+        $items->loadMissing('permissions');
+        $holdsQuery = new HoldsRolePermissionsQuery;
+
+        return $items->filter(function (Role $role) use ($user, $holdsQuery): bool {
             // System roles are always protected — even from system_admin.
             if (in_array($role->name, $this->protectedRoles, true)) {
                 return false;
@@ -75,7 +81,7 @@ class BulkDeleteRoleAction extends BulkDeleteAction
             // paths from ever diverging again. The query also covers the
             // system_admin bypass and the role-less actor (null minimum
             // sort_order → may manage no role at all).
-            return $this->canManageQuery->check($user, $role);
+            return $this->canManageQuery->check($user, $role) && $holdsQuery->check($user, $role);
         })->values();
     }
 

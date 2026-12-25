@@ -19,6 +19,9 @@ use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\User as OtherGuardUser;
@@ -48,6 +51,8 @@ use Lvntr\StarterKit\Tests\Feature\Passkeys\PasskeyHttpTestCase;
 use Lvntr\StarterKit\Tests\Stubs\TestMedia;
 use Lvntr\StarterKit\Tests\Stubs\TestSetting;
 use Spatie\Permission\Models\Permission;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 
 require_once dirname(__DIR__).'/Passkeys/PasskeyHttpTestCase.php';
 
@@ -514,6 +519,35 @@ it('purges the deliveries past the retention and keeps the younger ones', functi
     config()->set('starter-kit.webhooks.retention_days', 0);
     $this->artisan('webhooks:purge')->assertSuccessful();
     expect(DB::table('sk_webhook_deliveries')->count())->toBe(1);
+});
+
+it('schedules the purge for an app whose console.php does not, and only once', function (): void {
+    $schedule = app(Schedule::class);
+    $start = fn (string $command) => event(new CommandStarting($command, new ArrayInput([]), new NullOutput));
+    $purges = fn (): array => array_values(array_filter(
+        $schedule->events(),
+        fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'webhooks:purge'),
+    ));
+
+    $start('migrate');
+    expect($purges())->toBe([]);
+
+    $start('schedule:run');
+    $start('schedule:run');
+    expect(array_filter($schedule->events(), fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'datatable:purge-exports')))->toHaveCount(1)
+        ->and($purges())->toHaveCount(1)
+        ->and($purges()[0]->expression)->toBe('0 0 * * *')
+        ->and($purges()[0]->withoutOverlapping)->toBeTrue();
+});
+
+it('leaves the purge line of the app alone', function (): void {
+    $schedule = app(Schedule::class);
+    $schedule->command('webhooks:purge')->weekly();
+    $schedule->command('datatable:purge-exports')->weekly();
+
+    event(new CommandStarting('schedule:run', new ArrayInput([]), new NullOutput));
+
+    expect($schedule->events())->toHaveCount(2)->and($schedule->events()[0]->expression)->toBe('0 0 * * 0');
 });
 
 it('removes the deliveries of a deleted endpoint', function (): void {

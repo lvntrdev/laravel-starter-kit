@@ -127,6 +127,9 @@ function issueTwoFactorChallenge(int|string $userId): array
     $challenge = 'synthetic-challenge-'.uniqid();
     $key = LoginUserAction::challengeKey($challenge);
 
+    $user = User::query()->find($userId);
+
+    Cache::put($key.':password', $user === null ? '' : LoginUserAction::passwordFingerprint($user), 360);
     Cache::put($key, $userId, 300);
 
     return [$challenge, $key];
@@ -191,6 +194,30 @@ it('consumes the challenge for a user whose account is no longer active', functi
     [$challenge, $key] = issueTwoFactorChallenge($id);
 
     expect(app(TwoFactorChallengeAction::class)->execute($challenge, '123456', null))->toBeNull()
+        ->and(Cache::has($key))->toBeFalse();
+});
+
+it('ends the challenge when the password changes', function (): void {
+    $id = seedTwoFactorUser();
+    [$challenge, $key] = issueTwoFactorChallenge($id);
+    $spy = bindRecordingTwoFactorProvider($key);
+
+    DB::table('users')->where('id', $id)->update(['password' => 'ANOTHER-PLACEHOLDER-HASH']);
+
+    expect(app(TwoFactorChallengeAction::class)->execute($challenge, '123456', null))->toBeNull()
+        ->and($spy->called)->toBeFalse()
+        ->and(Cache::has($key))->toBeFalse();
+});
+
+it('still checks the code of a challenge from an older LoginUserAction', function (): void {
+    // An app that kept its edited LoginUserAction stores the bare user id only.
+    $id = seedTwoFactorUser();
+    [$challenge, $key] = issueTwoFactorChallenge($id);
+    $spy = bindRecordingTwoFactorProvider($key);
+    Cache::forget($key.':password');
+
+    expect(app(TwoFactorChallengeAction::class)->execute($challenge, '123456', null))->toBeNull()
+        ->and($spy->called)->toBeTrue()
         ->and(Cache::has($key))->toBeFalse();
 });
 

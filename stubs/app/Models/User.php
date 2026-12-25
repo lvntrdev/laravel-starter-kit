@@ -55,6 +55,14 @@ class User extends Authenticatable implements HasMedia, MustVerifyEmail, OAuthen
     use HasActivityLogging, HasApiTokens, HasFactory, HasMediaCollections, HasRoles, HasUuids, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
+     * The guard the roles and permissions belong to.
+     *
+     * They are seeded for `web` only. Without this, Spatie follows the default
+     * guard, which `auth:api` switches to `api`, so an API request finds none.
+     */
+    protected string $guard_name = 'web';
+
+    /**
      * The attributes that are mass assignable.
      *
      * `password` stays here on purpose — every registration/reset path mass

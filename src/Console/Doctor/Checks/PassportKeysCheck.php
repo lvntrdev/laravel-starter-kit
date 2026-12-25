@@ -28,6 +28,11 @@ class PassportKeysCheck implements DoctorCheck
             );
         }
 
+        // Passport prefers these over the files (containers without a volume).
+        if (filled(config('passport.private_key')) && filled(config('passport.public_key'))) {
+            return DoctorReport::ok($this->name(), (string) __('sk-doctor.passport_keys.from_env'));
+        }
+
         $storagePath = function_exists('storage_path') ? storage_path() : '';
 
         $privateKey = $storagePath.'/oauth-private.key';
@@ -36,7 +41,12 @@ class PassportKeysCheck implements DoctorCheck
         $missing = [];
         $unreadable = [];
 
-        foreach ([$privateKey, $publicKey] as $keyPath) {
+        foreach (['passport.private_key' => $privateKey, 'passport.public_key' => $publicKey] as $setting => $keyPath) {
+            // Passport reads each key on its own: configuration first, then the file.
+            if (filled(config($setting))) {
+                continue;
+            }
+
             $basename = basename($keyPath);
 
             if (! file_exists($keyPath)) {

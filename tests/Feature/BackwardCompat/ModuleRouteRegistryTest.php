@@ -30,6 +30,7 @@ use App\Http\Middleware\EnsurePasswordNotExpired;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
+use Laravel\Fortify\Features;
 use Lvntr\StarterKit\Http\Middleware\CheckResourcePermission;
 use Lvntr\StarterKit\Tests\Stubs\ModuleRouteRegistryProbe;
 
@@ -37,6 +38,8 @@ use Lvntr\StarterKit\Tests\Stubs\ModuleRouteRegistryProbe;
 if (! class_exists(EnsurePasswordNotExpired::class)) {
     require_once dirname(__DIR__, 3).'/stubs/app/Http/Middleware/EnsurePasswordNotExpired.php';
 }
+
+beforeEach(fn () => config(['fortify.features' => [Features::emailVerification()]]));
 
 /**
  * Look up a named route after dynamic registration.
@@ -335,7 +338,7 @@ it('(f2) carries the webhooks descriptor and mounts every route behind the role 
 
         expect($route?->uri())->toBe($uri)
             ->and($route->methods())->toContain($method)
-            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and($route->gatherMiddleware())->toContain('auth', 'role:system_admin')
             ->and(in_array('throttle:30,1,webhooks', $route->gatherMiddleware(), true))->toBe($method !== 'GET')
             // An override stub is loaded under check.permission, which denies unknown names in production.
             ->and(CheckResourcePermission::resolutionFor($route))->toBe('settings.update');
@@ -370,7 +373,7 @@ it('(f3) carries the failed-jobs descriptor and mounts every route behind the ro
 
         expect($route?->uri())->toBe($uri)
             ->and($route->methods())->toContain($method)
-            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and($route->gatherMiddleware())->toContain('auth', 'role:system_admin')
             ->and(in_array('throttle:30,1,failed-jobs', $route->gatherMiddleware(), true))->toBe($method !== 'GET')
             // An override stub is loaded under check.permission, which denies unknown names in production.
             ->and(CheckResourcePermission::resolutionFor($route))->toBe('settings.update');
@@ -403,7 +406,7 @@ it('(f4) carries the backups descriptor and mounts every route behind the role g
 
         expect($route?->uri())->toBe($uri)
             ->and($route->methods())->toContain($method)
-            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and($route->gatherMiddleware())->toContain('auth', 'role:system_admin')
             ->and(in_array('throttle:10,1,backups', $route->gatherMiddleware(), true))->toBe($throttled)
             ->and(in_array('password.confirm', $route->gatherMiddleware(), true))->toBe($confirmed)
             // An override stub is loaded under check.permission, which denies unknown names in production.
@@ -436,7 +439,7 @@ it('(f4b) carries the maintenance descriptor and mounts every route behind the r
 
         expect($route?->uri())->toBe('settings/maintenance')
             ->and($route->methods())->toContain($method)
-            ->and($route->gatherMiddleware())->toContain('auth', 'verified', 'role:system_admin')
+            ->and($route->gatherMiddleware())->toContain('auth', 'role:system_admin')
             ->and(in_array('throttle:10,1,maintenance', $route->gatherMiddleware(), true))->toBe($throttled)
             ->and(in_array('password.confirm', $route->gatherMiddleware(), true))->toBe($confirmed)
             // An override stub is loaded under check.permission, which denies unknown names in production.
@@ -470,7 +473,7 @@ it('(f5) carries the datatable-views descriptor and declares every route unrestr
 
         expect($route?->uri())->toBe($uri)
             ->and($route->methods())->toContain($method)
-            ->and($route->gatherMiddleware())->toContain('auth', 'verified')
+            ->and($route->gatherMiddleware())->toContain('auth')
             ->and(in_array('throttle:60,1,datatable-views', $route->gatherMiddleware(), true))->toBe($method !== 'GET')
             // The controller checks the table's permission. Under check.permission (an override
             // stub) a derived permission would be one that is never seeded.
@@ -565,4 +568,17 @@ it('(e) production registry carries the file-manager descriptor with its real ti
         base_path('routes/web/file-manager-route.php'),
         base_path('routes/api/file-manager-route.php'),
     ]);
+});
+
+it('(h) asks for a verified email only while the feature, and so its route, exists', function (): void {
+    $tiers = fn (): array => array_unique(array_merge(...array_column(
+        (new ModuleRouteRegistryProbe(app()))->registryDescriptors(),
+        'middleware',
+    )));
+
+    config(['fortify.features' => [Features::emailVerification()]]);
+    expect($tiers())->toContain('verified');
+
+    config(['fortify.features' => []]);
+    expect($tiers())->not->toContain('verified')->toContain('auth');
 });

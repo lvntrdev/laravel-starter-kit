@@ -1,6 +1,7 @@
 <?php
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -186,7 +187,10 @@ if (! function_exists('resolve_display_timezone')) {
         // spl_object_id is reused after the object is collected, so an id-less
         // user would inherit a dead peer's timezone within the same request.
         // No id → no memo; correctness outranks the saved lookup.
-        $userId = $user?->id;
+        // A column left out of a narrow select reads as "not set" (strict models
+        // throw) and is not remembered: the full row may follow in this request.
+        $loaded = static fn (string $key): bool => ! $user instanceof Model || $user->hasAttribute($key);
+        $userId = $loaded('id') && $loaded('timezone') ? $user?->id : null;
         $memoKey = $user !== null && $userId === null
             ? null
             : 'starter-kit.display-timezone.'.($user === null ? 'guest' : $user::class.':'.$userId);
@@ -200,7 +204,7 @@ if (! function_exists('resolve_display_timezone')) {
         $validIdentifiers ??= array_fill_keys(DateTimeZone::listIdentifiers(), true);
 
         $candidates = [
-            $user?->timezone,
+            $loaded('timezone') ? $user?->timezone : null,
             config('app.display_timezone'),
             config('app.timezone'),
             'UTC',

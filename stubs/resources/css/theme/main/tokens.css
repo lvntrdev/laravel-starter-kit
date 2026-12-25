@@ -47,7 +47,9 @@
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 .dark {
     --admin-sidebar-bg: var(--p-surface-950);
-    --admin-sidebar-text-muted: var(--p-surface-500);
+    --admin-sidebar-text-muted: var(--p-surface-400);
+    /* The primary color is a light step here, too light for the white label. */
+    --admin-sidebar-item-active-bg: var(--p-primary-700);
     --admin-sidebar-border: var(--p-surface-800);
     --admin-sidebar-logo-bg: var(--p-surface-900);
 
@@ -97,7 +99,7 @@
 :root[data-sk-sidebar='light']:not(.dark) {
     --admin-sidebar-bg: var(--p-surface-0);
     --admin-sidebar-text: var(--p-surface-700);
-    --admin-sidebar-text-muted: var(--p-surface-400);
+    --admin-sidebar-text-muted: var(--p-surface-500);
     --admin-sidebar-item-hover-bg: var(--p-surface-100);
     --admin-sidebar-item-active-bg: var(--p-primary-color);
     --admin-sidebar-item-active-text: #ffffff;

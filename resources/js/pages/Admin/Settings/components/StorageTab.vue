@@ -3,9 +3,12 @@
     import { Button, SelectButton, Tag } from 'primevue';
     import { router, useForm } from '@inertiajs/vue3';
     import { trans } from 'laravel-vue-i18n';
+    import { useToast } from 'primevue/usetoast';
     import { FB } from '@lvntr/components/FormBuilder/core';
     import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
     import SkCard from '@lvntr/components/ui/SkCard.vue';
+    import SkPasswordConfirm from '@lvntr/components/ui/SkPasswordConfirm.vue';
+    import { protectedRequestMessage } from '@lvntr/components/ui/passwordConfirm';
     import adminSettings from '@/routes/settings';
     import { useCan } from '@/composables/useCan';
     import StorageMigrationCard from './StorageMigrationCard.vue';
@@ -94,7 +97,7 @@
 
     // The migration endpoints sit behind settings.update (they expose the
     // storage layout), so read-only admins never see the card.
-    const { can } = useCan();
+    const { can, hasRole } = useCan();
 
     // A started migration flips `media_disk` to the target server-side;
     // re-read the settings so the tab does not hold the old disk.
@@ -136,6 +139,28 @@
     }
 
     const activeForm = computed(() => formRefs.value[activeProvider.value]);
+
+    // The server takes provider fields only from a system_admin with a recently
+    // confirmed password; the active disk stays open to settings.update.
+    const canEditProviders = computed(() => hasRole('system_admin'));
+    const passwordConfirm = ref<InstanceType<typeof SkPasswordConfirm>>();
+    const toast = useToast();
+
+    async function saveProvider(): Promise<void> {
+        const form = activeForm.value;
+
+        try {
+            await passwordConfirm.value?.run(() => form?.submit());
+        } catch (error) {
+            toast.add({
+                severity: 'error',
+                summary: trans('sk-setting.storage.title'),
+                detail: protectedRequestMessage(error),
+                group: 'bc',
+                life: 5000,
+            });
+        }
+    }
 
     /* ── Leave guard: one for the whole tab ──
      * Every provider form stays mounted, so each SkForm's own guard would also
@@ -535,7 +560,7 @@
                         </div>
                     </div>
 
-                    <div class="mt-6">
+                    <div class="mt-6" :inert="!canEditProviders" :class="{ 'opacity-60': !canEditProviders }">
                         <SkForm
                             :ref="(el) => setFormRef(provider.disk, el)"
                             :config="formConfigs[provider.disk]"
@@ -550,7 +575,11 @@
                  appears only after a mode switch would never render. -->
             <template #footer>
                 <!-- Cloud: drives the active provider's form (SecurityTab pattern). -->
-                <template v-if="mode === 'cloud'">
+                <small v-if="mode === 'cloud' && !canEditProviders" class="sk-fb__hint flex items-center gap-1.5">
+                    <i class="pi pi-lock text-xs" aria-hidden="true" />
+                    {{ $t('sk-setting.storage.system_admin_only') }}
+                </small>
+                <template v-else-if="mode === 'cloud'">
                     <small
                         v-if="activeForm?.isDirty"
                         class="mr-auto flex items-center gap-1.5 text-amber-700 dark:text-amber-400"
@@ -565,7 +594,7 @@
                         severity="primary"
                         :loading="activeForm?.processing"
                         :disabled="!activeForm?.isDirty"
-                        @click="activeForm?.submit()"
+                        @click="saveProvider"
                     />
                 </template>
                 <!-- Local: the only action is switching new uploads to the local disk. -->
@@ -589,5 +618,7 @@
             :current-disk="props.settings.media_disk"
             @started="onMigrationStarted"
         />
+
+        <SkPasswordConfirm ref="passwordConfirm" />
     </div>
 </template>

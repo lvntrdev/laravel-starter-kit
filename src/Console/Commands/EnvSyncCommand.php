@@ -21,6 +21,7 @@ class EnvSyncCommand extends Command
         'KEY', 'SECRET', 'PASSWORD', 'TOKEN', 'HASH',
         'APP_KEY', 'DB_PASSWORD', 'REDIS_PASSWORD',
         'MAIL_PASSWORD', 'AWS_SECRET',
+        'PASSWD', 'PASSPHRASE', 'PWD', 'DSN', 'WEBHOOK_URL',
     ];
 
     public function handle(): int
@@ -74,7 +75,7 @@ class EnvSyncCommand extends Command
         $newLines = $hasExistingBlock ? "\n" : "\n# Auto-added keys (".now()->format('Y-m-d').")\n";
 
         foreach ($missingKeys as $key) {
-            $value = $this->isSensitive($key) ? '' : $envKeys[$key];
+            $value = $this->isSensitive($key) || $this->carriesCredentials($envKeys[$key]) ? '' : $envKeys[$key];
             $newLines .= "{$key}={$value}\n";
             $this->line("  <fg=green>+</> {$key}");
         }
@@ -128,8 +129,22 @@ class EnvSyncCommand extends Command
         return $keys;
     }
 
+    /**
+     * DATABASE_URL, REDIS_URL and the like hold the password in the value:
+     * `scheme://user:password@host`, or in the query string.
+     */
+    private function carriesCredentials(string $value): bool
+    {
+        return preg_match('#://.*[@?]#', $value) === 1;
+    }
+
     private function isSensitive(string $key): bool
     {
+        // At the end only: PASSPORT is not a password.
+        if (str_ends_with(strtoupper($key), '_PASS')) {
+            return true;
+        }
+
         foreach ($this->sensitivePatterns as $pattern) {
             if (str_contains(strtoupper($key), $pattern)) {
                 return true;

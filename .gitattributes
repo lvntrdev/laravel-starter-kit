@@ -19,6 +19,7 @@
 /phpstan-baseline.neon export-ignore
 /.gitguardian.yaml export-ignore
 /package-lock.json export-ignore
+/resources/js/**/__tests__ export-ignore
 /stubs/node_modules/** export-ignore
 /stubs/public/build/** export-ignore
 /stubs/bootstrap/ssr/** export-ignore

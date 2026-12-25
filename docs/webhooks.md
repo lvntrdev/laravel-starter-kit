@@ -234,7 +234,7 @@ These keys live under `webhooks` in `config/starter-kit.php`:
 
 ## Stored data and access
 
-- Deliveries keep the request body and the start of the answer, so they hold personal data. They are deleted after 30 days by [`webhooks:purge`](artisan-commands.md#webhookspurge), which the shipped `routes/console.php` runs daily. Your scheduler must be running.
+- Deliveries keep the request body and the start of the answer, so they hold personal data. They are deleted after 30 days by [`webhooks:purge`](artisan-commands.md#webhookspurge), which runs daily, also when your `routes/console.php` does not schedule it. Your scheduler must be running.
 - Signing secrets are stored encrypted with your [data encryption key](encryption.md).
 - Only `system_admin` can see and manage webhooks, because whoever adds an endpoint can send data out of the application. There is no separate permission.
 - Changes made in the panel are written to the audit log with the endpoint name, its events and the address up to the host only.

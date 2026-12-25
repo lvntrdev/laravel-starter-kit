@@ -37,15 +37,18 @@ class LogFileQuery
         $items = $this->all()->map(fn (LogFileDTO $dto) => $dto->toArray());
 
         // Search (filename contains)
-        $search = (string) $request->query('search', '');
+        $search = $request->input('filter.search', $request->query('search', ''));
+        $search = is_string($search) ? $search : '';
         if ($search !== '') {
             $needle = strtolower($search);
             $items = $items->filter(fn (array $row) => str_contains(strtolower($row['name']), $needle))->values();
         }
 
         // Sort
-        $rawSortKey = (string) $request->query('sort', 'modified_at');
-        $rawSortDir = strtolower((string) $request->query('direction', 'desc'));
+        // The table sends `sort=name` or `sort=-name`.
+        $sort = $request->string('sort', '-modified_at')->toString();
+        $rawSortKey = ltrim($sort, '-');
+        $rawSortDir = strtolower((string) $request->query('direction', str_starts_with($sort, '-') ? 'desc' : 'asc'));
         $sortKey = in_array($rawSortKey, self::ALLOWED_SORT_KEYS, true) ? $rawSortKey : 'modified_at';
         $sortDir = in_array($rawSortDir, self::ALLOWED_SORT_DIRS, true) ? $rawSortDir : 'desc';
         $items = $items->sortBy(

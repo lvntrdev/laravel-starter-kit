@@ -20,6 +20,8 @@ const visits = vi.fn();
 /** Errors the next save answers with; `null` saves. */
 let saveErrors: Record<string, string> | null = null;
 
+const { basePath } = vi.hoisted(() => ({ basePath: { value: '' } }));
+vi.mock('@/composables/useBasePath', () => ({ withBasePath: (path: string) => `${basePath.value}${path}` }));
 vi.mock('@/composables/useApi', () => ({
     useApi: () => ({ get: apiGet, post: vi.fn(), put: vi.fn(), delete: vi.fn() }),
 }));
@@ -254,6 +256,19 @@ describe('SkForm wizard — step check request', () => {
         });
         // Every step's values, dates as the save sends them, no files.
         expect(sentBody()).toEqual({ name: 'Ada', email: null, items: [], birthday: '2024-03-10' });
+    });
+
+    it('checks and saves inside the sub-path the app is deployed under', async () => {
+        basePath.value = '/panel';
+        const wrapper = mountForm(wizard().submit({ url: '/items/1', method: 'patch' }).build());
+
+        await press(wrapper, 'sk-button.next');
+        wrapper.vm.submit();
+        await flushPromises();
+        basePath.value = '';
+
+        expect(fetchMock.mock.calls[0][0]).toBe('/panel/items/1');
+        expect(visits).toHaveBeenCalledWith('patch', '/panel/items/1', expect.anything());
     });
 
     it('leaves out hidden, invisible and file fields, and opens sections', async () => {

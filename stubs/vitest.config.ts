@@ -20,6 +20,8 @@ export default mergeConfig(
             environment: 'jsdom',
             globals: true,
             root: __dirname,
+            // The installed package ships no specs, so an app without its own has none.
+            passWithNoTests: true,
             include: [
                 'resources/js/**/*.{test,spec}.ts',
                 'vendor/lvntr/laravel-starter-kit/resources/js/**/*.{test,spec}.ts',

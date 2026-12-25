@@ -330,6 +330,12 @@ Opt-in flags (v2):
 | `--with=<policy,factory,seeder,test,permissions,relations,export>` | Bulk syntax — any combination of the opt-ins above in a single flag; individual `--with-*` flags are additive on top of it |
 | `--relations="belongsTo:User,hasMany:Comment,morphTo:commentable"` | Relation definitions for the scaffold. Supported types: `belongsTo`, `hasMany`, `morphTo`. Passing `--relations=` implies `--with-relations` |
 
+### Field types
+
+- `string` is limited to 255 characters; `text` and `longText` have no limit.
+- `json` is edited as text and must be valid JSON. The model does not cast it: read it with `json_decode()`, or add a cast and adapt the DTO and the form.
+- With `--from-table` and `--from-migration`, a nullable column is optional in the requests, the DTO, the TypeScript type and the form. The Admin update needs the key to be sent, even when empty, so a form without the field cannot clear the column.
+
 ### Relations and passwords
 
 | | Generated for `belongsTo:Customer` |
@@ -341,7 +347,9 @@ Opt-in flags (v2):
 
 The select reads `{resource}.customers.options`, which needs the related resource's own permission (`customers.read`), so generate that module with `--with-permissions`; without the permission the select is refused. Generate the related module and run its migration first: the command then finds its key type, its table and the column that names a record (`name`, `title`, `label`, `email` or `code`). Without one the select shows ids, and a `TODO` in the controller marks the place to change. For `belongsTo:User` the select lists only the users the Users table would show; the request still accepts the id of any existing user, so add your own rule if that matters. With `--from-table` or `--from-migration` the column is used only if it already exists. A factory generated with `--with=factory` creates the related record too; the command warns when that model has no factory that fills its columns.
 
-`morphTo` adds a nullable `{name}_type` / `{name}_id` pair. Forms and requests never ask for it, because the type is a class name; set it in your code: `$comment->commentable()->associate($post)->save()`.
+For a model in a sub-namespace write its path: `belongsTo:School/Student` uses `App\Models\School\Student` and the column `student_id`.
+
+`morphTo` adds a nullable `{name}_type` / `{name}_id` pair. Both are text, so the target can have an integer, UUID or ULID key. Forms and requests never ask for it, because the type is a class name; set it in your code: `$comment->commentable()->associate($post)->save()`.
 
 A field named `password` gets a password input and a confirmation, is stored hashed, and is left unchanged when an edit sends it empty.
 
@@ -382,9 +390,11 @@ php artisan remove:sk-domain Product --force
 
 - `--force` skips the confirmation prompt
 
+It removes everything `make:sk-domain` wrote, including the policy, seeder, test and the lines in `config/permission-resources.php`, even if you edited those files since. A policy or seeder that belongs to another domain with the same class name is kept. Entries you wrote by hand in the permission file (an ability list, a group, a role) are reported, not removed. The database table and the permissions already seeded stay.
+
 ## `env:sync`
 
-Keeps `.env.example` aligned with the project `.env` keys.
+Keeps `.env.example` aligned with the project `.env` keys. Passwords, keys, tokens, DSNs and addresses that hold credentials (`DATABASE_URL`) are added without their value; look over the result before you commit it.
 
 ```bash
 php artisan env:sync
@@ -404,6 +414,8 @@ php artisan site:install
 The command shows the target environment and database before confirmation, only allows `local` and `setup`, and hard-blocks environments that look like production.
 
 Since v13.4.1 the pipeline runs `passport:client --personal --provider=users` between `passport:keys` and the default admin seed, so a fresh install leaves you with a working personal-access-token path without any manual follow-up.
+
+The admin account (`admin@demo.com`) gets a random password, printed once at the end.
 
 ## `postman:sync`
 
@@ -563,7 +575,7 @@ The default is 7 days. The command only targets File Manager media (`collection_
 
 ## `datatable:purge-exports`
 
-Deletes [queued CSV export](datatable.md#large-exports-queue) files older than `starter-kit.datatable.export_retention_hours` (default 24) from `export_disk`, and prints the count. It takes no options and only touches the `datatable-exports/` folder. The shipped `routes/console.php` schedules it hourly, with `withoutOverlapping()`.
+Deletes [queued CSV export](datatable.md#large-exports-queue) files older than `starter-kit.datatable.export_retention_hours` (default 24) from `export_disk`, and prints the count. It takes no options and only touches the `datatable-exports/` folder. It runs hourly, with `withoutOverlapping()`: from `routes/console.php`, or from the package when that file does not schedule it.
 
 ```bash
 php artisan datatable:purge-exports
@@ -571,7 +583,7 @@ php artisan datatable:purge-exports
 
 ## `webhooks:purge`
 
-Deletes [webhook](webhooks.md) delivery records older than `starter-kit.webhooks.retention_days` (default 30, at least 1) and prints the count. It takes no options. The shipped `routes/console.php` schedules it daily, with `withoutOverlapping()`.
+Deletes [webhook](webhooks.md) delivery records older than `starter-kit.webhooks.retention_days` (default 30, at least 1) and prints the count. It takes no options. It runs daily, with `withoutOverlapping()`: from `routes/console.php`, or from the package when that file does not schedule it.
 
 ```bash
 php artisan webhooks:purge

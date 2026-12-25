@@ -110,7 +110,7 @@ html[data-sk-theme='aura'] .admin-header__avatar {
 
 html[data-sk-theme='aura'] .admin-header__avatar-placeholder {
     @apply flex size-9 items-center justify-center rounded-[5px] text-sm font-semibold text-white;
-    background: var(--p-primary-color);
+    background: var(--p-primary-700);
 }
 
 /* Dev / Debug mode tags — solid plates (Aura design), readable in both modes */
@@ -124,7 +124,7 @@ html[data-sk-theme='aura'] .admin-header__tag--dev {
 }
 
 html[data-sk-theme='aura'] .admin-header__tag--debug {
-    background: #d97706;
+    background: #b45309;
     color: #ffffff;
 }
 
@@ -187,6 +187,6 @@ html.dark[data-sk-theme='aura'] .admin-header__tag--dev {
 }
 
 html.dark[data-sk-theme='aura'] .admin-header__tag--debug {
-    background: #d97706;
+    background: #b45309;
     color: #ffffff;
 }

@@ -26,6 +26,7 @@ return [
 
     'errors' => [
         'system_role_name' => 'System roles cannot be renamed. The display name can be changed.',
+        'stronger_role_name' => 'This role has permissions you do not have, so you cannot rename it.',
     ],
 
     'resources' => [

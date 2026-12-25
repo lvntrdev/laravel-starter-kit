@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Lvntr\StarterKit\Domain\Shared\Services\DefinitionService;
 
 /**
@@ -66,7 +67,8 @@ class Definition extends Model
      */
     protected static function booted(): void
     {
-        $flush = static fn () => app(DefinitionService::class)->clearCache();
+        // After the commit: a reader in between would cache the old rows again.
+        $flush = static fn () => DB::afterCommit(static fn () => app(DefinitionService::class)->clearCache());
 
         static::saved($flush);
         static::deleted($flush);

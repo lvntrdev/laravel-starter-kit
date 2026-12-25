@@ -15,6 +15,8 @@ use Lvntr\StarterKit\Console\Commands\Concerns\RefusesPackageSourceTree;
  *   - Admin & API Controllers, FormRequests
  *   - Route entries in web.php and api.php
  *   - DomainServiceProvider registrations (events)
+ *   - Policy, Seeder, Feature test
+ *   - The resource it registered in config/permission-resources.php
  */
 class RemoveDomainCommand extends Command
 {
@@ -110,11 +112,15 @@ class RemoveDomainCommand extends Command
         $this->removeAdminResource();
         $this->removeVuePages();
         $this->removeTypeDefinition();
+        $this->removeOptionalPart("app/Policies/{$this->dn}Policy.php");
+        $this->removeOptionalPart("database/seeders/{$this->dn}Seeder.php");
+        $this->removeOptionalPart("tests/Feature/{$this->domainPath}Test.php");
 
         // Clean up registrations
         $this->cleanServiceProvider();
         $this->cleanAdminRoutes();
         $this->cleanApiRoutes();
+        $this->cleanPermissions();
 
         // Summary
         $this->newLine();
@@ -155,6 +161,11 @@ class RemoveDomainCommand extends Command
             ['Provider', 'DomainServiceProvider.php → import, events will be removed'],
             ['Admin Routes', "routes/web/{$this->dnPSnake}-route.php"],
             ['API Routes', "routes/api/{$this->dnPSnake}-route.php"],
+            ['Type Definition', "resources/js/types/{$this->dnSnake}.ts and its line in index.ts"],
+            ['Policy', "app/Policies/{$this->dn}Policy.php"],
+            ['Seeder', "database/seeders/{$this->dn}Seeder.php"],
+            ['Test', "tests/Feature/{$this->domainPath}Test.php"],
+            ['Permissions', "config/permission-resources.php → '{$this->dnPSnake}' will be removed"],
         ];
 
         $this->table(['Layer', 'File/Location'], $items);
@@ -291,19 +302,40 @@ class RemoveDomainCommand extends Command
         if (file_exists($typePath)) {
             unlink($typePath);
             $this->track($rel);
-
-            // Remove re-export from index.ts
-            $indexPath = resource_path('js/types/index.ts');
-
-            if (file_exists($indexPath)) {
-                $content = file_get_contents($indexPath);
-                $exportLine = "export type { {$this->dn} } from './{$this->dnSnake}';\n";
-                $content = str_replace($exportLine, '', $content);
-                file_put_contents($indexPath, $content);
-            }
         } else {
             $this->skip($rel);
         }
+
+        // Its re-export breaks the build without the file. It can be the last line, with no line break after it.
+        $indexPath = resource_path('js/types/index.ts');
+
+        if (file_exists($indexPath)) {
+            $content = file_get_contents($indexPath);
+            $cleaned = preg_replace("/^export type \{ {$this->dn} \} from '\.\/{$this->dnSnake}';(\R|\z)/m", '', $content) ?? $content;
+
+            if ($cleaned !== $content) {
+                file_put_contents($indexPath, $cleaned);
+                $this->track('resources/js/types/index.ts → export removed');
+            }
+        }
+    }
+
+    /**
+     * Remove a policy, seeder or test. Policies and seeders carry only the last part of
+     * the domain name, so School/Student and Club/Student share a path: the file goes
+     * only when it imports this domain's model.
+     */
+    private function removeOptionalPart(string $rel): void
+    {
+        $path = base_path($rel);
+
+        if (is_file($path) && ! str_contains((string) file_get_contents($path), "use App\\Models\\{$this->domainNamespace()};")) {
+            $this->warn("  ⚠  Kept {$rel}: it does not use App\\Models\\{$this->domainNamespace()}.");
+
+            return;
+        }
+
+        $this->removeFile($path, $rel);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -386,6 +418,44 @@ class RemoveDomainCommand extends Command
     }
 
     // ══════════════════════════════════════════════════════════════════════
+    // PERMISSION CLEANUP
+    // ══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Remove the two lines make:sk-domain adds, each from its own section. An ability
+     * list, a sub-resource, a group or a role that names the resource was written by
+     * hand, so it is reported and left alone.
+     */
+    private function cleanPermissions(): void
+    {
+        $rel = 'config/permission-resources.php';
+        $path = config_path('permission-resources.php');
+
+        if (! file_exists($path)) {
+            $this->skip($rel);
+
+            return;
+        }
+
+        $content = file_get_contents($path);
+        $cleaned = preg_replace([
+            "/^( {4}'resources' => \[.*\R(?:(?! {4}\]).*\R)*?) {8}'{$this->dnPSnake}' => null,(?: *\/\/.*)?\R/m",
+            "/^( {8}'resources' => \[.*\R(?:(?! {8}\]).*\R)*?) {12}'{$this->dnPSnake}' => \['en' => .*\],(?: *\/\/.*)?\R/m",
+        ], '$1', $content) ?? $content;
+
+        if ($cleaned !== $content) {
+            file_put_contents($path, $cleaned);
+            $this->track("{$rel} → '{$this->dnPSnake}' removed");
+        } else {
+            $this->skip("{$rel} (reference not found)");
+        }
+
+        if (preg_match("/['\"]{$this->dnPSnake}['\".:]/", $cleaned) === 1) {
+            $this->warn("  ⚠  {$rel} still names '{$this->dnPSnake}'. Remove those lines by hand.");
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
     // HELPERS
     // ══════════════════════════════════════════════════════════════════════
 
@@ -447,6 +517,9 @@ class RemoveDomainCommand extends Command
             str_starts_with($path, app_path('Http/Controllers/Admin/')) => app_path('Http/Controllers/Admin'),
             str_starts_with($path, app_path('Http/Controllers/Api/')) => app_path('Http/Controllers/Api'),
             str_starts_with($path, database_path('factories/')) => database_path('factories'),
+            str_starts_with($path, app_path('Policies/')) => app_path('Policies'),
+            str_starts_with($path, database_path('seeders/')) => database_path('seeders'),
+            str_starts_with($path, base_path('tests/Feature/')) => base_path('tests/Feature'),
             default => null,
         };
     }

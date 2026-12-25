@@ -19,7 +19,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     usePage: () => page,
 }));
-vi.mock('@/composables/useCan', () => ({ useCan: () => ({ can: () => true }) }));
+vi.mock('@/composables/useCan', () => ({ useCan: () => ({ can: () => true, hasRole: () => true }) }));
 vi.mock('@/composables/useConfirm', () => ({ useConfirm: () => ({ confirmAction: vi.fn() }) }));
 vi.mock('@/composables/useApi', () => ({ useApi: () => ({ get: vi.fn() }) }));
 vi.mock('@/composables/useDefinition', () => ({

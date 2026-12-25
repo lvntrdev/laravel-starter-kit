@@ -80,6 +80,46 @@ trait ReportsUpdate
     }
 
     /**
+     * Ejected files the update left alone although the package version differs.
+     * The first install ejects User and Role, so a fix there reaches no app by itself.
+     */
+    private function printEjectedDriftNotice(): void
+    {
+        $drifted = [];
+
+        foreach ($this->loadHashRegistry() as $path => $record) {
+            $path = str_replace('\\', '/', (string) $path);
+
+            if ($record !== '__ejected__' || ! str_starts_with($path, 'app/') || ! str_ends_with($path, '.php')) {
+                continue;
+            }
+
+            $vendor = dirname(__DIR__, 5).'/src/'.substr($path, 4);
+            $copy = base_path($path);
+
+            // Ejecting rewrites the namespace, so it does not count as a difference.
+            if ($this->files->exists($vendor) && $this->files->exists($copy)
+                && str_replace('Lvntr\\StarterKit\\', 'App\\', $this->files->get($vendor)) !== str_replace('Lvntr\\StarterKit\\', 'App\\', $this->files->get($copy))) {
+                $drifted[] = $path;
+            }
+        }
+
+        if ($drifted === []) {
+            return;
+        }
+
+        $this->newLine();
+        $this->components->warn('These ejected files differ from the package version. Your copy runs, so fixes in the package do not reach it:');
+
+        foreach ($drifted as $path) {
+            $this->line("  <fg=yellow>•</> {$path}");
+        }
+
+        $this->line('  <fg=gray>Compare them with vendor/lvntr/laravel-starter-kit/src/ (same path below app/).</>');
+        $this->newLine();
+    }
+
+    /**
      * Print the update summary.
      */
     private function printSummary(bool $dryRun): void

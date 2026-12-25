@@ -10,6 +10,7 @@ use App\Domain\Role\BulkActions\BulkDeleteRoleAction;
 use App\Domain\Role\DTOs\RoleDTO;
 use App\Domain\Role\Queries\CanManageRoleQuery;
 use App\Domain\Role\Queries\GroupedPermissionsQuery;
+use App\Domain\Role\Queries\HoldsRolePermissionsQuery;
 use App\Domain\Role\Queries\RoleBulkSelectionQuery;
 use App\Domain\Role\Queries\RoleDatatableQuery;
 use App\Domain\Role\Queries\UserGrantablePermissionsQuery;
@@ -169,6 +170,8 @@ class RoleController extends Controller
         if (! $canManageQuery->check(Auth::user(), $role)) {
             abort(403);
         }
+
+        abort_unless(app(HoldsRolePermissionsQuery::class)->check(Auth::user(), $role), 403);
 
         $action->execute($role, Auth::id());
 

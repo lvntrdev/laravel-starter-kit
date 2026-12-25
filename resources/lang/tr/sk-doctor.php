@@ -172,6 +172,7 @@ return [
     // PassportKeysCheck
     'passport_keys' => [
         'name' => 'Passport Anahtarları',
+        'from_env' => 'Passport anahtarları ortam değişkenlerinden okunuyor.',
         'not_installed' => 'Laravel Passport kurulu değil — anahtar kontrolü atlandı.',
         'not_installed_hint' => 'Passport kullanmıyorsanız bu uyarıyı yok sayabilirsiniz.',
         'missing' => 'Eksik Passport anahtar dosyası/dosyaları: :files.',
@@ -319,8 +320,8 @@ return [
     // WritableDirectoriesCheck
     'writable_directories' => [
         'name' => 'Yazılabilir Dizinler',
-        'not_writable' => 'Yazılabilir olmayan dizinler: :directories.',
-        'not_writable_hint' => '`chmod -R 775 storage bootstrap/cache` komutunu çalıştırın.',
+        'not_writable' => 'Eksik veya yazılabilir olmayan dizinler: :directories.',
+        'not_writable_hint' => 'Eksik olanları oluşturun, sonra `chmod -R 775 storage bootstrap/cache` komutunu çalıştırın.',
         'all_writable' => 'Tüm kritik dizinler yazılabilir.',
     ],
 ];

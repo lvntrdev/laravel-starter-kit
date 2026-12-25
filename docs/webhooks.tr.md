@@ -234,7 +234,7 @@ Bu anahtarlar `config/starter-kit.php` içinde `webhooks` altındadır:
 
 ## Saklanan veri ve erişim
 
-- Teslimatlar istek gövdesini ve yanıtın başını saklar, yani kişisel veri tutar. 30 gün sonra [`webhooks:purge`](artisan-commands.tr.md#webhookspurge) komutuyla silinir; paketle gelen `routes/console.php` bunu günlük çalıştırır. Scheduler'ınızın çalışıyor olması gerekir.
+- Teslimatlar istek gövdesini ve yanıtın başını saklar, yani kişisel veri tutar. 30 gün sonra [`webhooks:purge`](artisan-commands.tr.md#webhookspurge) komutuyla silinir; komut her gün çalışır, `routes/console.php` dosyanızda satırı olmasa da. Scheduler'ınızın çalışıyor olması gerekir.
 - İmza anahtarları [veri şifreleme anahtarınızla](encryption.tr.md) şifrelenmiş olarak saklanır.
 - Webhook'ları yalnızca `system_admin` görür ve yönetir, çünkü adres ekleyen kişi veriyi uygulamanın dışına gönderebilir. Ayrı bir izin yoktur.
 - Panelde yapılan değişiklikler denetim log'una adres adı, olayları ve URL'nin yalnızca host'a kadarlık kısmıyla yazılır.

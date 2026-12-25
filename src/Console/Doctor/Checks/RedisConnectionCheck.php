@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lvntr\StarterKit\Console\Doctor\Checks;
 
+use Illuminate\Support\ConfigurationUrlParser;
 use Illuminate\Support\Facades\Redis;
 use Lvntr\StarterKit\Console\Doctor\DoctorCheck;
 use Lvntr\StarterKit\Console\Doctor\DoctorReport;
@@ -38,15 +39,13 @@ class RedisConnectionCheck implements DoctorCheck
         try {
             $connections = self::connectionsInUse($cacheDriver === 'redis', $sessionDriver === 'redis');
 
-            foreach ($connections as $connection) {
-                self::probe($connection);
-            }
+            $endpoints = array_map(self::probe(...), $connections);
 
             return DoctorReport::ok(
                 $this->name(),
                 (string) __('sk-doctor.redis_connection.connected', [
-                    'host' => config("database.redis.{$connections[0]}.host", '127.0.0.1'),
-                    'port' => (int) config("database.redis.{$connections[0]}.port", 6379),
+                    'host' => $endpoints[0]['host'],
+                    'port' => $endpoints[0]['port'],
                 ])
             );
         } catch (Throwable $e) {
@@ -79,15 +78,21 @@ class RedisConnectionCheck implements DoctorCheck
     /**
      * Throws when this Redis connection does not answer. Also used by
      * sk:install to decide whether a new app can default to the redis cache.
+     *
+     * @return array{host: string, port: int} what it connected to, without credentials
      */
-    public static function probe(string $connection = 'default'): void
+    public static function probe(string $connection = 'default'): array
     {
         // 2 saniye timeout: socket bağlantısını bloke etmemek için
-        $redisHost = config("database.redis.{$connection}.host", '127.0.0.1');
-        $redisPort = (int) config("database.redis.{$connection}.port", 6379);
+        // `url` wins over host and port, as in Laravel; the host may name a scheme
+        // (tls://) or a Unix socket path.
+        $config = (new ConfigurationUrlParser)->parseConfiguration((array) config("database.redis.{$connection}", []));
+        $redisHost = (string) preg_replace('#^\w+://#', '', (string) ($config['host'] ?? '127.0.0.1'));
+        $redisHost = (string) ($config['path'] ?? $redisHost);
+        $redisPort = (int) ($config['port'] ?? 6379);
 
         $socket = @stream_socket_client(
-            "tcp://{$redisHost}:{$redisPort}",
+            str_starts_with($redisHost, '/') ? "unix://{$redisHost}" : "tcp://{$redisHost}:{$redisPort}",
             $errno,
             $errstr,
             2.0
@@ -101,5 +106,7 @@ class RedisConnectionCheck implements DoctorCheck
 
         // Gerçek Redis ping
         Redis::connection($connection)->ping();
+
+        return ['host' => $redisHost, 'port' => $redisPort];
     }
 }

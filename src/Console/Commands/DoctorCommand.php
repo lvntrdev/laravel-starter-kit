@@ -179,7 +179,9 @@ class DoctorCommand extends Command
      */
     private function runGuarded(DoctorCheck $check): DoctorReport
     {
-        $canInterrupt = function_exists('pcntl_async_signals')
+        // Not for a web request: a long-lived worker (Octane) owns its signal handlers.
+        $canInterrupt = app()->runningInConsole()
+            && function_exists('pcntl_async_signals')
             && function_exists('pcntl_alarm')
             && function_exists('pcntl_signal');
 
@@ -218,21 +220,30 @@ class DoctorCommand extends Command
         $previousAsync = pcntl_async_signals(true);
         $previousHandler = pcntl_signal_get_handler(SIGALRM);
 
-        pcntl_signal(SIGALRM, static function (): void {
+        $timedOut = false;
+
+        pcntl_signal(SIGALRM, static function () use (&$timedOut): void {
+            $timedOut = true;
+
             throw new \RuntimeException('__doctor_check_timeout__');
         });
 
         pcntl_alarm(self::CHECK_TIMEOUT);
 
+        $timeoutReport = static fn (): DoctorReport => DoctorReport::warn(
+            $check->name(),
+            sprintf('Check exceeded the %ds timeout and was aborted.', self::CHECK_TIMEOUT),
+            'The underlying service (DB/Redis/SMTP) may be unreachable or hung.'
+        );
+
         try {
-            return $check->run();
+            $report = $check->run();
+
+            // A check that catches every Throwable swallows the timeout as well.
+            return $timedOut ? $timeoutReport() : $report;
         } catch (Throwable $e) {
-            if ($e->getMessage() === '__doctor_check_timeout__') {
-                return DoctorReport::warn(
-                    $check->name(),
-                    sprintf('Check exceeded the %ds timeout and was aborted.', self::CHECK_TIMEOUT),
-                    'The underlying service (DB/Redis/SMTP) may be unreachable or hung.'
-                );
+            if ($timedOut) {
+                return $timeoutReport();
             }
 
             return DoctorReport::warn(

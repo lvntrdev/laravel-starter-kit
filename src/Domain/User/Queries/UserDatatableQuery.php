@@ -67,7 +67,7 @@ class UserDatatableQuery
                 'created_at',
                 ['key' => 'updated_at', 'label' => 'sk-common.updated_at', 'visible' => false],
             ])
-            ->alwaysInclude(['full_name', 'role_color'])
+            ->alwaysInclude(['full_name', 'role_color', 'can_update', 'can_delete'])
             ->filterable([
                 'status',
                 AllowedFilter::callback('role', function (Builder $q, $value) {
@@ -75,7 +75,7 @@ class UserDatatableQuery
                 }),
                 ...DatatableQueryBuilder::dateRangeFilters('created_at'),
             ])
-            ->with(['roles', 'media'])
+            ->with(['roles.permissions', 'permissions', 'media'])
             ->defaultSort('-created_at')
             ->resource(UserResource::class);
     }

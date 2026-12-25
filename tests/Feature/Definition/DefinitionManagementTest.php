@@ -239,6 +239,20 @@ it('re-seeds without touching panel edits or custom lists', function (): void {
         ->and(Definition::query()->where('key', 'department')->count())->toBe(2);
 });
 
+it('drops a language that left the seeder, but not one the panel added', function (): void {
+    $sync = app(SyncDefinitionsAction::class);
+    $sync->execute(statusSeed());
+    $langs = fn (string $value): array => Definition::query()->where('value', $value)->orderBy('lang')->pluck('lang')->all();
+
+    // What the panel writes for a language that was switched on later.
+    Definition::query()->where(['value' => 'active', 'lang' => 'en'])->sole()
+        ->replicate()->forceFill(['lang' => 'de', 'label' => 'Aktiv', 'customized_at' => now()])->save();
+
+    $sync->execute(['status' => array_values(array_filter(statusSeed()['status'], fn (array $item): bool => $item[3] === 'en'))]);
+
+    expect($langs('active'))->toBe(['de', 'en'])->and($langs('banned'))->toBe(['en']);
+});
+
 it('installs a starter list once and leaves it to the panel', function (): void {
     $starters = ['tag' => [['vip', 'VIP', 0, 'en'], ['vip', 'VIP', 0, 'tr']]];
     $sync = app(SyncDefinitionsAction::class);

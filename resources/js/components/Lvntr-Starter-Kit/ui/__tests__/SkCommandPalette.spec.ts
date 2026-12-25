@@ -5,6 +5,8 @@ import type { CommandItem } from '@/composables/useCommandPalette';
 
 const visit = vi.fn();
 
+const { basePath } = vi.hoisted(() => ({ basePath: { value: '' } }));
+vi.mock('@/composables/useBasePath', () => ({ withBasePath: (path: string) => `${basePath.value}${path}` }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
 vi.mock('@inertiajs/vue3', () => ({ router: { visit: (...args: unknown[]) => visit(...args) } }));
 
@@ -129,6 +131,15 @@ describe('SkCommandPalette', () => {
         expect(visit).toHaveBeenCalledWith('/admin/roles');
         expect(action).not.toHaveBeenCalled();
         expect(palette.isOpen.value).toBe(false);
+    });
+
+    it('visits inside the sub-path the app is deployed under', async () => {
+        basePath.value = '/panel';
+        await openPalette();
+        await key('Enter');
+        basePath.value = '';
+
+        expect(visit).toHaveBeenCalledWith('/panel/admin/users');
     });
 
     it('Escape closes the palette', async () => {

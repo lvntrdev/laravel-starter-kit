@@ -57,8 +57,9 @@ html[data-sk-theme='aura'] {
 
     /* Sidebar */
     --admin-sidebar-bg: transparent;
-    --admin-sidebar-text: rgba(255, 255, 255, 0.6);
-    --admin-sidebar-text-muted: rgba(255, 255, 255, 0.42);
+    /* Less opaque text falls below 4.5:1 on the default blue frame. */
+    --admin-sidebar-text: rgba(255, 255, 255, 0.95);
+    --admin-sidebar-text-muted: rgba(255, 255, 255, 0.95);
     --admin-sidebar-item-hover-bg: rgba(255, 255, 255, 0.1);
     --admin-sidebar-item-active-bg: #ffffff;
     --admin-sidebar-item-active-text: var(--sk-aura-brand);
@@ -116,7 +117,7 @@ html[data-sk-theme='aura'][data-sk-sidebar='light']:not(.dark) {
 
     --admin-sidebar-bg: #ffffff;
     --admin-sidebar-text: #5b6270;
-    --admin-sidebar-text-muted: #8a909d;
+    --admin-sidebar-text-muted: #666c79;
     --admin-sidebar-item-hover-bg: rgba(20, 24, 34, 0.05);
     --admin-sidebar-item-active-bg: var(--p-primary-color);
     --admin-sidebar-item-active-text: #ffffff;
@@ -147,10 +148,10 @@ html.dark[data-sk-theme='aura'] {
     /* No sidebar surface — transparent on the near-black frame, the sidebar
        melts into the dark canvas (mobile drawer gets a solid bg in layout). */
     --admin-sidebar-bg: transparent;
-    --admin-sidebar-text: #8a8f9c;
-    --admin-sidebar-text-muted: #5d6373;
+    --admin-sidebar-text: #9a9fac;
+    --admin-sidebar-text-muted: #8a8f9c;
     --admin-sidebar-item-hover-bg: rgba(255, 255, 255, 0.05);
-    --admin-sidebar-item-active-bg: var(--p-primary-color);
+    --admin-sidebar-item-active-bg: var(--p-primary-700);
     --admin-sidebar-item-active-text: #ffffff;
     --admin-sidebar-border: #232b3b;
     --admin-sidebar-logo-bg: transparent;

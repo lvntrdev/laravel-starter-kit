@@ -17,6 +17,8 @@
         "../../stubs/resources/js/env.d.ts",
         "../../stubs/auto-imports.d.ts",
         "../../stubs/components.d.ts",
+        "../../stubs/vendor/lvntr/laravel-starter-kit/resources/js/components/**/*.vue",
+        "../../stubs/vendor/lvntr/laravel-starter-kit/resources/js/components/**/*.ts",
         "../../stubs/vendor/lvntr/laravel-starter-kit/resources/js/pages/**/*.vue",
         "../../stubs/vendor/lvntr/laravel-starter-kit/resources/js/composables/**/*.ts",
         "../../stubs/vendor/lvntr/laravel-starter-kit/resources/js/plugins/**/*.ts"

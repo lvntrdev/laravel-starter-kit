@@ -7,6 +7,9 @@
 */
 
 use Illuminate\Support\Facades\Artisan;
+use Lvntr\StarterKit\Console\Commands\DoctorCommand;
+use Lvntr\StarterKit\Console\Doctor\DoctorCheck;
+use Lvntr\StarterKit\Console\Doctor\DoctorReport;
 
 test('sk:doctor komutu çalışır ve geçerli exit code döner', function () {
     $exitCode = Artisan::call('sk:doctor');
@@ -109,3 +112,28 @@ test('sk:doctor --only eski görünen-ad seçicilerini kabul etmeyi sürdürür'
 
     expect($decoded['checks'])->toHaveCount(3);
 });
+
+test('check içinde yutulan zaman aşımı yine zaman aşımı olarak raporlanır', function () {
+    $check = new class implements DoctorCheck
+    {
+        public function name(): string
+        {
+            return 'Hung';
+        }
+
+        public function run(): DoctorReport
+        {
+            try {
+                posix_kill(posix_getpid(), SIGALRM);
+                usleep(1000);
+            } catch (Throwable $e) {
+                return DoctorReport::fail('Hung', $e->getMessage(), '');
+            }
+
+            return DoctorReport::ok('Hung', 'not interrupted');
+        }
+    };
+    $run = fn (): DoctorReport => (new ReflectionMethod(DoctorCommand::class, 'runGuarded'))->invoke(new DoctorCommand, $check);
+
+    expect($run()->message)->toContain('timeout')->not->toContain('__doctor');
+})->skip(! function_exists('pcntl_alarm') || ! function_exists('posix_kill'));

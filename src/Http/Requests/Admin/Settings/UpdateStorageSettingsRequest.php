@@ -2,9 +2,12 @@
 
 namespace Lvntr\StarterKit\Http\Requests\Admin\Settings;
 
+use App\Models\User;
 use Closure;
+use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Lvntr\StarterKit\Domain\Setting\SettingService;
@@ -23,9 +26,35 @@ class UpdateStorageSettingsRequest extends FormRequest
     /** @var array<string, mixed>|null */
     private ?array $storedStorage = null;
 
+    /**
+     * Whoever sets a disk's address or keys decides where every new file and
+     * backup goes, so everything but the choice of the active disk is for
+     * `system_admin` and asks for a recent password. The check is here because
+     * the route file belongs to the application.
+     */
     public function authorize(): bool
     {
-        return $this->user()?->can('settings.update') ?? false;
+        $user = $this->user();
+
+        if (! ($user?->can('settings.update') ?? false)) {
+            return false;
+        }
+
+        if (! $this->hasAny(array_diff(array_keys($this->rules()), ['media_disk']))) {
+            return true;
+        }
+
+        if (! $user instanceof User || ! $user->hasRole('system_admin')) {
+            return false;
+        }
+
+        $refusal = app(RequirePassword::class)->handle($this, fn (): null => null);
+
+        if ($refusal !== null) {
+            throw new HttpResponseException($refusal);
+        }
+
+        return true;
     }
 
     /**

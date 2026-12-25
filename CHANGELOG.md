@@ -47,12 +47,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Generated domains no longer send a `password` field to the browser.** New models hide it, the Admin Resource leaves it out, and an empty password in an update keeps the current one. Existing generated files are not changed.
 - **A file uploaded inside a database transaction is removed from the disk when that transaction rolls back.**
 - **A refused file in a `multiple` upload (`gallery.0`) shows its message under the field.**
+- **The package archive no longer contains the kit's own Vitest specs.** `vitest.config.ts` (stub) sets `passWithNoTests`, so `npm run test` succeeds in an app without specs.
+- **Vendor-mounted panel routes ask for a verified email only while Fortify's email verification is on**, like `routes/web.php`.
+- **`datatable:purge-exports` is scheduled by the package** (hourly) unless the app does it, like `webhooks:purge`.
+- **`sk:update` lists ejected files that differ from the package version.** Fixes to an ejected class never reach the app by themselves.
 
 ### Fixed
 
 - **`make:sk-domain` with a `belongsTo` relation creates modules that can save.** The foreign key was only in the migration, so every insert failed. It is now in the model, DTO, requests, Resource, factory and form, as a server-searched select on `{resource}.{related}.options`. `morphTo` columns are nullable and set in code.
 - **`make:sk-domain` with a `password` field creates a form that can save.** It had no confirmation input.
 - **`make:sk-domain` details.** Generated screens no longer show raw translation keys or a fixed "Ekle" button, and pass the kit's ESLint rules. The short types `int`, `bool` and `double` create their real column instead of a string. A second run adds no relation method twice. A foreign key given both as a field and as a relation is created once.
+- **`make:sk-domain` field types.** `text` and `longText` no longer get `max:255`; `json`, `date`, `dateTime` and `timestamp` are validated as such; models cast `boolean`, integer, `float` and `decimal` fields, so a toggle shows its saved value and an unchanged save fires no `Updated` event; the factory of a `json` field works. A nullable column read with `--from-table` or `--from-migration` is optional in the requests, DTO, TypeScript type and form (a row with `NULL` made the API update fail with a 500). `morphTo` columns are text, so they hold integer, UUID and ULID keys. `--relations="belongsTo:School/Student"` works; the command stopped halfway with an error. The generated `update()` returns `back()`, like the kit's own screens.
+- **`remove:sk-domain` removes everything `make:sk-domain` wrote.** The policy, seeder, test, the two lines in `config/permission-resources.php` and a type export on the last line of `types/index.ts` stayed behind and broke the test suite or the build. A policy or seeder of another domain with the same class name is kept, and hand-written permission entries are reported.
+- **Roles work for API token users.** `App\Models\User` (stub) sets `$guard_name = 'web'`. Under `auth:api` Spatie looked for roles of the `api` guard, so an admin got 403 on `PUT /api/v1/users/{id}`. See `docs/UPGRADE.md`.
+- **`webhooks:purge` runs in apps with an edited `routes/console.php`.** `sk:update` keeps that file, so old deliveries were never deleted. The package schedules the command daily unless the app already does.
+- **`npm install` without a lock file works with npm 10.** It stopped with `Cannot read properties of null (reading 'edgesOut')`. `package.json` has an `overrides` entry for the `vite` peer of `vitest`; `sk:install` and `sk:update` merge `overrides` key by key.
 - **Upload lists.** A long file name is cut off instead of pushing the remove button out, and that button has an accessible name.
 - **The user dialogs are translated.** The password hint showed the key `sk-user.password_hint`, and the two subtitles were always Turkish.
 - **Searching for `0` works.** `DatatableQueryBuilder::applySearchWords()` dropped the word `0`, so `Room 0` matched every room and a bare `0` matched everything. Applies to the table search, "select all filtered" and `RemoteOptions`.
@@ -64,6 +73,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Text contrast (WCAG AA).** Multiselect chips, section row descriptions and field hints in dark mode; field errors, password strength labels, the unsaved-changes note, the upload size hint, the language tabs of translatable fields and danger text buttons in light mode.
 - **Requests refused by maintenance mode are not logged as errors.** `ApiExceptionHandler` wrote one ERROR line per API request while the app was down. Any other 503 is still logged.
 - **A typed date-time reaches the form.** PrimeVue 4 dropped typed text in every `FB.datePicker().showTime()` field in 24-hour mode, so the form kept the old value or sent `null`. Picking from the calendar was not affected.
+- **URLs without the sub-path in an app deployed under one.** `SkForm` (save), the step check of `FB.wizard()` and links in Cmd+K now go through `withBasePath()`.
+- **The API login is no longer a full browser sign-in.** `LoginUserAction` (stub) used `Auth::attempt()` and then `logout()`, which ended the user's remembered browser sessions. `Login` now fires once, when the token is issued. Port it together with `TwoFactorChallengeAction`; see `docs/UPGRADE.md`.
+- **Queued listeners wait for the commit.** The listeners made by `make:sk-domain --events` and the kit's own activity listeners implement `ShouldQueueAfterCommit`.
+- **The definition seeder drops a language that left its array** (`SyncDefinitionsAction`), except rows edited or added in the panel. The definition cache is cleared after the commit.
+- **`to_api_date()` works with a user loaded without the `timezone` column** under `Model::shouldBeStrict()`.
+- **The log file list searches and sorts.** It ignored the `filter[search]` and `sort` parameters the table sends.
+- **`sk:doctor`:** missing writable directories fail, Passport keys from the environment pass, the Redis check understands `REDIS_URL`, `tls://` and Unix sockets, and a timeout caught inside a check is still reported as one.
+- **Creation dates in the Users, API Clients and API Tokens tables are formatted.** They showed the raw ISO value.
+- **A generated boolean column shows Yes / No** instead of an empty cell (`tagKey('yesNo')`).
+- **Text contrast of at least 4.5:1** in the Aura sidebar, the sidebar, header and footer in dark mode, the light sidebar style and red buttons in dark mode (stubs: `tokens.css`, `header.css`, `preset.ts`, `AdminFooter.vue`). The dark footer link rule never applied.
 
 ### Security
 
@@ -71,19 +90,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Generated modules store a `password` field hashed.** The generated model had no `hashed` cast, so the value was saved as typed. Existing modules are not changed: see `docs/UPGRADE.md`.
 - **Per-account login limits follow the account, not the typed email.** The kit's own `login` and `api-login` limiters had the weakness fixed in GHSA-j2hx-42rj-gx4f: invisible characters the database collation ignores gave each spelling of an email a new budget. Both now use `LoginThrottleKey`, and the numbers are unchanged. An edited `FortifyServiceProvider.php` needs the change by hand; see `docs/UPGRADE.md`.
 - **`fortify.limiters.login` and `.two-factor` are set and declared by the package.** Both were null in a default install, so `POST /login` and `POST /two-factor-challenge` had no throttle. Names an app sets itself are kept.
-- **A login waiting for its 2FA code is bound to the password.** The session keeps a keyed fingerprint (`login.password_hash`); after a password change the challenge is dropped.
+- **A login waiting for its 2FA code is bound to the password.** The session keeps a keyed fingerprint (`login.password_hash`); after a password change the challenge is dropped. The API does the same: the cached challenge holds the user id and `LoginUserAction::passwordFingerprint()`. `LoginUserAction.php` and `TwoFactorChallengeAction.php` are published files and must be updated together; see `docs/UPGRADE.md`.
 - **`passport.token.refresh` answers 404 unless `starter-kit.passport.cookie_refresh` is on** (`PASSPORT_COOKIE_REFRESH`, default false). Its cookie token has no database row, so nothing could revoke it. Cookies issued before the update stay valid until they expire.
 - **Role assignment compares permissions, not only rank.** `RoleSelectOptionsQuery`, `UserPolicy::update()` and `CanImpersonateQuery` refuse a role or user holding a permission the actor lacks. The new `RoleFilterOptionsQuery` feeds the filter and labels of the Users table. An app that owns `app/Domain/Role` (the default of a first install) keeps its old `RoleSelectOptionsQuery` until it is ported by hand. `UserPolicy.php`, `UserController.php` and `Users/Index.vue` are published files too; see `docs/UPGRADE.md`.
+- **Deleting a user compares permissions too.** `UserPolicy::delete()` looked at rank only, so an admin could delete a user in a stronger custom role. `BulkDeleteUserAction` now asks the policy instead of repeating its rules.
+- **Deleting or renaming a role compares permissions too.** Rank alone decided, and a new role gets the bottom rank whatever it holds, so an admin could delete a role with permissions they lack. `HoldsRolePermissionsQuery` (new) is asked by `RoleController::destroy()`, `RolePolicy::delete()`, `BulkDeleteRoleAction` and, for a changed name, `UpdateRoleRequest`. The label, color and own permissions of such a role stay editable.
+- **The CAPTCHA and mail limits hold in a long-running worker (Octane).** Once something had read the middleware of all routes, such as the System Health page, the limits and the CAPTCHA that `FortifyServiceProvider` adds per request were ignored on that worker. The kit now clears the cached list on every matched route. Route caching was not affected.
+- **`env:sync` leaves connection URLs with credentials empty.** `DATABASE_URL`, `REDIS_URL`, a DSN or a webhook address was copied to `.env.example` with its password. Keys ending in `_PASS` or containing `PASSWD`, `PASSPHRASE`, `PWD`, `DSN` or `WEBHOOK_URL` are blanked as well.
 - **A running impersonation re-checks its target** on every request and ends once the target is out of bounds.
 - **`UpdateMailSettingsRequest` requires the password when the SMTP host changes**, under every mailer, also when a stored host is cleared.
+- **Cloud disk settings need `system_admin` and a recent password.** `PUT /settings/storage` with any key except `media_disk` answers 403 to other roles and asks for the password again. Before, `settings.update` was enough to point uploads at another server.
+- **`settings.update` alone can no longer take over an account.** Its holder could point outgoing mail, password reset links included, at their own server and switch two-factor off for every user, `system_admin` included. `PUT /settings/mail` now needs `system_admin`, and so does turning `two_factor` off in `PUT /settings/auth`; both answer 403 to other roles. The default `admin` role never had `settings.update`.
+- **`site:install` creates its admin with a random password** and prints it. It used a fixed one.
 - **New `mail-trigger` limiter** on `register.store`, `api.v1.auth.register`, `password.email` and `verification.send`: per IP and hour, a fifth of the hourly send limit (1 to 10); none while no send limit is set. In the published `FortifyServiceProvider.php`; see `docs/UPGRADE.md`.
 - **`HtmlSanitizer` drops comment and CDATA nodes.** The content of `xmp`, `noembed` and `noframes` survived as live markup when the element was unwrapped.
 - **`ContextRegistry` refuses other keys for an explicitly registered model** (another case, the class name, a morph alias). They reached the default policy authorizer instead of the registered one.
 - **`MediaPolicy::share()` needs `read` and `update`** on the context; `revokeShare()` still needs `update` only.
 - **A generated `Component` module is behind `check.permission`.** `routes/web.php` loads `components-route.php` without it; the exemption now applies only to the old showcase, and the generated file brings its own guard.
 - **`make:sk-domain --from-table/--from-migration` hides secret-looking columns** (`*_token`, `*_secret`, `api_key`, `remember_token` and similar): they go into `$hidden`, stay out of the module, and a warning lists them. The command stops when an existing model does not hide them, or when a migration has no other column.
+- **The user edit page needs `update`, not `view`** (`UserController::edit()`, stub), and Cmd+K links to it only when the actor may save that user. User search also uses the app's own `UserDatatableQuery` visibility scope.
+- **The Users table hides Edit and Delete on a row the actor may not save or delete.** The table rows carry `can_update` and `can_delete` from `UserPolicy`; the API answers keep their shape.
+- **The `two-factor` limiter falls back to the IP** when no login is pending, instead of one counter shared by everybody.
 
 ## [13.11.3] - 2026-12-20
+
+_Never published. These changes ship with 13.12.0._
 
 ### Changed
 

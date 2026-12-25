@@ -74,11 +74,7 @@ class UpdateOrderAction extends BaseAction
             unset($data['password']);
         }
 
-        $changedFields = array_keys(array_filter(
-            $data,
-            fn ($value, $key) => $model->getAttribute($key) !== $value,
-            ARRAY_FILTER_USE_BOTH,
-        ));
+        $changedFields = array_keys($model->fill($data)->getDirty());
 
         $model->update($data);
         $model->refresh();
@@ -221,10 +217,10 @@ class OrderUpdated
 namespace App\Domain\Shop\Order\Listeners;
 
 use App\Domain\Shop\Order\Events\OrderCreated;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Support\Facades\Log;
 
-class LogOrderCreated implements ShouldQueue
+class LogOrderCreated implements ShouldQueueAfterCommit
 {
     public function handle(OrderCreated $event): void
     {
@@ -241,10 +237,10 @@ class LogOrderCreated implements ShouldQueue
 namespace App\Domain\Shop\Order\Listeners;
 
 use App\Domain\Shop\Order\Events\OrderDeleted;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Support\Facades\Log;
 
-class LogOrderDeleted implements ShouldQueue
+class LogOrderDeleted implements ShouldQueueAfterCommit
 {
     public function handle(OrderDeleted $event): void
     {
@@ -261,10 +257,10 @@ class LogOrderDeleted implements ShouldQueue
 namespace App\Domain\Shop\Order\Listeners;
 
 use App\Domain\Shop\Order\Events\OrderUpdated;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Support\Facades\Log;
 
-class LogOrderUpdated implements ShouldQueue
+class LogOrderUpdated implements ShouldQueueAfterCommit
 {
     public function handle(OrderUpdated $event): void
     {
@@ -402,9 +398,7 @@ class OrderController extends Controller
         $dto = OrderDTO::fromArray([...$request->validated(), 'password' => $request->validated('password') ?? $shop_order->password]);
         $action->execute($shop_order, $dto);
 
-        return redirect()
-            ->route('shop_orders.index')
-            ->with('success', 'Record updated.');
+        return back()->with('success', 'Record updated.');
     }
 
     public function destroy(Order $shop_order, DeleteOrderAction $action): RedirectResponse
@@ -509,9 +503,9 @@ class StoreOrderRequest extends FormRequest
             'qty' => ['required', 'integer'],
             'price' => ['required', 'numeric'],
             'paid' => ['required', 'boolean'],
-            'note' => ['required', 'string', 'max:255'],
-            'meta' => ['required', 'string'],
-            'due_at' => ['required', 'string'],
+            'note' => ['required', 'string'],
+            'meta' => ['required', 'string', 'json'],
+            'due_at' => ['required', 'string', 'date'],
             'order_number' => ['required', 'string', 'max:255', 'unique:shop_orders'],
             'owner_id' => ['required', 'integer', 'exists:owners,id'],
         ];
@@ -561,9 +555,9 @@ class UpdateOrderRequest extends FormRequest
             'qty' => ['required', 'integer'],
             'price' => ['required', 'numeric'],
             'paid' => ['required', 'boolean'],
-            'note' => ['required', 'string', 'max:255'],
-            'meta' => ['required', 'string'],
-            'due_at' => ['required', 'string'],
+            'note' => ['required', 'string'],
+            'meta' => ['required', 'string', 'json'],
+            'due_at' => ['required', 'string', 'date'],
             'order_number' => ['required', 'string', 'max:255', Rule::unique('shop_orders')->ignore($this->route('shop_order'))],
             'owner_id' => ['required', 'integer', 'exists:owners,id'],
         ];
@@ -613,9 +607,9 @@ class StoreOrderRequest extends FormRequest
             'qty' => ['required', 'integer'],
             'price' => ['required', 'numeric'],
             'paid' => ['required', 'boolean'],
-            'note' => ['required', 'string', 'max:255'],
-            'meta' => ['required', 'string'],
-            'due_at' => ['required', 'string'],
+            'note' => ['required', 'string'],
+            'meta' => ['required', 'string', 'json'],
+            'due_at' => ['required', 'string', 'date'],
             'order_number' => ['required', 'string', 'max:255', 'unique:shop_orders'],
             'owner_id' => ['required', 'integer', 'exists:owners,id'],
         ];
@@ -665,9 +659,9 @@ class UpdateOrderRequest extends FormRequest
             'qty' => ['sometimes', 'integer'],
             'price' => ['sometimes', 'numeric'],
             'paid' => ['sometimes', 'boolean'],
-            'note' => ['sometimes', 'string', 'max:255'],
-            'meta' => ['sometimes', 'string'],
-            'due_at' => ['sometimes', 'string'],
+            'note' => ['sometimes', 'string'],
+            'meta' => ['sometimes', 'string', 'json'],
+            'due_at' => ['sometimes', 'string', 'date'],
             'order_number' => ['sometimes', 'string', 'max:255', Rule::unique('shop_orders')->ignore($this->route('shop_order'))],
             'owner_id' => ['sometimes', 'integer', 'exists:owners,id'],
         ];
@@ -781,6 +775,9 @@ class Order extends Model
     {
         return [
             'password' => 'hashed',
+            'qty' => 'integer',
+            'price' => 'float',
+            'paid' => 'boolean',
         ];
     }
 
@@ -858,7 +855,7 @@ class OrderFactory extends Factory
             'price' => fake()->randomFloat(2, 0, 999),
             'paid' => fake()->boolean(),
             'note' => fake()->paragraphs(2, true),
-            'meta' => [],
+            'meta' => '[]',
             'due_at' => fake()->dateTime(),
             'order_number' => fake()->word(),
             'owner_id' => \App\Models\Shop\Owner::factory(),
@@ -1004,7 +1001,7 @@ class OrderSeeder extends Seeder
             DB.column<Order>().key('email'),
             DB.column<Order>().key('qty').label('Qty'),
             DB.column<Order>().key('price').label('Price'),
-            DB.column<Order>().key('paid').label('Paid').tag('definition'),
+            DB.column<Order>().key('paid').label('Paid').tag('definition').tagKey('yesNo'),
             DB.column<Order>().key('note').label('Note'),
             DB.column<Order>().key('meta').label('Meta'),
             DB.column<Order>().key('due_at').label('Due At'),
@@ -1099,7 +1096,7 @@ class OrderSeeder extends Seeder
                 FB.inputNumber().key('price').label('Price'),
                 FB.toggleSwitch().key('paid').label('Paid'),
                 FB.textarea().key('note').label('Note'),
-                FB.inputText().key('meta').label('Meta'),
+                FB.textarea().key('meta').label('Meta'),
                 FB.inputText().key('due_at').label('Due At').inputType('datetime-local'),
                 FB.inputText().key('order_number').label('Order Number'),
                 FB.select().key('owner_id').label('Owner').remoteSearch(shopOrders.shop_owners.options.url()),

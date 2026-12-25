@@ -69,8 +69,14 @@ trait GeneratesDomainLayer
             $fieldProperties .= "\n    /**\n{$why}     * @var list<string>\n     */\n    protected \$hidden = [{$names}];\n";
         }
 
-        if ($this->hasField('password')) {
-            $fieldProperties .= "\n    /**\n     * @return array<string, string>\n     */\n    protected function casts(): array\n    {\n        return [\n            'password' => 'hashed',\n        ];\n    }\n";
+        $casts = collect($this->plainFields())
+            ->mapWithKeys(fn (array $field): array => [$field['name'] => $this->castOf($field)])
+            ->filter()
+            ->map(fn (string $cast, string $name): string => "            '{$name}' => '{$cast}',")
+            ->implode("\n");
+
+        if ($casts !== '') {
+            $fieldProperties .= "\n    /**\n     * @return array<string, string>\n     */\n    protected function casts(): array\n    {\n        return [\n{$casts}\n        ];\n    }\n";
         }
 
         $stub = "<?php\n\nnamespace {$this->modelNamespace()};\n\n"
@@ -92,6 +98,33 @@ trait GeneratesDomainLayer
         $this->writeFile($path, $stub);
         $this->step("  ✓ Model: <info>app/Models/{$this->domainPath}.php</info>");
         $this->step($this->fromMigration ? '  ✓ Factory created (migration already exists)' : '  ✓ Migration + Factory created');
+    }
+
+    /**
+     * Cast that gives a field the type its DTO and its form use. A json field stays the
+     * text the form edits, and a date the text its input reads back.
+     *
+     * @param  array{name: string, type: string, nullable?: bool, hasDefault?: bool, wide?: bool}  $field
+     */
+    private function castOf(array $field): ?string
+    {
+        if ($field['name'] === 'password') {
+            return 'hashed';
+        }
+
+        // The related model decides what a key is.
+        if (isset($this->foreignKeys[$field['name']])) {
+            return null;
+        }
+
+        return match ($field['type']) {
+            'boolean' => 'boolean',
+            'integer', 'bigInteger' => 'integer',
+            'float' => 'float',
+            // A wide decimal and an unsigned BIGINT can exceed a PHP number: no cast, no rounding.
+            'decimal' => ($field['wide'] ?? false) ? null : 'float',
+            default => null,
+        };
     }
 
     private function populateMigration(): void
@@ -173,10 +206,10 @@ trait GeneratesDomainLayer
         $path = "{$this->domainBasePath()}/DTOs/{$this->dn}DTO.php";
         $namespace = $this->domainClassNamespace('DTOs');
 
-        $params = collect($this->fields)->map(fn ($f) => "        public {$this->phpType($f['type'])} \${$f['name']},")->implode("\n");
+        $params = collect($this->fields)->map(fn ($f) => '        public '.($this->isNullable($f) ? '?' : '')."{$this->phpType($f['type'])} \${$f['name']},")->implode("\n");
         $from = collect($this->fields)->map(fn ($f) => "            {$f['name']}: ".($f['type'] === 'media'
             ? "array_key_exists('{$f['name']}', \$data) ? (\$data['{$f['name']}'] ?? []) : null,"
-            : "\$data['{$f['name']}'],"))->implode("\n");
+            : "\$data['{$f['name']}']".($this->isNullable($f) ? ' ?? null,' : ',')))->implode("\n");
         $to = collect($this->columnFields())->map(fn ($f) => "            '{$f['name']}' => \$this->{$f['name']},")->implode("\n");
 
         $uploadImport = $this->fieldsOfType('media') === [] ? '' : "\nuse Illuminate\\Http\\UploadedFile;";
@@ -304,20 +337,17 @@ KEEP.($ev ? "\n" : '') : '';
             ! $ev => '',
             $this->fieldsOfType('translatable') === [] => <<<'TRACK'
 
-        $changedFields = array_keys(array_filter(
-            $data,
-            fn ($value, $key) => $model->getAttribute($key) !== $value,
-            ARRAY_FILTER_USE_BOTH,
-        ));
+        $changedFields = array_keys($model->fill($data)->getDirty());
 TRACK,
             // An empty text is stored but not returned by getTranslations(), so it is compared as ''.
             default => <<<'TRACK'
 
+        $filled = (clone $model)->fill($data);
         $changedFields = array_keys(array_filter(
             $data,
             fn ($value, $key) => $model->isTranslatableAttribute($key)
                 ? array_diff_assoc(array_map(strval(...), $value), $model->getTranslations($key) + array_fill_keys(array_keys($value), '')) !== []
-                : $model->getAttribute($key) !== $value,
+                : $filled->isDirty($key),
             ARRAY_FILTER_USE_BOTH,
         ));
 TRACK,
@@ -448,8 +478,9 @@ class {$this->dn}Updated
 PHP);
 
         $idType = $this->idType === 'id' ? 'int' : 'int|string';
+        $emailType = collect($this->fields)->contains(fn (array $field): bool => $field['name'] === 'email' && $this->isNullable($field)) ? '?string' : 'string';
         $deletedEventArgs = $this->hasField('email')
-            ? "        public readonly {$idType} \${$v}Id,\n        public readonly string \${$v}Email,\n        public readonly int|string|null \$performedBy = null,"
+            ? "        public readonly {$idType} \${$v}Id,\n        public readonly {$emailType} \${$v}Email,\n        public readonly int|string|null \$performedBy = null,"
             : "        public readonly {$idType} \${$v}Id,\n        public readonly int|string|null \$performedBy = null,";
 
         $this->putFile("{$dir}/{$this->dn}Deleted.php", <<<PHP
@@ -496,10 +527,10 @@ PHP);
 namespace {$namespace};
 
 use {$eventsNamespace}\\{$this->dn}{$event};
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Support\Facades\Log;
 
-class Log{$this->dn}{$event} implements ShouldQueue
+class Log{$this->dn}{$event} implements ShouldQueueAfterCommit
 {
     public function handle({$this->dn}{$event} \$event): void
     {

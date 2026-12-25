@@ -92,7 +92,10 @@
                         ? `<span class="text-red-600 dark:text-red-400">${formatted}</span>`
                         : `<span>${formatted}</span>`;
                 }),
-            DB.column<ApiToken>().label('sk-common.created_at').key('created_at'),
+            DB.column<ApiToken>()
+                .label('sk-common.created_at')
+                .key('created_at')
+                .render((row, escape) => escape(formatDate(row.created_at))),
         )
         .addActions(
             DB.action<ApiToken>()

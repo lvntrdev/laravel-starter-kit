@@ -250,7 +250,7 @@
           <h1 class="text-2xl font-bold tracking-tight text-surface-900 dark:text-surface-0">
             Welcome, {{ user?.first_name || 'Admin' }}
           </h1>
-          <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
+          <p class="mt-1 text-sm text-surface-600 dark:text-surface-400">
             <template v-if="currentDate">
               {{ currentDate }} —
             </template>here's today's summary.

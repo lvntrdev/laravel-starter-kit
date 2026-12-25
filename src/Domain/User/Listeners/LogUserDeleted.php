@@ -2,7 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\User\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Lvntr\StarterKit\Domain\User\Events\UserDeleted;
 
 /**
@@ -17,7 +17,7 @@ use Lvntr\StarterKit\Domain\User\Events\UserDeleted;
  *
  * `tries = 1`: see the Role listeners — avoid duplicate audit rows on retry.
  */
-class LogUserDeleted implements ShouldQueue
+class LogUserDeleted implements ShouldQueueAfterCommit
 {
     public int $tries = 1;
 

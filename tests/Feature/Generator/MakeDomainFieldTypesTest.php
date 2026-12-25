@@ -17,8 +17,10 @@
 */
 
 use App\Domain\SkGenField\Post\Events\PostUpdated;
+use App\Domain\SkGenTyped\Events\SkGenTypedUpdated;
 use App\Models\SkGenArticle;
 use App\Models\SkGenField\Post;
+use App\Models\SkGenTyped;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
@@ -573,6 +575,96 @@ it('allows the same names on plain fields', function () {
 });
 
 // ── Plain fields ───────────────────────────────────────────────────────────
+
+it('gives plain fields the type the form and the API use', function () {
+    gftModule(gftArgs([
+        'name' => 'SkGenTyped',
+        '--fields' => 'body:text,active:boolean,price:decimal,qty:integer,meta:json,due_at:dateTime',
+        '--relations' => null,
+    ]));
+    $uri = '/sk_gen_typeds';
+    $data = ['body' => str_repeat('long ', 200), 'active' => true, 'price' => '25.50', 'qty' => '3', 'meta' => '{"a":1}', 'due_at' => '2026-01-02 10:00:00'];
+
+    $id = $this->postJson('/api'.$uri, $data)->assertCreated()->json('data.id');
+    // The toggle of the form is only on for a real true.
+    $record = $this->getJson("{$uri}/{$id}/data")->assertOk()->json('data.sk_gen_typed');
+    expect($record)->toMatchArray(['active' => true, 'price' => 25.5, 'qty' => 3, 'meta' => '{"a":1}']);
+
+    Event::fake([SkGenTypedUpdated::class]);
+    $this->from("{$uri}?page=2")->put("{$uri}/{$id}", array_intersect_key($record, $data))->assertRedirect("{$uri}?page=2")->assertSessionHasNoErrors();
+    Event::assertNotDispatched(SkGenTypedUpdated::class);
+
+    $this->putJson("/api{$uri}/{$id}", ['active' => false, 'price' => 26])->assertOk();
+    Event::assertDispatched(SkGenTypedUpdated::class, fn (SkGenTypedUpdated $event) => $event->changedFields === ['active', 'price']);
+
+    $this->putJson("/api{$uri}/{$id}", ['meta' => '{broken', 'due_at' => 'soon'])->assertJsonValidationErrors(['meta', 'due_at']);
+    expect(SkGenTyped::factory()->create()->fresh()->meta)->toBe('[]');
+});
+
+it('accepts an empty value for a nullable column of an existing table', function () {
+    Schema::create('sk_gen_sparses', function (Blueprint $table) {
+        $table->id();
+        $table->string('title');
+        $table->string('email')->nullable();
+        $table->integer('qty')->nullable();
+        $table->boolean('active')->nullable();
+        $table->timestamps();
+    });
+    $dir = gftModule(gftArgs(['name' => 'SkGenSparse', '--fields' => null, '--id-type' => null, '--from-table' => 'sk_gen_sparses', '--relations' => null]));
+    $uri = '/sk_gen_sparses';
+    $empty = ['email' => null, 'qty' => null, 'active' => null];
+    $row = fn (int $id): array => (array) DB::table('sk_gen_sparses')->select('title', 'email', 'qty', 'active')->find($id);
+
+    $id = $this->postJson('/api'.$uri, ['title' => 'Api'])->assertCreated()->json('data.id');
+    $this->putJson("/api{$uri}/{$id}", ['title' => 'Renamed'])->assertOk();
+    expect($row($id))->toBe(['title' => 'Renamed'] + $empty);
+
+    $this->put("{$uri}/{$id}", ['title' => 'Filled', 'email' => 'a@b.test', 'qty' => '0', 'active' => '0'])->assertSessionHasNoErrors();
+    expect($row($id))->toBe(['title' => 'Filled', 'email' => 'a@b.test', 'qty' => 0, 'active' => 0]);
+
+    // A form without the field must not empty the column.
+    $this->put("{$uri}/{$id}", ['title' => 'Partial'])->assertSessionHasErrors(['email', 'qty', 'active']);
+    $this->put("{$uri}/{$id}", ['title' => 'Cleared'] + $empty)->assertSessionHasNoErrors();
+    expect($row($id))->toBe(['title' => 'Cleared'] + $empty);
+    $this->putJson("/api{$uri}/{$id}", ['title' => null])->assertJsonValidationErrors('title');
+
+    $this->deleteJson("/api{$uri}/{$id}")->assertSuccessful(); // its event carries the empty email
+
+    expect(file_get_contents($dir.'/resources/js/types/sk_gen_sparse.ts'))->toContain('title: string;')->toContain('qty: number | null;')
+        ->and(file_get_contents($dir.'/resources/js/pages/Admin/SkGenSparses/components/SkGenSparseForm.vue'))->toMatch("/key\('qty'\).*\.optional\(\)/")->not->toMatch("/key\('title'\).*\.optional\(\)/");
+});
+
+it('reads nullable columns from an existing migration', function () {
+    $dir = bootGeneratorTree();
+    file_put_contents($dir.'/database/migrations/2026_01_01_000000_create_sk_gen_sparse_reads_table.php', <<<'PHP'
+<?php
+$table->id();
+$table->string('plain')->default('a;b');
+$table->string('noted')->comment("it's; empty")->nullable();
+$table->string('kept')->nullable(false);
+$table->string('hinted')->comment('Use ->nullable() to make this optional');
+$table->string('state')->nullable()->default('draft');
+$table->decimal('rate', 30, 10);
+$table->decimal(
+    'weight',
+    30,
+    10,
+);
+$table->decimal('price', 8, 2);
+$table->unsignedBigInteger('serial');
+$table->foreignId('agent_id')
+    ->nullable()
+    ->constrained();
+$table->timestamps();
+PHP);
+
+    expect(Artisan::call('make:sk-domain', gftArgs(['name' => 'SkGenSparseRead', '--fields' => null, '--from-migration' => 'create_sk_gen_sparse_reads', '--relations' => 'belongsTo:Agent'])))->toBe(0)
+        ->and(file_get_contents($dir.'/app/Domain/SkGenSparseRead/DTOs/SkGenSparseReadDTO.php'))
+        ->toContain('public string $plain')->toContain('public ?string $noted')->toContain('public string $kept')->toContain('public ?int $agent_id')->toContain('public string $hinted')
+        ->and(file_get_contents($dir.'/app/Models/SkGenSparseRead.php'))->toContain("'price' => 'float'")->not->toContain("'rate' => 'float'")->toContain("'weight'")->not->toContain("'weight' => 'float'")->not->toContain("'serial' => 'integer'")
+        ->and(file_get_contents($dir.'/app/Http/Requests/Admin/SkGenSparseRead/StoreSkGenSparseReadRequest.php'))->toContain("'agent_id' => ['nullable', 'integer', 'exists:agents,id']")
+        ->toContain("'state' => ['present', 'nullable', 'string', 'max:255']")->toContain("'noted' => ['nullable', 'string', 'max:255']");
+});
 
 /*
  * The fixture holds the output from before the two types existed. After a

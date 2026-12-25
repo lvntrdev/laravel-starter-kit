@@ -162,7 +162,9 @@ class SyncDefinitionsAction extends BaseAction
     }
 
     /**
-     * Soft-delete the system rows whose key or value left the array.
+     * Soft-delete the system rows whose key or value left the array, and the
+     * languages that did. A language added in the panel is not in the array
+     * either; those rows carry `customized_at` and stay.
      *
      * @param  array<string, list<array<int, mixed>>>  $system
      */
@@ -171,10 +173,20 @@ class SyncDefinitionsAction extends BaseAction
         DefinitionRows::whereSystem(Definition::query())->whereNotIn('key', array_keys($system))->delete();
 
         foreach ($system as $key => $items) {
-            DefinitionRows::whereSystem(Definition::query())
-                ->where('key', $key)
-                ->whereNotIn('value', array_map(static fn (array $item): string => (string) $item[0], $items))
-                ->delete();
+            $languages = [];
+
+            foreach ($items as $item) {
+                $languages[(string) $item[0]][] = $item[3] ?? 'en';
+            }
+
+            $rows = static fn () => DefinitionRows::whereSystem(Definition::query())->where('key', $key);
+
+            // Array keys turn "1" into 1; PostgreSQL compares strictly.
+            $rows()->whereNotIn('value', array_map(strval(...), array_keys($languages)))->delete();
+
+            foreach ($languages as $value => $kept) {
+                $rows()->where('value', (string) $value)->whereNotIn('lang', $kept)->whereNull('customized_at')->delete();
+            }
         }
     }
 }

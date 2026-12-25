@@ -163,7 +163,9 @@ php artisan make:sk-domain Article --with=policy,factory,seeder,test,relations -
 
 The select reads `{resource}.customers.options`, which needs the related resource's own permission (`customers.read`), so generate that module with `--with-permissions`; without the permission the select is refused. Generate the related module and run its migration first: the command then finds its key type, its table and the column that names a record (`name`, `title`, `label`, `email` or `code`). Without one the select shows ids, and a `TODO` in the controller marks the place to change. For `belongsTo:User` the select lists only the users the Users table would show; the request still accepts the id of any existing user, so add your own rule if that matters. With `--from-table` or `--from-migration` the column is used only if it already exists. A factory generated with `--with=factory` creates the related record too; the command warns when that model has no factory that fills its columns.
 
-`morphTo` adds a nullable `{name}_type` / `{name}_id` pair. Forms and requests never ask for it, because the type is a class name; set it in your code: `$comment->commentable()->associate($post)->save()`.
+For a model in a sub-namespace write its path: `belongsTo:School/Student` uses `App\Models\School\Student` and the column `student_id`.
+
+`morphTo` adds a nullable `{name}_type` / `{name}_id` pair. Both are text, so the target can have an integer, UUID or ULID key. Forms and requests never ask for it, because the type is a class name; set it in your code: `$comment->commentable()->associate($post)->save()`.
 
 A field named `password` gets a password input and a confirmation, is stored hashed, and is left unchanged when an edit sends it empty.
 

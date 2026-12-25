@@ -6,6 +6,7 @@
     import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
     import SkCard from '@lvntr/components/ui/SkCard.vue';
     import adminSettings from '@/routes/settings';
+    import { useCan } from '@/composables/useCan';
     import { useConfirm } from '@/composables/useConfirm';
     import { trans } from 'laravel-vue-i18n';
     import SocialLoginForm, { type SocialLoginSettings } from './SocialLoginForm.vue';
@@ -59,6 +60,10 @@
      * never re-derives defaults). The single footer submits everything at once.
      */
     const { confirmAction } = useConfirm();
+    // Switching two-factor off erases it for every user; the server takes that
+    // only from a system_admin.
+    const { hasRole } = useCan();
+    const twoFactorLocked = computed(() => props.authSettings.two_factor && !hasRole('system_admin'));
     const authFormRef = ref<InstanceType<typeof SkForm>>();
 
     const authFormConfig = computed(() =>
@@ -99,7 +104,10 @@
                             .key('two_factor')
                             .label('sk-setting.auth.two_factor_label')
                             .icon('pi pi-key')
-                            .description('sk-setting.auth.two_factor_hint'),
+                            .description(
+                                twoFactorLocked.value ? 'sk-setting.auth.two_factor_locked_hint' : 'sk-setting.auth.two_factor_hint',
+                            )
+                            .disabled(() => twoFactorLocked.value),
                         // Without the contract on the user model the switch would do nothing.
                         ...(props.authSettings.passkeys_supported
                             ? [

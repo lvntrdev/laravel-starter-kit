@@ -70,10 +70,10 @@ Kullanıcı yönetimi hem admin paneli hem de API tarafında rol hiyerarşisini 
 - `system_admin` tüm rolleri atayabilir
 - `system_admin` olmayan kullanıcılar sadece kendi seviyelerindeki veya daha alt seviyedeki rolleri görür
 - direct permission sahibi olup hiç rolü olmayan kullanıcılar en düşük seviye kabul edilir ve admin user akışında rol atayamaz
-- `UpdateUserRequest::authorize()`, kullanıcıda `users.update` olsa bile daha düşük seviyedeki bir aktörün daha üst seviyedeki hedefi düzenlemesini engeller; aktörde olmayan bir izni taşıyan hedef de reddedilir
+- `UpdateUserRequest::authorize()`, kullanıcıda `users.update` olsa bile daha düşük seviyedeki bir aktörün daha üst seviyedeki hedefi düzenlemesini engeller; aktörde olmayan bir izni taşıyan hedef de reddedilir. Tekil ve toplu kullanıcı silme de aynı kurala uyar
 - `UserDatatableQuery` (hem admin kullanıcı listesi hem de `GET /api/v1/users` tarafından kullanılır), minimum rol `sort_order`'ı aktörünkinden düşük olan kullanıcıları gizler — yani `users.read` izni olan ama `system_admin` olmayan bir API tüketicisi üst-rank kullanıcıları enumerate edemez
 - `Admin/RoleController::data` (`edit`'in JSON kardeşi), `Admin/RoleController::edit` ve `destroy` aynı `CanManageRoleQuery` kontrolünü çalıştırır — alt-rank bir admin, prefetch endpoint'i üzerinden de üst-rank rol JSON'unu okuyamaz
-- sistem rolleri (`RoleEnum`) silinemez ve adları değiştirilemez; görünen ad, renk ve izinleri düzenlenebilir
+- sistem rolleri (`RoleEnum`) silinemez ve adları değiştirilemez; görünen ad, renk ve izinleri düzenlenebilir. İşlemi yapanda olmayan bir izni taşıyan rol için de aynısı geçerlidir; o izin rolde kalır
 - yeni rol en alt seviyeye eklenir; oluşturan kişi zaten o seviyedeyse bir altına yerleşir, böylece oluşturduğu rolü her zaman yönetebilir
 
 Hiyerarşi, kullanıcı taklidini de sınırlar (opt-in, varsayılan kapalı): operatör yalnızca en yüksek rolünün kesinlikle altındaki ve kendisinde olmayan bir izin taşımayan kullanıcılar olarak giriş yapabilir, `system_admin` olarak asla. Bkz. `docs/impersonation.md`.

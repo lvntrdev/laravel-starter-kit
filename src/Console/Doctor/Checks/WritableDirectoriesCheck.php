@@ -39,7 +39,7 @@ class WritableDirectoriesCheck implements DoctorCheck
         foreach ($this->directories as $dir) {
             $fullPath = $basePath.'/'.$dir;
 
-            if (is_dir($fullPath) && ! is_writable($fullPath)) {
+            if (! is_dir($fullPath) || ! is_writable($fullPath)) {
                 $notWritable[] = $dir;
             }
         }

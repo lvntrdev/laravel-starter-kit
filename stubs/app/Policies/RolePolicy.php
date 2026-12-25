@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Domain\Role\Queries\CanManageRoleQuery;
+use App\Domain\Role\Queries\HoldsRolePermissionsQuery;
 use App\Models\Role;
 use App\Models\User;
 
@@ -38,7 +39,9 @@ class RolePolicy
 
     public function delete(User $actor, Role $role): bool
     {
-        return $actor->can('roles.delete') && $this->outranks($actor, $role);
+        return $actor->can('roles.delete')
+            && $this->outranks($actor, $role)
+            && app(HoldsRolePermissionsQuery::class)->check($actor, $role);
     }
 
     /**

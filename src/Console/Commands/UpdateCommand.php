@@ -810,6 +810,7 @@ class UpdateCommand extends Command
 
         // Optional: inform user about vendor-resident paths still in app/
         $this->printVendorResidentNotice();
+        $this->printEjectedDriftNotice();
 
         // Summary
         $this->newLine();

@@ -45,9 +45,9 @@ Admin modülü şu route'ları sunar:
 
 - `settings.index`
 - `settings.update.general`
-- `settings.update.auth`
-- `settings.update.mail`
-- `settings.update.storage` — kısmi güncelleme: yalnız gönderilen anahtarlar yazılır (boş bir secret kayıtlı olanı korur). Depolama sekmesi her sağlayıcının bilgilerini ayrı kaydeder ve bir diski yalnız `{ media_disk }` göndererek aktif eder; kayıt, sonuçtaki değerlere (gönderilen alanlar kayıtlı olanların üzerine) göre değerlendirilir: bir bulut diski bucket, anahtar ve secret (artı sağlayıcısının gerektirdiği bölge ve/veya endpoint) olmadan aktif edilemez, aktif diskin bucket ya da anahtarı temizlenemez ve bir depolama taşıması aktifken kullandığı diskin bucket, endpoint, bölge ya da anahtarı değiştirilemez.
+- `settings.update.auth` — `two_factor` değerini kapatmak `system_admin` rolü ister; bu işlem iki adımlı girişi bütün kullanıcılardan siler
+- `settings.update.mail` — `system_admin` rolü ister; `settings.update` izni olan diğer kullanıcılar formu salt okunur görür
+- `settings.update.storage` — kısmi güncelleme: yalnız gönderilen anahtarlar yazılır (boş bir secret kayıtlı olanı korur). Depolama sekmesi her sağlayıcının bilgilerini ayrı kaydeder ve bir diski yalnız `{ media_disk }` göndererek aktif eder; kayıt, sonuçtaki değerlere (gönderilen alanlar kayıtlı olanların üzerine) göre değerlendirilir: bir bulut diski bucket, anahtar ve secret (artı sağlayıcısının gerektirdiği bölge ve/veya endpoint) olmadan aktif edilemez, aktif diskin bucket ya da anahtarı temizlenemez ve bir depolama taşıması aktifken kullandığı diskin bucket, endpoint, bölge ya da anahtarı değiştirilemez. `media_disk` dışındaki her anahtar `system_admin` rolü ve yeni onaylanmış şifre ister; `settings.update` izni olan diğer kullanıcılar sağlayıcı formlarını salt okunur görür.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
 - `settings.update.postman` — `PUT /settings/postman`

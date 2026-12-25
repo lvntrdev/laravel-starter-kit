@@ -4,6 +4,7 @@ namespace App\Domain\Auth\Actions;
 
 use App\Domain\Auth\DTOs\LoginDTO;
 use App\Models\User;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -41,7 +42,10 @@ class LoginUserAction extends BaseAction
      */
     public function execute(LoginDTO $dto): ?array
     {
-        if (! Auth::attempt($dto->credentials())) {
+        // Not attempt(): that is a full sign-in. It would record a login before the
+        // checks below, and the logout after it would end the user's remembered
+        // browser sessions.
+        if (! Auth::once($dto->credentials())) {
             return null;
         }
 
@@ -51,14 +55,14 @@ class LoginUserAction extends BaseAction
         // Block non-active accounts (inactive, banned) — the credential check
         // must not be enough to obtain a token if the account is disabled.
         if ($user->status !== 'active') {
-            Auth::logout();
+            Auth::forgetUser();
 
             return null;
         }
 
         // Email verification gate.
         if (Features::enabled(Features::emailVerification()) && ! $user->hasVerifiedEmail()) {
-            Auth::logout();
+            Auth::forgetUser();
 
             return [
                 'kind' => 'requires_verification',
@@ -72,19 +76,24 @@ class LoginUserAction extends BaseAction
         if ($this->requiresTwoFactor($user)) {
             $challenge = (string) Str::uuid();
 
+            // Two keys, so an app that updated only one of the two actions keeps its
+            // API sign-in. Written first and kept longer: it outlives the user id.
             Cache::put(
-                $this->challengeKey($challenge),
-                $user->getKey(),
-                self::TWO_FACTOR_CHALLENGE_TTL,
+                self::challengeKey($challenge).':password',
+                self::passwordFingerprint($user),
+                self::TWO_FACTOR_CHALLENGE_TTL + 60,
             );
+            Cache::put(self::challengeKey($challenge), $user->getKey(), self::TWO_FACTOR_CHALLENGE_TTL);
 
-            Auth::logout();
+            Auth::forgetUser();
 
             return [
                 'kind' => 'requires_two_factor',
                 'challenge' => $challenge,
             ];
         }
+
+        event(new Login(Auth::getDefaultDriver(), $user, false));
 
         $token = $user->createToken('auth-token')->accessToken;
 
@@ -98,6 +107,15 @@ class LoginUserAction extends BaseAction
     public static function challengeKey(string $challenge): string
     {
         return "api:2fa_challenge:{$challenge}";
+    }
+
+    /**
+     * Binds a challenge to the password it was issued for, so a password change
+     * ends it. Keyed: the cache never holds the password hash itself.
+     */
+    public static function passwordFingerprint(User $user): string
+    {
+        return hash_hmac('sha256', (string) $user->getAuthPassword(), (string) config('app.key'));
     }
 
     /**

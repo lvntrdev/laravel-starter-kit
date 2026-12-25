@@ -106,6 +106,10 @@
     color: var(--p-surface-500);
 }
 
+:root.dark .admin-header__user-role {
+    color: var(--p-surface-400);
+}
+
 .admin-header__avatar {
     @apply size-9 rounded-[5px] object-cover ring-2;
     --tw-ring-color: var(--p-surface-200);
@@ -117,7 +121,7 @@
 
 .admin-header__avatar-placeholder {
     @apply flex size-9 items-center justify-center rounded-[5px] text-sm font-semibold text-white;
-    background: var(--p-primary-color);
+    background: var(--p-primary-700);
 }
 
 .admin-header__tag {

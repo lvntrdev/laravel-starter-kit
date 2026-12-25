@@ -122,3 +122,29 @@ test('env:sync eksik key yokken .env.example dosyasını değiştirmez', functio
 
     expect($after)->toBe($before);
 });
+
+test('env:sync bağlantı adresindeki şifreyi .env.example dosyasına yazmaz', function () {
+    envSyncFixture(
+        env: "APP_NAME=Test\n"
+            ."DATABASE_URL=mysql://app:hunter2@db.test:3306/app\n"
+            ."REDIS_URL=\"rediss://:hunter2@cache.test:6379\"\n"
+            ."SENTRY_LARAVEL_DSN=https://hunter2@sentry.test/1\n"
+            ."REPORT_URL=pgsql://db.test/app?user=app&password=hunter2\n"
+            ."LOG_SLACK_WEBHOOK_URL=https://hooks.test/services/hunter2\n"
+            ."SMTP_PASS=hunter2\n"
+            ."FTP_PWD=hunter2\n"
+            ."ASSET_URL=https://cdn.test/assets\n"
+            ."STARTER_KIT_PASSPORT_REFRESH=false\n",
+        example: "APP_NAME=Test\n",
+    );
+
+    Artisan::call('env:sync');
+
+    $content = file_get_contents(base_path('.env.example'));
+
+    expect($content)->not->toContain('hunter2')
+        ->and($content)->toContain("DATABASE_URL=\n")
+        ->and($content)->toContain("REDIS_URL=\n")
+        ->and($content)->toContain('ASSET_URL=https://cdn.test/assets')
+        ->and($content)->toContain('STARTER_KIT_PASSPORT_REFRESH=false');
+});

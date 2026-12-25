@@ -196,9 +196,12 @@ trait AsksDomainQuestions
         // Extract columns — skip system columns
         $skipColumns = ['id', 'created_at', 'updated_at', 'deleted_at'];
 
+        // The rest of the statement; a `;` inside a quoted default or comment does not end it.
+        $rest = '((?:\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*"|[^;\'"])*+)';
+
         // Match patterns like: $table->string('name'), $table->integer('age')->nullable(), etc.
         preg_match_all(
-            '/\$table->(\w+)\s*\(\s*[\'"](\w+)[\'"]/',
+            '/\$table->(\w+)\s*\(\s*[\'"](\w+)[\'"]'.$rest.'/',
             $content,
             $matches,
             PREG_SET_ORDER,
@@ -230,7 +233,7 @@ trait AsksDomainQuestions
             $type = $this->blueprintMethodToFieldType($method);
 
             if ($type !== null) {
-                $this->fields[] = ['name' => $column, 'type' => $type];
+                $this->fields[] = ['name' => $column, 'type' => $type, ...$this->readModifiers($match[3])];
             }
         }
 
@@ -243,13 +246,13 @@ trait AsksDomainQuestions
 
         // Handle foreign keys separately — detect $table->foreignId('xxx'), foreignUuid and foreignUlid
         preg_match_all(
-            '/\$table->(foreignId|foreignUuid|foreignUlid)\s*\(\s*[\'"](\w+)[\'"]/',
+            '/\$table->(foreignId|foreignUuid|foreignUlid)\s*\(\s*[\'"](\w+)[\'"]'.$rest.'/',
             $content,
             $foreignMatches,
             PREG_SET_ORDER,
         );
 
-        foreach ($foreignMatches as [, $method, $foreignColumn]) {
+        foreach ($foreignMatches as [, $method, $foreignColumn, $modifiers]) {
             // A primary key shared with another table.
             if ($foreignColumn === 'id') {
                 $this->idType = ['foreignId' => 'id', 'foreignUuid' => 'uuid', 'foreignUlid' => 'ulid'][$method];
@@ -261,7 +264,11 @@ trait AsksDomainQuestions
             $this->importedKeyMethods[$foreignColumn] = $method;
 
             if (! collect($this->fields)->contains('name', $foreignColumn)) {
-                $this->fields[] = ['name' => $foreignColumn, 'type' => $method === 'foreignId' ? 'unsignedBigInteger' : 'string'];
+                $this->fields[] = [
+                    'name' => $foreignColumn,
+                    'type' => $method === 'foreignId' ? 'unsignedBigInteger' : 'string',
+                    ...$this->readModifiers($modifiers),
+                ];
             }
         }
 
@@ -350,7 +357,14 @@ trait AsksDomainQuestions
                 continue;
             }
 
-            $this->fields[] = ['name' => $name, 'type' => $type];
+            $this->fields[] = [
+                'name' => $name,
+                'type' => $type,
+                'nullable' => $column['nullable'],
+                // MariaDB and PostgreSQL report "no default" as the text NULL.
+                'hasDefault' => preg_match('/^(?!null\b)/i', $column['default'] ?? 'null') === 1,
+                'wide' => $this->isWideDecimal($column['type']),
+            ];
         }
 
         $this->warnAboutSecretColumns();
@@ -371,6 +385,29 @@ trait AsksDomainQuestions
         );
 
         return true;
+    }
+
+    /**
+     * What the rest of a column's statement in a migration says about it. Quoted text is
+     * emptied first: a comment may name a method.
+     *
+     * @return array{nullable: bool, hasDefault: bool, wide: bool}
+     */
+    private function readModifiers(string $modifiers): array
+    {
+        $code = (string) preg_replace('/\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*"/', "''", $modifiers);
+
+        return [
+            'nullable' => preg_match('/->nullable\(\s*(?:true\s*)?\)/', $code) === 1,
+            'hasDefault' => preg_match('/->(?:default\(\s*(?!null\s*\))|useCurrent\()/i', $code) === 1,
+            'wide' => $this->isWideDecimal('decimal('.ltrim($code, ", \r\n\t")),
+        ];
+    }
+
+    /** More digits than a float holds: the model must hand the value out as it is stored. */
+    private function isWideDecimal(string $type): bool
+    {
+        return preg_match('/^(?:decimal|numeric)\((\d+)/i', $type, $match) === 1 && (int) $match[1] > 15;
     }
 
     /**
@@ -651,23 +688,29 @@ trait AsksDomainQuestions
                     continue;
                 }
 
-                $related = Str::studly(trim($related));
+                if (! $this->isValidDomainName(trim($related))) {
+                    $this->warn("   Skipped: '{$related}' is not a model name.");
+
+                    continue;
+                }
+
+                $related = $this->relatedName($related);
 
                 // Circular dependency guard: A → B → A
-                if ($related === $this->dn) {
+                if (in_array($related, [$this->dn, $this->domainNamespace], true)) {
                     $this->error("   Skipped: circular self-reference ({$this->dn} → {$this->dn}) is not supported.");
 
                     continue;
                 }
 
-                $name = Str::snake($related);
+                $name = Str::snake(class_basename($related));
 
                 if ($type === 'hasMany') {
                     $name = Str::plural($name);
                 }
 
-                // Duplicate guard
-                $key = "{$type}:{$related}";
+                // Duplicate guard: Student and School/Student would give the same method.
+                $key = "{$type}:{$name}";
 
                 if (in_array($key, $seenRelated, true)) {
                     $this->warn("   Skipped: duplicate relation {$type} {$related}.");
@@ -739,15 +782,28 @@ trait AsksDomainQuestions
                 continue;
             }
 
-            $related = Str::studly($related);
+            if (! $this->isValidDomainName($related)) {
+                $this->warn("  ⚠  Skipped invalid relation '{$entry}' — '{$related}' is not a model name.");
 
-            if ($related === $this->dn) {
+                continue;
+            }
+
+            $related = $this->relatedName($related);
+
+            if (in_array($related, [$this->dn, $this->domainNamespace], true)) {
                 $this->warn("  ⚠  Skipped circular self-reference: {$this->dn} → {$this->dn}.");
 
                 continue;
             }
 
-            $key = "{$type}:{$related}";
+            $name = Str::snake(class_basename($related));
+
+            if ($type === 'hasMany') {
+                $name = Str::plural($name);
+            }
+
+            // Student and School/Student would give the same method.
+            $key = "{$type}:{$name}";
 
             if (in_array($key, $seenRelated, true)) {
                 $this->warn("  ⚠  Skipped duplicate relation: {$type} {$related}.");
@@ -757,16 +813,16 @@ trait AsksDomainQuestions
 
             $seenRelated[] = $key;
 
-            $name = Str::snake($related);
-
-            if ($type === 'hasMany') {
-                $name = Str::plural($name);
-            }
-
             $relations[] = ['type' => $type, 'related' => $related, 'name' => $name];
         }
 
         return $relations;
+    }
+
+    /** Name of a related model below App\Models: `student` gives Student, `school/student` gives School\Student. */
+    private function relatedName(string $raw): string
+    {
+        return implode('\\', array_map(Str::studly(...), preg_split('/[\/\\\\]+/', trim($raw)) ?: []));
     }
 
     /**

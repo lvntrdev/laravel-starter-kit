@@ -43,6 +43,9 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 - Yeni üretilen modüller `password` alanını artık tarayıcıya göndermez. Daha önce ürettiğiniz bir modülde modele `protected $hidden = ['password'];` ekleyin ve Admin Resource dosyasından `password` satırını silin.
 - Çoklu yüklemede bir dosya reddedilirse form artık nedenini gösterir.
 - Ertelenmiş silme kullanan çoklu dosya alanında tüm dosyaları silmek artık sunucuya ulaşıyor. Doğrulama kuralınız `null` kabul etmeli: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **`sk:update`, eject edilmiş dosyalardan paketinkinden farklı olanları listeler.** Bu dosyalardaki düzeltmeleri elle taşımanız gerekir.
+- **Süresi dolan CSV dışa aktarma dosyaları her uygulamada silinir.** `routes/console.php` dosyasına satır eklemeniz gerekmez; scheduler'ınız çalışıyor olmalı.
+- **Paket küçüldü.** Kendi frontend testlerini artık içermiyor.
 
 ### Düzeltildi
 
@@ -59,6 +62,20 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 - **Okuması ve ekran okuyucuyla kullanması daha kolay.** Pencereler başlığıyla okunuyor; formlarda seçilen öğelerin, bölüm açıklamalarının, ipuçlarının ve hata mesajlarının kontrastı arttı.
 - **Bakım modu artık günlüğü doldurmuyor.** Bakım sırasında geri çevrilen her API isteği hata olarak yazılıyordu. Diğer 503 hataları yazılmaya devam eder.
 - **Saatli tarih elle yazılabiliyor.** Tarih ve saat alanı olan formlarda (`FB.datePicker().showTime()`, 24 saat düzeni) elle yazılan değer kayboluyor, eski değer geri geliyordu. Yalnız takvimden seçmek işe yarıyordu.
+- **Üretilen modüller daha çok alan tipini doğru işliyor.** Uzun metinler artık 255 karakterle sınırlı değil, anahtarlar kayıtlı değerini gösteriyor, var olan bir tabloda boş kalabilen kolonlar isteğe bağlı kalıyor. İlişki iç içe bir modülü gösterebiliyor (`belongsTo:School/Student`). Daha önce ürettiğiniz modüller için bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **`remove:sk-domain` artık arkasında dosya bırakmıyor.** Policy, seeder, test, izin kaydı ve tip export'u da silinir.
+- **Yöneticiler API'yi kendi rolleriyle kullanabiliyor.** API token'ı ile gelen bir yönetici, rolünün izin verdiği işlemlerde reddediliyordu. `app/Models/User.php` dosyasını düzenlediyseniz bir satır ekleyin: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Eski webhook teslimatları her uygulamada silinir.** `routes/console.php` dosyasına satır eklemeniz artık gerekmez; scheduler'ınızın çalışıyor olması gerekir.
+- **`npm install`, kilit dosyası olmayan projede npm 10 ile çalışıyor.**
+- **Formlar, çok adımlı formlar ve Cmd+K bağlantıları alt dizinde çalışan uygulamada da çalışır** (örneğin `example.com/panel`).
+- **API'den giriş yapmak tarayıcıdaki "beni hatırla" oturumunu artık kapatmaz.**
+- **E-posta doğrulama kapalıyken panel sayfaları çalışır.** Paketten gelen bazı sayfalar yine de doğrulanmış e-posta istiyordu.
+- **Log dosyaları listesinde arama ve sıralama çalışır.**
+- **Oluşturulma tarihleri okunur biçimde gösterilir:** Kullanıcılar, API İstemcileri ve API Token'ları tabloları.
+- **Üretilen modüldeki evet/hayır sütunu değerini gösterir.** Daha önce ürettiğiniz modüller için: [UPGRADE.tr.md](UPGRADE.tr.md).
+- **`sk:doctor` daha doğru raporlar:** eksik klasörler, ortam değişkeninden gelen Passport anahtarları ve Redis adresleri.
+- **Tanım seeder'ından çıkardığınız dil listelerden de silinir.** Panelde düzenlenen veya eklenen kayıtlar kalır.
+- **Yazılar daha okunaklı:** Aura kenar çubuğunda ve karanlık modda menü, başlık, alt bilgi ve kırmızı butonlar.
 
 ### Güvenlik
 
@@ -66,19 +83,29 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 - **Yeni üretilen modüller `password` alanını hash'leyerek saklar.** Önceden düz metin olarak kaydediliyordu. `password` alanı olan bir modül ürettiyseniz elle düzeltin: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Giriş deneme sınırı artık görünmez karakterlerle aşılamıyor.** E-postaya böyle bir karakter eklemek, saldırgana aynı hesap için yeni deneme hakkı veriyordu. `FortifyServiceProvider.php` dosyasını düzenlediyseniz değişikliği elle uygulayın: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Giriş denemeleri yeniden sınırlı.** Varsayılan kurulumda giriş formunda ve iki adımlı doğrulama kodunda deneme sınırı yoktu. Paket güncellemesi bunu düzeltir.
-- **2FA kodu bekleyen giriş, şifre değişince sona erer.** Kullanıcı yeniden giriş yapar.
+- **2FA kodu bekleyen giriş, şifre değişince sona erer.** Kullanıcı yeniden giriş yapar. Bu, giriş formu için de API için de geçerlidir.
+- **Kimse kendisinden fazla izni olan bir rolü silemez, adını değiştiremez.** Rolün görünen adı, rengi ve yöneticinin kendisinde olan izinler düzenlenebilir. **Kurulu bir uygulamada bunu elle uygulamanız gerekebilir.** Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **CAPTCHA ve e-posta sınırları Laravel Octane altında da çalışıyor.** Birisi Sistem Sağlığı sayfasını açtıktan sonra devreden çıkabiliyorlardı.
+- **`env:sync` adreslerin içindeki şifreleri artık `.env.example` dosyasına kopyalamıyor.** `DATABASE_URL` gibi değerler için geçerlidir. Komutu daha önce çalıştırdıysanız dosyayı kontrol edin: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **`POST /oauth/token/refresh` varsayılan olarak kapalı.** Verdiği çerez, çıkıştan veya şifre sıfırlamadan sonra da çalışıyordu. Arayüzünüz bunu kullanıyorsa `PASSPORT_COOKIE_REFRESH=true` ayarlayın.
-- **Kimse kendinde olmayan yetkiyi veremez.** Bir yönetici, kendisinde olmayan izinleri taşıyan bir rolü artık atayamaz; böyle bir izni olan kullanıcıyı düzenleyemez ve onun yerine giriş yapamaz. Kullanıcılar tablosu bu kişileri ve rollerini göstermeye devam eder. **Kurulu bir uygulamada bunun bir bölümünü elle uygulamanız gerekir.** Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Kimse kendinde olmayan yetkiyi veremez.** Bir yönetici, kendisinde olmayan izinleri taşıyan bir rolü artık atayamaz; böyle bir izni olan kullanıcıyı düzenleyemez, silemez ve onun yerine giriş yapamaz. Kullanıcılar tablosu bu kişileri ve rollerini göstermeye devam eder. **Kurulu bir uygulamada bunun bir bölümünü elle uygulamanız gerekir.** Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Hedef kullanıcı yetki kazanınca kullanıcı taklidi sona erer.** Operatör, artık yerine geçemeyeceği bir hesapta kalamaz.
 - **SMTP sunucusu değişince şifre yeniden istenir.** Önceden kayıtlı şifre yeni sunucuya gönderiliyordu.
+- **Bulut disk ayarlarını yalnız sistem yöneticisi değiştirebilir,** şifre de yeniden istenir. `settings.update` izni olan diğer yöneticiler aktif diski seçmeye devam eder.
+- **E-posta ayarlarını yalnız sistem yöneticisi değiştirebilir, iki adımlı girişi herkes için yalnız o kapatabilir.** Önceden `settings.update` izni olan özel bir rol, ikisini birlikte kullanarak her hesaba girebiliyordu.
+- **`site:install` yöneticiyi rastgele bir şifreyle oluşturur** ve şifreyi ekrana yazar; önceden şifre sabitti.
 - **Tek bir adres saatlik e-posta sınırını artık tüketemez.** Şifre sıfırlama, kayıt ve doğrulama e-postaları, adres başına daha küçük bir sınırı paylaşır. `FortifyServiceProvider.php` dosyasını düzenlediyseniz bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **HTML temizleyici, yorumları ve `xmp`, `noembed`, `noframes` içindeki ham içeriği siler.** Bunların içinde çalışabilir kod geçebiliyordu.
 - **Kendi kaydettiğiniz dosya context'i yalnızca kendi adıyla kullanılır.** Model adının başka yazımları izin kontrolünüzü atlıyordu.
 - **Paylaşım bağlantısı oluşturmak için dosyayı okuma izni de gerekir.** Önceden güncelleme izni yetiyordu.
 - **`Component` adıyla üretilen modül izinleri kontrol eder.** Giriş yapmış herkese açıktı. Daha önce ürettiğiniz modüller için bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **`make:sk-domain` gizli kolonları saklar.** `--from-table` veya `--from-migration` ile `api_token` ve `remember_token` gibi kolonlar modüle alınmaz, modelde gizlenir. Model zaten varsa ve bunları gizlemiyorsa komut durur.
+- **Bir kullanıcının düzenleme sayfası yalnız onu kaydedebilecek kişiye açılır.** Cmd+K da aynı kurala uyar. Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Kullanıcılar tablosu Düzenle ve Sil butonlarını yalnız değiştirebileceğiniz kullanıcılarda gösterir.** Önceden buton görünüyor, kayıt reddediliyordu. Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 
 ## 2026-12-20 — v13.11.3
+
+_Bu sürüm yayımlanmadı. Değişiklikleri v13.12.0 ile gelir._
 
 ### Değişti
 

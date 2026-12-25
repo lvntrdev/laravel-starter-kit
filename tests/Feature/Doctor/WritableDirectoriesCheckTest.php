@@ -6,6 +6,7 @@
 |--------------------------------------------------------------------------
 */
 
+use Illuminate\Filesystem\Filesystem;
 use Lvntr\StarterKit\Console\Doctor\Checks\WritableDirectoriesCheck;
 use Lvntr\StarterKit\Console\Doctor\DoctorReport;
 use Lvntr\StarterKit\Console\Doctor\DoctorStatus;
@@ -64,4 +65,22 @@ test('yazılamayan dizin varsa fail döner', function () {
 test('report name doğru', function () {
     $check = new WritableDirectoriesCheck;
     expect($check->name())->toBe('Writable Directories');
+});
+
+test('eksik dizin de fail döner', function () {
+    $base = sys_get_temp_dir().'/sk_doctor_missing_'.uniqid();
+    mkdir($base.'/storage/logs', 0755, true);
+    $original = base_path();
+    app()->setBasePath($base);
+
+    try {
+        $report = (new WritableDirectoriesCheck)->run();
+    } finally {
+        app()->setBasePath($original);
+        (new Filesystem)->deleteDirectory($base);
+    }
+
+    expect($report->status)->toBe(DoctorStatus::Fail)
+        ->and($report->message)->toContain('storage/framework/views', 'bootstrap/cache')
+        ->not->toContain('storage/logs');
 });

@@ -2,6 +2,8 @@
 
 use Carbon\Carbon;
 use Illuminate\Auth\GenericUser;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Auth\User;
 
 it('resolves the display timezone in user, site, app, UTC order without leaking between users', function (): void {
     config([
@@ -117,4 +119,20 @@ it('returns null for null date helper inputs and empty API input', function (): 
     expect(format_date(null))->toBeNull()
         ->and(to_api_date(null))->toBeNull()
         ->and(to_api_date(''))->toBeNull();
+});
+
+it('reads a user loaded without the timezone column under strict models', function (): void {
+    config(['app.display_timezone' => 'Europe/Berlin', 'app.timezone' => 'UTC']);
+    Model::shouldBeStrict();
+
+    $row = fn (array $attributes): User => (new User)->newFromBuilder($attributes);
+
+    try {
+        expect(resolve_display_timezone($row(['id' => 401])))->toBe('Europe/Berlin')
+            // The narrow row must not decide for the full one.
+            ->and(resolve_display_timezone($row(['id' => 401, 'timezone' => 'Asia/Tokyo'])))->toBe('Asia/Tokyo')
+            ->and(resolve_display_timezone($row(['email' => 'x@example.test'])))->toBe('Europe/Berlin');
+    } finally {
+        Model::shouldBeStrict(false);
+    }
 });

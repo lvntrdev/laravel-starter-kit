@@ -50,3 +50,13 @@ test('cache store kendi bağlantısından test edilir', function () {
         ->and(RedisConnectionCheck::connectionsInUse(cache: true, session: false))->toBe(['cache', 'locks'])
         ->and(fn () => RedisConnectionCheck::probe('cache'))->toThrow(RuntimeException::class, 'TCP connection to Redis failed');
 });
+
+test('REDIS_URL, tls:// ve Unix soketi doğru adrese bağlanır', function (array $config, string $expected) {
+    config()->set('database.redis.probe', $config);
+
+    expect(fn () => RedisConnectionCheck::probe('probe'))->toThrow(RuntimeException::class, $expected);
+})->with([
+    'url' => [['url' => 'redis://user:x@127.0.0.1:19998/0', 'host' => 'unused.invalid', 'port' => 1], 'refused'],
+    'tls' => [['host' => 'tls://127.0.0.1', 'port' => 19998], 'refused'],
+    'socket' => [['host' => '/nonexistent/redis.sock', 'port' => 0], 'No such file'],
+]);

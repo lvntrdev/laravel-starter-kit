@@ -174,6 +174,7 @@ return [
     // PassportKeysCheck
     'passport_keys' => [
         'name' => 'Passport Keys',
+        'from_env' => 'Passport keys are read from the environment.',
         'not_installed' => 'Laravel Passport is not installed — key check skipped.',
         'not_installed_hint' => 'Ignore this warning if you are not using Passport.',
         'missing' => 'Missing Passport key file(s): :files.',
@@ -321,8 +322,8 @@ return [
     // WritableDirectoriesCheck
     'writable_directories' => [
         'name' => 'Writable Directories',
-        'not_writable' => 'Non-writable directories: :directories.',
-        'not_writable_hint' => 'Run chmod -R 775 storage bootstrap/cache.',
+        'not_writable' => 'Missing or non-writable directories: :directories.',
+        'not_writable_hint' => 'Create the missing ones, then run chmod -R 775 storage bootstrap/cache.',
         'all_writable' => 'All critical directories are writable.',
     ],
 ];

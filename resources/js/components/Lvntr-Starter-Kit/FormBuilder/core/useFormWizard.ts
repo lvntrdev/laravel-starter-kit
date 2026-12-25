@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
+import { withBasePath } from '@/composables/useBasePath';
 import { getXsrfToken } from '@/composables/useCsrf';
 import type { FieldConfig, FormBuilderConfig, FormStepConfig, SectionFieldConfig } from './types';
 
@@ -183,7 +184,7 @@ export function useFormWizard(options: FormWizardOptions): FormWizard {
         if (token) headers['X-XSRF-TOKEN'] = token;
 
         // `fetch` upper-cases post and put, but sends `patch` as written.
-        const response = await fetch(url, {
+        const response = await fetch(withBasePath(url), {
             method: method.toUpperCase(),
             headers,
             credentials: 'same-origin',

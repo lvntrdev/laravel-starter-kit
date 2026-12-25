@@ -313,6 +313,8 @@ Validation is driven by the registry — unknown keys that don't auto-resolve re
 
 Moving a file between folders only updates `media.folder_id` in the DB — the file on disk never moves.
 
+On the `public` disk your web server sends the files, not the application. Make it add `X-Content-Type-Options: nosniff` under `/storage`, so that a browser never reads an uploaded text file as HTML.
+
 ## Settings (Admin > Settings > File Manager)
 
 | Key                           | Default                           | Description                        |

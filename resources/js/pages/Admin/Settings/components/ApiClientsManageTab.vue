@@ -5,6 +5,7 @@
     import { useRefreshBus } from '@/composables/useRefreshBus';
     import { router } from '@inertiajs/vue3';
     import { DB } from '@lvntr/components/DatatableBuilder/core';
+    import { formatDate } from '@lvntr/components/utils/datetime';
     import { trans } from 'laravel-vue-i18n';
 
     import ApiClientForm from './ApiClientForm.vue';
@@ -70,7 +71,10 @@
                 .key('plain_secret')
                 .sortable(false)
                 .render(() => `<span class="font-mono text-base text-surface-400">••••••••</span>`),
-            DB.column<ApiClient>().label('sk-common.created_at').key('created_at'),
+            DB.column<ApiClient>()
+                .label('sk-common.created_at')
+                .key('created_at')
+                .render((row, escape) => escape(formatDate(row.created_at))),
         )
         .addActions(
             DB.action<ApiClient>()

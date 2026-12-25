@@ -3,6 +3,8 @@
 namespace App\Domain\Auth\Actions;
 
 use App\Models\User;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
@@ -30,7 +32,7 @@ use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
  * of a given challenge therefore gets past the first statement.
  *
  * SEQUENCE — the winner then pulls the payload, so every later exit path
- * (user gone, inactive, bad TOTP, bad recovery code, no input at all) leaves
+ * (user gone, inactive, new password, bad code, no input at all) leaves
  * the challenge spent and unusable for the rest of its 5-minute TTL.
  *
  * Recovery codes carry a third, independent guarantee: their read-match-replace
@@ -86,6 +88,7 @@ class TwoFactorChallengeAction extends BaseAction
         // already blocks a retry even if this pull leaves anything behind.
         $cacheKey = LoginUserAction::challengeKey($challenge);
         $userId = Cache::pull($cacheKey);
+        $password = Cache::pull($cacheKey.':password');
 
         if ($userId === null) {
             return null;
@@ -98,6 +101,12 @@ class TwoFactorChallengeAction extends BaseAction
         }
 
         if ($user->status !== 'active') {
+            return null;
+        }
+
+        // The password changed after the first step: the login starts over. Only a
+        // LoginUserAction older than this check leaves the fingerprint out.
+        if ($password !== null && ! hash_equals(LoginUserAction::passwordFingerprint($user), $password)) {
             return null;
         }
 
@@ -122,6 +131,8 @@ class TwoFactorChallengeAction extends BaseAction
         } else {
             return null;
         }
+
+        event(new Login(Auth::getDefaultDriver(), $user, false));
 
         $token = $user->createToken('auth-token')->accessToken;
 

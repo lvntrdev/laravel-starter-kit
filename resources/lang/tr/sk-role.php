@@ -26,6 +26,7 @@ return [
 
     'errors' => [
         'system_role_name' => 'Sistem rollerinin adı değiştirilemez. Görünen ad değiştirilebilir.',
+        'stronger_role_name' => 'Bu rolde sizde olmayan izinler var, adını değiştiremezsiniz.',
     ],
 
     'resources' => [

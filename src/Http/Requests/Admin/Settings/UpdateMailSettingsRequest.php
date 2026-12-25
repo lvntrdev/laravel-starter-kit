@@ -2,15 +2,22 @@
 
 namespace Lvntr\StarterKit\Http\Requests\Admin\Settings;
 
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Lvntr\StarterKit\Domain\Setting\SettingService;
 
 class UpdateMailSettingsRequest extends FormRequest
 {
+    /**
+     * Password reset links leave through this server: whoever sets it can read
+     * the link of any account, a `system_admin` included.
+     */
     public function authorize(): bool
     {
-        return $this->user()?->can('settings.update') ?? false;
+        $user = $this->user();
+
+        return $user instanceof User && $user->can('settings.update') && $user->hasRole('system_admin');
     }
 
     /**

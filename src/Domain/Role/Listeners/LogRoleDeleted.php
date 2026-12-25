@@ -2,7 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\Role\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Lvntr\StarterKit\Domain\Role\Events\RoleDeleted;
 
 /**
@@ -17,7 +17,7 @@ use Lvntr\StarterKit\Domain\Role\Events\RoleDeleted;
  *
  * `tries = 1`: see LogRoleUpdated — avoid duplicate audit rows on queue retry.
  */
-class LogRoleDeleted implements ShouldQueue
+class LogRoleDeleted implements ShouldQueueAfterCommit
 {
     public int $tries = 1;
 

@@ -358,6 +358,7 @@ PHP;
             $this->fields[$index === false ? count($this->fields) : $index] = [
                 'name' => $column,
                 'type' => $this->foreignKeyMethodOf($column, $relation['related']) === 'foreignId' ? 'unsignedBigInteger' : 'string',
+                'nullable' => $index !== false && ($this->fields[$index]['nullable'] ?? false),
             ];
             $this->foreignKeys[$column] = $relation['related'];
         }
@@ -365,11 +366,11 @@ PHP;
 
     /**
      * Class of a related model. A nested model lives in App\Models\{Sub}, but can
-     * point at a top-level one.
+     * point at a top-level one. A name with a path is always the full one.
      */
     private function relatedClass(string $related): string
     {
-        return class_exists("App\\Models\\{$related}") ? "App\\Models\\{$related}" : "{$this->modelNamespace()}\\{$related}";
+        return str_contains($related, '\\') || class_exists("App\\Models\\{$related}") ? "App\\Models\\{$related}" : "{$this->modelNamespace()}\\{$related}";
     }
 
     /** Table of a related model; one that does not exist yet gets Laravel's default name. */
@@ -377,7 +378,12 @@ PHP;
     {
         $class = $this->relatedClass($related);
 
-        return is_subclass_of($class, Model::class) ? (new $class)->getTable() : Str::snake(Str::pluralStudly($related));
+        return match (true) {
+            is_subclass_of($class, Model::class) => (new $class)->getTable(),
+            // The name this command gives the table of a nested domain.
+            str_contains($related, '\\') => $this->relatedResource($related),
+            default => Str::snake(Str::pluralStudly($related)),
+        };
     }
 
     /** Primary key of a related model; one that does not exist yet gets `id`. */
@@ -418,7 +424,7 @@ PHP;
             $key = $this->relatedKey($related);
             $value = $key === 'id' ? '' : "\n            value: '{$key}',";
             $class = '\\'.$this->relatedClass($related);
-            $action = Str::camel($related).'Options';
+            $action = Str::camel(class_basename($related)).'Options';
             $note = 'Narrow the query if some records must stay hidden.';
 
             if ($related === 'User') {
@@ -436,7 +442,7 @@ PHP;
             $options[$resource] = ['action' => $action, 'method' => <<<METHOD
 
     /**
-     * Options of the {$this->attributeLabel(Str::snake($related).'_id')} select. Gated by {$resource}.read.
+     * Options of the {$this->attributeLabel(Str::snake(class_basename($related)).'_id')} select. Gated by {$resource}.read.
      * {$note}
      */
     public function {$action}(): ApiResponse
@@ -596,7 +602,7 @@ PHP,
     /**
      * Add FK columns and morph columns to the generated migration file.
      * Only belongsTo adds a foreign key column. hasMany does not (FK is on the other side).
-     * morphTo adds a nullableMorphs() column pair: the target is a class name, so the
+     * morphTo adds a nullable {name}_type and {name}_id pair: the target is a class name, so the
      * forms do not ask for it and the application sets it.
      */
     private function applyRelationsToMigration(): void
@@ -616,12 +622,12 @@ PHP,
 
         foreach ($this->relations as $rel) {
             if ($rel['type'] === 'belongsTo') {
-                $fkColumn = Str::snake($rel['related']).'_id';
+                $fkColumn = $rel['name'].'_id';
                 $table = $this->relatedTable($rel['related']);
                 $key = $this->relatedKey($rel['related']);
                 $table = match (true) {
                     $key !== 'id' => "'{$table}', '{$key}'",
-                    $table === Str::plural(Str::snake($rel['related'])) => '',
+                    $table === Str::plural($rel['name']) => '',
                     default => "'{$table}'",
                 };
                 $line = "            \$table->{$this->foreignKeyMethod($rel['related'])}('{$fkColumn}')->constrained({$table})->cascadeOnDelete();";
@@ -631,7 +637,10 @@ PHP,
                 }
             } elseif ($rel['type'] === 'morphTo') {
                 $morphName = $rel['name'];
-                $line = "            \$table->nullableMorphs('{$morphName}');";
+                // Text holds the integer, UUID or ULID key of any model; nullableMorphs() only holds one kind.
+                $line = "            \$table->string('{$morphName}_type')->nullable();\n"
+                    ."            \$table->string('{$morphName}_id', 36)->nullable();\n"
+                    ."            \$table->index(['{$morphName}_type', '{$morphName}_id']);";
 
                 if (! str_contains($content, $line)) {
                     $extra .= "{$line}\n";
@@ -743,7 +752,7 @@ PHP,
             'float', 'decimal' => 'fake()->randomFloat(2, 0, 999)',
             'boolean' => 'fake()->boolean()',
             'text', 'longText' => 'fake()->paragraphs(2, true)',
-            'json' => '[]',
+            'json' => "'[]'",
             'date' => 'fake()->date()',
             'dateTime', 'timestamp' => 'fake()->dateTime()',
             default => 'fake()->word()',

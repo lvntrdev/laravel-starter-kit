@@ -7,23 +7,29 @@
 |
 | Every custom role gets the bottom rank, whatever it holds. An admin with
 | users.create/update must not be able to hand out, take, or take over a role
-| that can do more than they can. Shipped migrations, routes, requests and
+| that can do more than they can, nor delete a user who holds one. Shipped migrations, routes, requests and
 | policy over HTTP. The shipped seeder is not loaded: SeedPermissionsSmokeTest
 | needs its class to be missing.
 |
 */
 
+use App\Domain\Role\BulkActions\BulkDeleteRoleAction;
 use App\Domain\Role\Queries\RoleFilterOptionsQuery;
 use App\Domain\Role\Queries\RoleSelectOptionsQuery;
+use App\Domain\User\BulkActions\BulkDeleteUserAction;
 use App\Http\Middleware\EnsurePasswordNotExpired;
+use App\Http\Resources\Admin\User\UserResource;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Inertia\ServiceProvider as InertiaServiceProvider;
+use Lvntr\StarterKit\Domain\GlobalSearch\KitSearchProviders;
 use Lvntr\StarterKit\Domain\User\Actions\ImportUsersAction;
 use Lvntr\StarterKit\Http\Middleware\CheckResourcePermission;
 use Lvntr\StarterKit\Tests\TestCase;
@@ -105,6 +111,7 @@ beforeEach(function (): void {
         'database/migrations/2026_06_10_000001_add_color_to_roles_table.php',
         'database/migrations/2026_03_08_205445_create_media_table.php',
         'database/migrations/2026_05_02_094121_add_soft_deletes_to_media_table.php',
+        'database/migrations/2026_12_23_100000_create_sk_webhook_tables.php',
     ] as $migration) {
         (require ratRoot().'/'.$migration)->up();
     }
@@ -114,13 +121,16 @@ beforeEach(function (): void {
 
     Route::get('/login', fn () => 'login')->name('login');
     Route::middleware(['web', 'auth', EnsurePasswordNotExpired::class, 'check.permission'])
-        ->group(ratRoot().'/stubs/routes/web/user-route.php');
+        ->group(function (): void {
+            require ratRoot().'/stubs/routes/web/user-route.php';
+            require ratRoot().'/stubs/routes/web/role-route.php';
+        });
     Route::getRoutes()->refreshNameLookups();
 
     // `architect` holds something admin does not; `uploader` does not.
     foreach ([
         'system_admin' => [1, []],
-        'admin' => [2, ['users.create', 'users.read', 'users.update', 'files.create']],
+        'admin' => [2, ['users.create', 'users.read', 'users.update', 'users.delete', 'files.create']],
         'user' => [999, []],
         'architect' => [999, ['roles.create']],
         'uploader' => [999, ['files.create']],
@@ -184,4 +194,122 @@ it('still names the stronger role in the filter of the user list', function (): 
 
     $this->actingAs(ratUser('manager'), 'web')->getJson('/users/dt?filter[role]=architect')
         ->assertOk()->assertJsonFragment(['email' => 'holder@rat.test'])->assertJsonMissing(['email' => 'manager@rat.test']);
+});
+
+it('tells the users table which rows the actor may save and delete', function (): void {
+    ratUser('holder', 'architect');
+    ratUser('direct', 'user')->givePermissionTo('roles.create');
+    ratUser('weaker', 'uploader');
+
+    $flags = function (string $as): array {
+        app('auth')->forgetGuards();
+
+        return $this->actingAs(ratUser($as), 'web')->getJson('/users/dt?columns=email')->assertOk()
+            ->collect('data.data')
+            ->mapWithKeys(fn (array $row) => [strtok($row['email'], '@') => [$row['can_update'], $row['can_delete']]])
+            ->sortKeys()->all();
+    };
+
+    Model::preventLazyLoading();
+
+    try {
+        expect($flags('manager'))->toBe([
+            'direct' => [false, false],
+            'holder' => [false, false],
+            'manager' => [true, false],
+            'weaker' => [true, true],
+        ])->and($flags('root'))->toBe([
+            'direct' => [true, true],
+            'holder' => [true, true],
+            'manager' => [true, true],
+            'root' => [true, false],
+            'weaker' => [true, true],
+        ]);
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+
+    // The same resource answers the API: its shape stays as it was.
+    $row = ratUser('weaker')->load('roles', 'permissions');
+    expect((new UserResource($row))->resolve(Request::create('/api/v1/users')))->not->toHaveKeys(['can_update', 'can_delete']);
+});
+
+it('refuses to delete a user who holds more than the actor does, alone or in bulk', function (): void {
+    ratUser('holder', 'architect');
+    ratUser('direct', 'user')->givePermissionTo('roles.create');
+    ratUser('weaker', 'uploader');
+    ratUser('peer', 'admin');
+
+    foreach (['holder', 'direct'] as $name) {
+        $this->actingAs(ratUser('manager'), 'web')->deleteJson('/users/'.ratUser($name)->getKey())->assertForbidden();
+    }
+
+    $ids = User::query()->pluck('id')->all();
+    $this->actingAs(ratUser('manager'), 'web')->post('/users/bulk', ['action' => 'delete', 'ids' => $ids])->assertRedirect();
+
+    expect(User::query()->orderBy('email')->pluck('first_name')->all())->toBe(['direct', 'holder', 'manager', 'root']);
+
+    $this->actingAs(ratUser('root'), 'web')->delete('/users/'.ratUser('holder')->getKey())->assertRedirect();
+    $this->actingAs(ratUser('root'), 'web')->post('/users/bulk', ['action' => 'delete', 'ids' => $ids])->assertRedirect();
+
+    expect(User::query()->pluck('first_name')->all())->toBe(['root']);
+});
+
+it('lets a bulk delete through only for users the single delete accepts', function (): void {
+    ratUser('plain', 'user')->syncRoles([]);
+    ratUser('roleless', 'user')->syncRoles([])->givePermissionTo('users.delete');
+    ratUser('reader', 'user');
+
+    $deletable = fn (string $as): array => (new BulkDeleteUserAction)
+        ->authorize(ratUser($as), User::query()->orderBy('email')->get())->pluck('first_name')->all();
+
+    expect($deletable('manager'))->toBe(['plain', 'reader', 'roleless'])
+        ->and($deletable('root'))->toBe(['manager', 'plain', 'reader', 'roleless'])
+        ->and($deletable('roleless'))->toBe([])
+        ->and($deletable('reader'))->toBe([]);
+});
+
+it('refuses to delete or rename a role that holds more than the actor does', function (): void {
+    ratUser('manager')->givePermissionTo(array_map(
+        fn (string $permission) => Permission::findOrCreate($permission, 'web'),
+        ['roles.read', 'roles.update', 'roles.delete'],
+    ));
+    $role = fn (string $name): ?Role => Role::query()->where('name', $name)->first();
+    $rename = fn (Role $role, string $name): TestResponse => $this->actingAs(ratUser('manager'), 'web')->putJson("/roles/{$role->id}", [
+        'name' => $name, 'display_name' => ['en' => 'New label'], 'color' => 'red', 'permissions' => [],
+    ]);
+
+    $this->actingAs(ratUser('manager'), 'web')->deleteJson('/roles/'.$role('architect')->id)->assertForbidden();
+    $rename($role('architect'), 'draftsman')->assertUnprocessable()->assertJsonValidationErrors('name');
+
+    // The rest of the role stays editable, and what the actor lacks stays on it.
+    $rename($role('architect'), 'architect')->assertRedirect();
+    expect($role('architect')->display_name)->toBe(['en' => 'New label'])
+        ->and($role('architect')->permissions->pluck('name')->all())->toBe(['roles.create']);
+
+    expect(ratUser('manager')->can('delete', $role('architect')))->toBeFalse()
+        ->and(ratUser('manager')->can('delete', $role('uploader')))->toBeTrue()
+        ->and((new BulkDeleteRoleAction)->authorize(ratUser('manager'), Role::query()->get())->pluck('name')->all())->toBe(['uploader'])
+        ->and((new BulkDeleteRoleAction)->authorize(ratUser('root'), Role::query()->get())->pluck('name')->all())->toBe(['architect', 'uploader']);
+
+    $rename($role('uploader'), 'sender')->assertRedirect();
+    $this->actingAs(ratUser('manager'), 'web')->delete('/roles/'.$role('sender')->id)->assertRedirect();
+    expect($role('sender'))->toBeNull()->and($role('uploader'))->toBeNull();
+});
+
+it('opens the edit page, and links to it, only for a user the actor may save', function (): void {
+    ratUser('holder', 'architect');
+    ratUser('weaker', 'uploader');
+
+    $edit = fn (string $name): TestResponse => $this->actingAs(ratUser('manager'), 'web')
+        ->withHeaders(['X-Inertia' => 'true'])->get('/users/'.ratUser($name)->getKey().'/edit');
+    $edit('holder')->assertForbidden();
+    expect($edit('weaker')->status())->not->toBe(403);
+
+    $url = fn (string $as, string $name): string => (new ReflectionMethod(KitSearchProviders::class, 'users'))
+        ->invoke(null, $name, ratUser($as))[0]['url'];
+
+    expect($url('manager', 'holder'))->toEndWith('/users')
+        ->and($url('manager', 'weaker'))->toEndWith('/edit')
+        ->and($url('root', 'holder'))->toEndWith('/edit');
 });

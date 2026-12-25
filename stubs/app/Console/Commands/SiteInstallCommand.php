@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 use function Laravel\Prompts\confirm;
 use function Laravel\Prompts\spin;
@@ -116,7 +117,7 @@ class SiteInstallCommand extends Command
 
         // 6. Default admin user
         $email = 'admin@demo.com';
-        $password = 'password';
+        $password = Str::password(16);
 
         spin(function () use ($email, $password) {
             $user = User::create([

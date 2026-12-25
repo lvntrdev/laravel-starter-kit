@@ -36,11 +36,26 @@ vi.mock('@inertiajs/core', async (importOriginal) => {
         },
     };
 });
+const role = { name: 'system_admin' };
+const confirmRun = vi.fn(async (task: () => unknown) => {
+    await task();
+    return true;
+});
+
 vi.mock('@/composables/useCan', () => ({
-    useCan: () => ({ can: () => false }),
+    useCan: () => ({ can: () => false, hasRole: (name: string) => name === role.name }),
 }));
 vi.mock('@/composables/useApi', () => ({
+    ApiError: class ApiError extends Error {},
     useApi: () => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }),
+}));
+vi.mock('@lvntr/components/ui/SkPasswordConfirm.vue', () => ({
+    default: defineComponent({
+        setup(_, { expose }) {
+            expose({ run: confirmRun });
+            return () => null;
+        },
+    }),
 }));
 vi.mock('@/composables/useDefinition', () => ({
     useDefinition: () => ({ load: vi.fn(), options: () => [], find: () => undefined }),
@@ -92,6 +107,8 @@ const confirm = vi.fn(() => false);
 let wrapper: ReturnType<typeof mount> | undefined;
 
 beforeEach(() => {
+    role.name = 'system_admin';
+    confirmRun.mockClear();
     confirm.mockClear();
     window.confirm = confirm;
 });
@@ -174,6 +191,41 @@ describe('StorageTab — activation button', () => {
         for (const missing of [...fields.map((field) => ({ [`${prefix}_${field}`]: null })), { [`${prefix}_secret_is_set`]: false }]) {
             await wrapper!.setProps({ settings: { ...settings, ...complete, ...missing } as never });
             expect(button().attributes('disabled')).toBeDefined();
+        }
+    });
+});
+
+describe('StorageTab — who may change a provider', () => {
+    const saveButton = () => wrapper!.findAll('button').find((button) => button.text() === 'sk-button.update');
+
+    async function openCloud(): Promise<void> {
+        (wrapper!.vm as unknown as { mode: string }).mode = 'cloud';
+        await flushPromises();
+    }
+
+    it('saves a provider only through the password confirmation', async () => {
+        await mountTab();
+        await openCloud();
+        const form = wrapper!.findComponent({ name: 'SkForm' }).vm as unknown as {
+            setValue: (key: string, value: unknown) => void;
+        };
+        form.setValue('spaces_bucket', 'files');
+        await flushPromises();
+
+        await saveButton()!.trigger('click');
+
+        expect(confirmRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('locks the provider forms for anyone but a system administrator', async () => {
+        role.name = 'admin';
+        await mountTab();
+        await openCloud();
+
+        expect(saveButton()).toBeUndefined();
+        expect(wrapper!.text()).toContain('sk-setting.storage.system_admin_only');
+        for (const form of wrapper!.findAllComponents({ name: 'SkForm' })) {
+            expect((form.element as HTMLElement).closest('[inert="true"]')).not.toBeNull();
         }
     });
 });

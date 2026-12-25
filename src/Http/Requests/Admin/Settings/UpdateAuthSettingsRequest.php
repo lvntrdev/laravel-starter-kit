@@ -2,14 +2,30 @@
 
 namespace Lvntr\StarterKit\Http\Requests\Admin\Settings;
 
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Lvntr\StarterKit\Domain\Setting\SettingService;
 
 class UpdateAuthSettingsRequest extends FormRequest
 {
+    /**
+     * Switching two-factor off erases it for every account (see
+     * UpdateAuthSettingsAction), so that change alone is for `system_admin`.
+     */
     public function authorize(): bool
     {
-        return $this->user()?->can('settings.update') ?? false;
+        $user = $this->user();
+
+        if (! ($user?->can('settings.update') ?? false)) {
+            return false;
+        }
+
+        $switchesTwoFactorOff = $this->exists('two_factor')
+            && ! $this->boolean('two_factor')
+            && app(SettingService::class)->getValue('auth.two_factor', '1') === '1';
+
+        return ! $switchesTwoFactorOff || ($user instanceof User && $user->hasRole('system_admin'));
     }
 
     /**

@@ -24,7 +24,7 @@ trait GeneratesFrontend
             ->map(fn ($f) => match ($f['type']) {
                 'translatable' => "    {$f['name']}: Record<string, string>;\n    {$f['name']}_current: string;",
                 'media' => "    {$f['name']}?: number[];\n    {$f['name']}_media?: Array<{ id: number; name: string; url: string; size: number; mime_type: string }>;",
-                default => "    {$f['name']}: {$this->fieldToTsType($f['type'])};",
+                default => "    {$f['name']}: {$this->fieldToTsType($f['type'])}".($this->isNullable($f) ? ' | null;' : ';'),
             })
             ->implode("\n");
 
@@ -361,7 +361,7 @@ VUE);
             $col = "            DB.column<{$dn}>().key('{$key}'){$this->labelCall($key)}";
 
             if ($type === 'boolean') {
-                $col .= ".tag('definition')";
+                $col .= ".tag('definition').tagKey('yesNo')";
             }
 
             $lines[] = $col.',';
@@ -387,7 +387,7 @@ VUE);
         foreach ($this->fields as $field) {
             $key = $field['name'];
             $type = $field['type'];
-            $call = ".key('{$key}'){$this->labelCall($key)}";
+            $call = ".key('{$key}'){$this->labelCall($key)}".($this->isNullable($field) ? '.optional()' : '');
 
             if (isset($this->foreignKeys[$key])) {
                 $source = "{$routes}.{$this->relatedResource($this->foreignKeys[$key])}.options.url()";
@@ -406,7 +406,7 @@ VUE);
             $line = match ($type) {
                 'integer', 'bigInteger', 'unsignedBigInteger', 'float', 'decimal' => "                FB.inputNumber(){$call},",
                 'boolean' => "                FB.toggleSwitch(){$call},",
-                'text', 'longText' => "                FB.textarea(){$call},",
+                'text', 'longText', 'json' => "                FB.textarea(){$call},",
                 'date' => "                FB.inputText(){$call}.inputType('date'),",
                 'dateTime', 'timestamp' => "                FB.inputText(){$call}.inputType('datetime-local'),",
                 'translatable' => "                FB.translatableText(){$call}.maxLength(255),",

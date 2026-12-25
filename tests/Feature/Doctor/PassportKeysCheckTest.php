@@ -107,3 +107,16 @@ test('report name doğru', function () {
     $check = new PassportKeysCheck;
     expect($check->name())->toBe('Passport Keys');
 });
+
+test('anahtarlar ortam değişkeninden geliyorsa dosya aranmaz', function () {
+    config()->set('passport.private_key', 'synthetic-private');
+    config()->set('passport.public_key', 'synthetic-public');
+
+    expect((new PassportKeysCheck)->run()->status)->toBe(DoctorStatus::Ok);
+});
+
+test('her anahtar kendi kaynağından okunur', function () {
+    config(['passport.private_key' => 'placeholder', 'passport.public_key' => null]);
+
+    expect((new PassportKeysCheck)->run()->message)->toContain('oauth-public.key')->not->toContain('oauth-private.key');
+});

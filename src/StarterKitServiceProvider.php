@@ -13,6 +13,8 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -99,6 +101,7 @@ use Lvntr\StarterKit\Domain\Role\Listeners\LogRoleDeleted;
 use Lvntr\StarterKit\Domain\Role\Listeners\LogRoleUpdated;
 use Lvntr\StarterKit\Domain\Role\Queries\CanManageRoleQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\GroupedPermissionsQuery;
+use Lvntr\StarterKit\Domain\Role\Queries\HoldsRolePermissionsQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\RoleBulkSelectionQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\RoleDatatableQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\RoleFilterOptionsQuery;
@@ -455,17 +458,15 @@ class StarterKitServiceProvider extends ServiceProvider
     private function keepPrecognitionFromWriting(): void
     {
         Route::matched(static function (RouteMatched $event): void {
-            if (! $event->request->isAttemptingPrecognition()) {
-                return;
-            }
+            // A long-lived worker keeps the route object, with the middleware list
+            // an earlier request computed. What a listener adds (this one, or the
+            // CAPTCHA and mail limits in FortifyServiceProvider) would be ignored.
+            $event->route->computedMiddleware = null;
 
-            if (! in_array(HandlePrecognitiveRequests::class, $event->route->middleware(), true)) {
+            if ($event->request->isAttemptingPrecognition()
+                && ! in_array(HandlePrecognitiveRequests::class, $event->route->middleware(), true)) {
                 $event->route->middleware(HandlePrecognitiveRequests::class);
             }
-
-            // A long-lived worker keeps the route object. The middleware list an
-            // earlier request computed would be reused and the controller would run.
-            $event->route->computedMiddleware = null;
         });
     }
 
@@ -746,6 +747,7 @@ class StarterKitServiceProvider extends ServiceProvider
             'App\Domain\Role\Queries\CanManageRoleQuery' => CanManageRoleQuery::class,
             'App\Domain\Role\Queries\RoleBulkSelectionQuery' => RoleBulkSelectionQuery::class,
             'App\Domain\Role\Queries\GroupedPermissionsQuery' => GroupedPermissionsQuery::class,
+            'App\Domain\Role\Queries\HoldsRolePermissionsQuery' => HoldsRolePermissionsQuery::class,
             'App\Domain\Role\Queries\RoleDatatableQuery' => RoleDatatableQuery::class,
             'App\Domain\Role\Queries\RoleFilterOptionsQuery' => RoleFilterOptionsQuery::class,
             'App\Domain\Role\Queries\RoleSelectOptionsQuery' => RoleSelectOptionsQuery::class,
@@ -2261,6 +2263,26 @@ class StarterKitServiceProvider extends ServiceProvider
         // By name: spatie/laravel-backup is optional.
         Event::listen(RunBackupJob::FAILURE_EVENT, RunBackupJob::recordFailure(...));
 
+        // ── purge tasks in every app ─────────────────────────────────────────
+        // sk:update keeps an edited routes/console.php, and without the tasks the
+        // deliveries and export files (personal data) pile up. By now that file
+        // has been read, so a line the app wrote itself wins.
+        Event::listen(CommandStarting::class, static function (CommandStarting $event): void {
+            if (! str_starts_with((string) $event->command, 'schedule:')) {
+                return;
+            }
+
+            $schedule = app(Schedule::class);
+
+            $known = implode("\n", array_map(static fn ($task): string => (string) $task->command, $schedule->events()));
+
+            foreach (['webhooks:purge' => 'daily', 'datatable:purge-exports' => 'hourly'] as $command => $frequency) {
+                if (! str_contains($known, $command)) {
+                    $schedule->command($command)->{$frequency}()->withoutOverlapping();
+                }
+            }
+        });
+
         // ── schedule:run cron heartbeat ──────────────────────────────────────
         // Her `schedule:run` çağrısında (görev due olsun olmasın) bir timestamp
         // dosyası yazılır; sk:doctor ScheduleConfiguredCheck bununla cron'un
@@ -2510,7 +2532,12 @@ class StarterKitServiceProvider extends ServiceProvider
         // expired password locks these modules too, or its holder could still
         // start an impersonation and leave the lock behind. The middleware is
         // consumer-owned, so an app without it keeps the plain tier.
-        $panelMiddleware = ['web', 'auth', 'verified'];
+        // `verified` redirects to a route that exists only while the feature is on.
+        $panelMiddleware = ['web', 'auth'];
+
+        if (Features::enabled(Features::emailVerification())) {
+            $panelMiddleware[] = 'verified';
+        }
 
         if (class_exists(EnsurePasswordNotExpired::class)) {
             $panelMiddleware[] = EnsurePasswordNotExpired::class;

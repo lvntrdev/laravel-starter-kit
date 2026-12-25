@@ -239,9 +239,7 @@ class {$this->dn}Controller extends Controller
         \$dto = {$this->dn}DTO::fromArray({$updateData});
         \$action->execute(\${$v}, \$dto);
 
-        return redirect()
-            ->route('{$rn}.index')
-            ->with('success', 'Record updated.');
+        return back()->with('success', 'Record updated.');
     }
 
     public function destroy({$this->dn} \${$v}, Delete{$this->dn}Action \$action): RedirectResponse
@@ -498,8 +496,6 @@ PHP;
                         ."            '{$field['name']}.*' => [new MediaItem([{$extensions}], ".self::MEDIA_MAX_KILOBYTES.')],';
                 }
 
-                $rules = [$presence];
-
                 if ($field['name'] === 'password') {
                     if ($updating) {
                         // Never sent to the form, so an empty one means "not changed" and must not reach the update.
@@ -511,11 +507,17 @@ PHP;
                     return $this->formatRuleLine($field['name'], $rules);
                 }
 
+                // `present`: a form that does not send the field must not empty it, and a
+                // create must not replace the column's default with null unasked.
+                $rules = $this->isNullable($field)
+                    ? [...($updating || ($field['hasDefault'] ?? false) ? [$presence === 'sometimes' ? 'sometimes' : 'present'] : []), 'nullable']
+                    : [$presence];
+
                 if (isset($this->foreignKeys[$field['name']])) {
                     $related = $this->foreignKeys[$field['name']];
                     $keyRule = ['foreignId' => 'integer', 'foreignUuid' => 'uuid', 'foreignUlid' => 'ulid'][$this->foreignKeyMethodOf($field['name'], $related)];
 
-                    return $this->formatRuleLine($field['name'], [$presence, $keyRule, "exists:{$this->relatedTable($related)},{$this->relatedKey($related)}"]);
+                    return $this->formatRuleLine($field['name'], [...$rules, $keyRule, "exists:{$this->relatedTable($related)},{$this->relatedKey($related)}"]);
                 }
 
                 $rules[] = $this->valType($field['type']);
@@ -524,8 +526,16 @@ PHP;
                     $rules[] = 'email';
                 }
 
-                if (in_array($field['type'], ['string', 'text', 'longText'], true)) {
+                if ($field['type'] === 'string') {
                     $rules[] = 'max:255';
+                }
+
+                if ($field['type'] === 'json') {
+                    $rules[] = 'json';
+                }
+
+                if (in_array($field['type'], ['date', 'dateTime', 'timestamp'], true)) {
+                    $rules[] = 'date';
                 }
 
                 if ($this->shouldUseUniqueRule($field['name'])) {
@@ -569,7 +579,7 @@ PHP;
     private function attributeLabel(string $fieldName): string
     {
         if (isset($this->foreignKeys[$fieldName])) {
-            return Str::headline($this->foreignKeys[$fieldName]);
+            return Str::headline(class_basename($this->foreignKeys[$fieldName]));
         }
 
         return match ($fieldName) {

@@ -233,9 +233,9 @@ trait PublishesScaffolding
         // Stub keys win at the root level; user-added extra keys are preserved.
         $merged = array_merge($current, $stub);
 
-        // For dependency and script sections, union the two maps so user extras
+        // For dependency, override and script sections, union the two maps so user extras
         // survive while stub values override any shared key.
-        foreach (['dependencies', 'devDependencies', 'scripts'] as $section) {
+        foreach (['dependencies', 'devDependencies', 'overrides', 'scripts'] as $section) {
             $stubSection = $stub[$section] ?? [];
             $currentSection = $current[$section] ?? [];
 

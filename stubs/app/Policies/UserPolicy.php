@@ -49,8 +49,8 @@ class UserPolicy
 
     /**
      * An update can set the target's password, so it hands over everything the
-     * target may do. Rank does not bound that: custom roles share the bottom
-     * rank whatever they hold.
+     * target may do, and a delete removes someone who can do more. Rank does not
+     * bound that: custom roles share the bottom rank whatever they hold.
      */
     private function holdsPermissionsOf(User $actor, User $target): bool
     {
@@ -72,7 +72,7 @@ class UserPolicy
             return false;
         }
 
-        if (! $this->canManage($actor, $user)) {
+        if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user)) {
             return false;
         }
 

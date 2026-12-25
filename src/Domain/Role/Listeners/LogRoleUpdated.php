@@ -2,7 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\Role\Listeners;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Lvntr\StarterKit\Domain\Role\Events\RoleUpdated;
 
 /**
@@ -24,7 +24,7 @@ use Lvntr\StarterKit\Domain\Role\Events\RoleUpdated;
  * duplicate audit row. Losing the row on a transient failure is preferable to
  * silently duplicating an audit record.
  */
-class LogRoleUpdated implements ShouldQueue
+class LogRoleUpdated implements ShouldQueueAfterCommit
 {
     public int $tries = 1;
 
