@@ -6,6 +6,10 @@ secret:
     name: Generic Password - commit://2cb8ea215226ab10a4865e21101bbc6bc6b77962/tests/Feature/Api/AuthFlowTest.php
   - match: 598ba77c600c10a7ed66493758b0d26f015c7f18dde18c65eb4fd8b7b6ee54f6
     name: Generic Password - commit://19e45806b934ad7b08de8996c606feb7c84873fe/tests/Feature/Install/InstallerSafetyTest.php
+  - match: dfa67b8858aad74940b830208cd160f81bc8b76d4152825ba06a8b66b6fbd57b
+    name: Public Standard Webhooks test vector - tests/Feature/Webhook/WebhookDeliveryTest.php
+  - match: df10fc738e4602c4ea7a09bcf5b64e56701d5096930402c14ddf8a7f9bbd2947
+    name: Made-up test password - tests/Feature/Generator/MakeDomainRelationsTest.php
   ignored_paths:
   - __tests__/**
   - tests/**
