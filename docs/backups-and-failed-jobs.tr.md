@@ -122,7 +122,9 @@ STARTER_KIT_BACKUP_QUEUE=backups
 php artisan queue:work --queue=backups
 ```
 
-Bu worker çalışmazsa yedek "Kuyrukta bekliyor" durumunda kalır. Bağlantının `retry_after` süresi yedekten kısa olabilir: aynı işin ikinci teslimatı ikinci bir yedek başlatmadan biter.
+Bu worker çalışmazsa yedek "Kuyrukta bekliyor" durumunda kalır.
+
+Başlamış bir yedeği kuyruk, bağlantının `retry_after` değeri ne olursa olsun yeniden çalıştırmaz: aynı işin ikinci teslimatı hiçbir şey yapmadan biter. Worker yedek sırasında öldürülürse sekme yedeği `starter-kit.backups.timeout` dolana kadar sürüyor, sonra başarısız gösterir; iş **Başarısız İşler** sekmesinde görünmeyebilir. O zaman yeni bir yedek başlatın.
 
 ### Geri yükleme
 

@@ -113,7 +113,7 @@ The admin panel uses shared UI building blocks exposed through the `@lvntr/*` al
 Route files are split by feature. `routes/web.php` loads files from `routes/web/`, and `routes/api.php` loads files from `routes/api/`.
 
 - public routes are loaded first
-- authenticated routes are grouped under `auth` and `verified`
+- authenticated routes are grouped under `auth`, and `verified` while email verification is on
 - permission-protected route files are wrapped with `check.permission`
 - API routes are grouped under `/api/v1` with throttle and `auth:api` rules
 

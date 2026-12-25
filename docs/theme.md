@@ -123,7 +123,7 @@ Switch from the admin **Settings → Appearance** panel; the change takes effect
 
 Custom themes live in `resources/css/theme/<name>/` directories and use the full-replacement + fallback slot model — see [CSS theme system](#css-theme-system) below. They require `VITE_SK_THEME=<name>` in `.env` and a `npm run build` / `npm run dev` to become active. When a custom theme is selected in Settings → Appearance, a "rebuild required" hint is shown in the UI.
 
-The two layers are independent: you can have `VITE_SK_THEME=custom` (build-time custom base) while the runtime attribute switches between `main` and `aura` visual styles. A `tokens.css` override typically reads the `--p-*` tokens the preset emits — see [Dependency chain](#dependency-chain-tokens-and-preset) below.
+The two layers are independent: you can have `VITE_SK_THEME=custom` (build-time custom base) while the runtime attribute switches between `main` and `aura` visual styles. A `tokens.css` override typically reads the `--p-*` tokens the preset emits — see [Dependency chain](#dependency-chain--tokens-and-preset) below.
 
 ---
 

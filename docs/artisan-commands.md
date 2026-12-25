@@ -149,8 +149,10 @@ php artisan sk:update
 php artisan sk:update --dry-run
 php artisan sk:update --force
 php artisan sk:update --without-ai-skill
+php artisan sk:update --dry-run --report=storage/sk-update.json
 ```
 
+- `--report=<path>` also writes the summary as JSON; see [update.md](update.md).
 - `--without-ai-skill` skips regenerating the `.codex/skills/` AI-skill mirror for this run. (An install-time `--without-ai-skill` opt-out is honored automatically — skipped skills are never re-added.)
 
 **It also reports kit-required Composer packages you don't have.** If the kit's `require` block lists a package `composer.lock` predates, `sk:update` prints it (the same list `sk:doctor`'s `missing-kit-dependencies` check flags) and, in an interactive TTY, offers to run `composer update lvntr/laravel-starter-kit -W` for you — declining, or answering the prompt's default, only prints the command instead. `--dry-run`, `--no-interaction`, and any non-interactive session (CI, piped stdin) always skip the prompt and just print the command. A failed `composer update` here is reported but does not fail `sk:update` itself.
@@ -522,6 +524,7 @@ php artisan encryption:key --force
 | --- | --- |
 | `--show` | Print a freshly generated key and write nothing to `.env` |
 | `--force` | Run even when the environment looks like production |
+| `--allow-acl-loss` | Rotate even when the ACL of `.env` cannot be read or kept on the new file. Check the file's permissions afterwards; see [UPGRADE.md](UPGRADE.md) |
 
 A default run: (1) resolves the current primary key (`DATA_ENCRYPTION_KEY`, or `APP_KEY` on first adoption); (2) generates a new random key; (3) prepends the old primary to `DATA_ENCRYPTION_PREVIOUS_KEYS`; (4) only then writes the new `DATA_ENCRYPTION_KEY`. `APP_KEY` is never touched, on any path. The command refuses to run under a production environment without `--force`. After it finishes, run `encryption:rekey`, then `encryption:health`, and clear `DATA_ENCRYPTION_PREVIOUS_KEYS` only after health reports OK.
 

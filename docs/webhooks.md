@@ -206,7 +206,7 @@ php artisan queue:work
 
 If you set a queue name, include it: `php artisan queue:work --queue=webhooks,default`.
 
-The `retry_after` value of your queue connection (`config/queue.php`) must be longer than the job timeout, which is the HTTP timeout plus 15 seconds (30 seconds by default). Otherwise a request can be sent twice.
+The `retry_after` value of your queue connection (`config/queue.php`) must be longer than the job timeout, which is the HTTP timeout plus 15 seconds (30 seconds by default). Otherwise a request can be sent twice. Amazon SQS has no `retry_after`; there, set the queue's visibility timeout in AWS above the job timeout.
 
 ## Address rules
 

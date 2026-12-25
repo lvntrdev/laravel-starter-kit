@@ -5,6 +5,17 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.12.1] - 2026-12-26
+
+### Changed
+
+- **Settings > Definitions: color and icon are picked by sight.** The color list shows each color as the tag it produces, with translated names; the icon field is a searchable grid of PrimeIcons instead of a text box for the class name. A stored value outside the lists is kept, but other icon classes can no longer be typed in the panel. Run `npm run build` after the update.
+
+### Fixed
+
+- **Docs: corrected against the code.** `UPGRADE.md` explains the `users.import` permission behind the CSV import button, what happens to sign-ins that wait for a 2FA code during the update, and names `sk:eject Setting` correctly. The backup guide says that an interrupted backup is not run again. `verified` is described as conditional on email verification, `retry_after` notes cover Amazon SQS, and `--report` and `--allow-acl-loss` are in the command reference.
+- **Docs: Turkish gaps closed.** `testing-e2e.tr.md` is new, and the 13.5.5 entry of the Turkish changelog has its four missing fixes.
+
 ## [13.12.0] - 2026-12-22
 
 ### Added

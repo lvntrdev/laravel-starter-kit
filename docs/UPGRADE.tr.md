@@ -93,7 +93,7 @@ if ($request->has('attachments')) {
 
 Kalanı isteğe bağlıdır:
 
-- **Yedekler ve Başarısız İşler sekmeleri.** Paket güncellemesi ve `npm run build` sonrasında ikisi de Ayarlar'da `system_admin` için görünür; migration veya izin gerekmez. Yedekler için `spatie/laravel-backup` ve bir kuyruk worker'ı gerekir; bkz. `docs/backups-and-failed-jobs.tr.md`. Settings'i eject etmiş (`sk:eject Settings`) bir uygulama kendi kopyasını korur: `settingsTabs.ts` dosyasına `backups` ve `failed_jobs` öğelerini, Settings `Index.vue` dosyasına slot'larını ekleyin; `BackupsTab.vue`, `FailedJobsTab.vue`, `FailedJobDetail.vue` ve `failedJobs.ts` dosyalarını `Settings/components/` klasörüne kopyalayın.
+- **Yedekler ve Başarısız İşler sekmeleri.** Paket güncellemesi ve `npm run build` sonrasında ikisi de Ayarlar'da `system_admin` için görünür; migration veya izin gerekmez. Yedekler için `spatie/laravel-backup` ve bir kuyruk worker'ı gerekir; bkz. `docs/backups-and-failed-jobs.tr.md`. Settings'i eject etmiş (`sk:eject Setting`) bir uygulama kendi kopyasını korur: `settingsTabs.ts` dosyasına `backups` ve `failed_jobs` öğelerini, Settings `Index.vue` dosyasına slot'larını ekleyin; `BackupsTab.vue`, `FailedJobsTab.vue`, `FailedJobDetail.vue` ve `failedJobs.ts` dosyalarını `Settings/components/` klasörüne kopyalayın. Önce paketi güncelleyin: `BackupsTab.vue`, kütüphanenin yeni `SkPasswordConfirm` bileşenini import eder.
 - **Bakım Modu sekmesi.** Paket güncellemesi ve `npm run build` sonrasında Ayarlar'da `system_admin` için görünür; migration veya izin gerekmez. Bakım sırasındaki sabit uyarı duyuru bandını kullanır; özelleştirilmiş bir `AdminLayout.vue` bu yüzden aynı satırı ister (aşağıda **Duyuru bandı**). Settings'i eject etmiş bir uygulama `settingsTabs.ts` dosyasına `maintenance` öğesini, Settings `Index.vue` dosyasına slot'unu ekler ve `MaintenanceTab.vue` dosyasını `Settings/components/` klasörüne kopyalar.
 - **Canlı bildirimler.** Reverb'i zaten olan bir uygulama, `resources/js/app.ts` dosyasına `connectNotifications(() => echo())`, bildirimin `via()` metoduna `broadcast` ekler; bkz. `docs/notifications.tr.md`.
 - **Tercihler sekmesi.** `resources/js/pages/Profile/Index.vue` (stub) yeni bir `notifications` sekmesi içerir. Özelleştirilmiş bir kopyada sekmeyi ve `<SkNotificationPreferences />` bileşenini ekleyin. Sekme, `NotificationTypes::register()` ile bir tür kaydedince görünür.
@@ -106,6 +106,7 @@ Kalanı isteğe bağlıdır:
 
 **CSV içe aktarma.** Kullanıcılar tablosu CSV dosyasından kullanıcı oluşturabilir; bkz. `docs/datatable.tr.md`.
 
+- Buton hem `users.import` hem `users.create` ister. `config/permission-resources.php` içindeki `users` girdisi yetkileri tek tek listeliyorsa oraya `import` ekleyip `php artisan sk:seed-permissions` çalıştırın. Ardından `users.import` iznini içe aktarma yapacak rollere verin; paketle gelen rollerden yalnız `system_admin` bu izne sahiptir.
 - `resources/js/pages/Admin/Users/Index.vue` dosyasını özelleştirmiş bir uygulama tablo builder'ına bir satır ekler: `.importable(can('users.import') && can('users.create') ? 'users' : null)`
 - Composable'ların kendi kopyasını kullanan bir uygulama (`sk:publish --tag=composables`) `resources/js/composables/useApi.ts` dosyasını günceller: `FormData` olduğu gibi, `Content-Type` başlığı eklenmeden gönderilmelidir. Eski kopya onu `{}` yapar ve her içe aktarma eksik dosya hatası verir.
 - İçe aktarılan kullanıcıların bildiği bir parola yoktur. Giriş sayfasındaki "Parolanızı mı unuttunuz?" bağlantısıyla girerler. Ayarlar'da parola sıfırlama kapalıyken parolayı bir yönetici kullanıcı formundan verir.
@@ -261,7 +262,7 @@ Davranışı değişenler:
 
 - Bir yönetici, kendisinde olmayan izinleri taşıyan bir rolü atayamaz; böyle bir izni olan kullanıcıyı düzenleyemez ve onun yerine giriş yapamaz. O izinleri yöneticiye verin veya işlemi bir `system_admin` yapsın.
 - `POST /oauth/token/refresh` 404 döner. Arayüzünüz API'nizi Passport çereziyle çağırıyorsa `PASSPORT_COOKIE_REFRESH=true` ayarlayın. Publish edilmiş bir `config/starter-kit.php` dosyasında `passport` altına `'cookie_refresh' => env('PASSPORT_COOKIE_REFRESH', false),` satırı da gerekir. Güncellemeden önce verilmiş çerezler süreleri dolana kadar çalışır.
-- Güncelleme sırasında 2FA kodu bekleyen girişler baştan başlar.
+- Güncelleme sırasında giriş sayfasında 2FA kodu bekleyen girişler baştan başlar. Bekleyen bir API girişi ise 5 dakikaya kadar koduyla tamamlanabilir; parola değişikliği onu sonlandırmaz.
 - `ContextRegistry::register()` ile kaydettiğiniz bir dosya context'i, modelin başka bir yazımıyla çağrılınca 422 döner. `<FileManager context="…">` içinde kayıtlı anahtarı kullanın.
 - Paylaşım bağlantısı oluşturmak, dosyanın context'inde `read` ve `update` izni ister (ortak dosyalarda `files.read` ve `files.update`).
 
@@ -2289,7 +2290,7 @@ Uygulamaya publish edilen dosyalar: auth/layout Vue bileşenleri, User/Role/Sett
 
 ## v13.4.8 → v13.4.9
 
-Bkz. [CHANGELOG.md](../CHANGELOG.md#13490---2026-05-02).
+Bkz. [CHANGELOG.md](../CHANGELOG.md#1349---2026-05-02).
 
 Kısa geçiş:
 
@@ -2305,7 +2306,7 @@ npm run build
 
 ## v13.4.x → v13.4.10
 
-Bkz. [CHANGELOG.md](../CHANGELOG.md#134100---2026-05-04).
+Bkz. [CHANGELOG.md](../CHANGELOG.md#13410---2026-05-04).
 
 ```bash
 composer update lvntr/laravel-starter-kit -W
@@ -3424,7 +3425,7 @@ Eğer frontend'te `appEnv === 'production'` kontrolü yapan kod varsa artık `nu
 
 ---
 
-### 6. GV-H1 — Passport private key rotasyonu (KRİTİK, MANUEL)
+### 6. GV-H1 — Passport private key rotasyonu (kritik, manuel)
 
 Bu adım destructive işlemler içerir; **iş günü dışında, takım onayı + rollback planıyla** uygulayın.
 

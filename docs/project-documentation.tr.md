@@ -113,7 +113,7 @@ Admin panel, `@lvntr/*` alias'ı üzerinden gelen ortak UI bloklarını kullanı
 Route dosyaları özelliğe göre bölünür. `routes/web.php`, `routes/web/` altındaki dosyaları yükler; `routes/api.php` ise `routes/api/` altındaki dosyaları yükler.
 
 - public route'lar önce yüklenir
-- authenticated route'lar `auth` ve `verified` altında gruplanır
+- authenticated route'lar `auth` altında, e-posta doğrulama açıkken `verified` altında da gruplanır
 - permission korumalı route dosyaları `check.permission` ile sarılır
 - API route'ları `/api/v1` altında throttle ve `auth:api` kurallarıyla gruplanır
 

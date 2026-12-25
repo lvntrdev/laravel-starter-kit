@@ -93,7 +93,7 @@ if ($request->has('attachments')) {
 
 The rest is optional:
 
-- **Backups and Failed jobs tabs.** Both appear in Settings for `system_admin` after the package update and `npm run build`; no migration or permission is needed. Backups needs `spatie/laravel-backup` and a queue worker; see `docs/backups-and-failed-jobs.md`. An app that ejected Settings (`sk:eject Settings`) keeps its own copy: add the `backups` and `failed_jobs` items to `settingsTabs.ts`, their slots to Settings `Index.vue`, and copy `BackupsTab.vue`, `FailedJobsTab.vue`, `FailedJobDetail.vue` and `failedJobs.ts` into `Settings/components/`. Update the package first: `BackupsTab.vue` imports the library's new `SkPasswordConfirm`.
+- **Backups and Failed jobs tabs.** Both appear in Settings for `system_admin` after the package update and `npm run build`; no migration or permission is needed. Backups needs `spatie/laravel-backup` and a queue worker; see `docs/backups-and-failed-jobs.md`. An app that ejected Settings (`sk:eject Setting`) keeps its own copy: add the `backups` and `failed_jobs` items to `settingsTabs.ts`, their slots to Settings `Index.vue`, and copy `BackupsTab.vue`, `FailedJobsTab.vue`, `FailedJobDetail.vue` and `failedJobs.ts` into `Settings/components/`. Update the package first: `BackupsTab.vue` imports the library's new `SkPasswordConfirm`.
 - **Maintenance Mode tab.** Appears in Settings for `system_admin` after the package update and `npm run build`; no migration or permission is needed. The fixed warning during maintenance uses the announcement banner, so it needs the same line in a customised `AdminLayout.vue` (see **Announcement banner** below). An app that ejected Settings adds the `maintenance` item to `settingsTabs.ts`, its slot to Settings `Index.vue`, and copies `MaintenanceTab.vue` into `Settings/components/`.
 - **Live notifications.** An app that already has Reverb adds `connectNotifications(() => echo())` to `resources/js/app.ts` and `broadcast` to the notification's `via()`; see `docs/notifications.md`.
 - **Preferences tab.** `resources/js/pages/Profile/Index.vue` (stub) has a new `notifications` tab. In a customised copy, add the tab and `<SkNotificationPreferences />`. It shows once you register a type with `NotificationTypes::register()`.
@@ -106,6 +106,7 @@ The rest is optional:
 
 **CSV import.** The Users table can create users from a CSV file; see `docs/datatable.md`.
 
+- The button needs both `users.import` and `users.create`. If the `users` entry in `config/permission-resources.php` lists explicit abilities, add `import` there and run `php artisan sk:seed-permissions`. Then give `users.import` to the roles that may import; of the shipped roles only `system_admin` has it.
 - An app that customised `resources/js/pages/Admin/Users/Index.vue` adds one line to the table builder: `.importable(can('users.import') && can('users.create') ? 'users' : null)`
 - An app with its own copy of the composables (`sk:publish --tag=composables`) updates `resources/js/composables/useApi.ts`: a `FormData` payload must be sent as is, without a `Content-Type` header. The old copy turns it into `{}`, and every import fails with a missing file error.
 - Imported users get no known password. They sign in through "Forgot password?" on the login page. While password reset is switched off in Settings, an admin sets the password in the user form.
@@ -261,7 +262,7 @@ What behaves differently:
 
 - An admin cannot assign a role with permissions they lack, or edit or impersonate a user who holds one. Give the admin those permissions, or let a `system_admin` do it.
 - `POST /oauth/token/refresh` answers 404. If your frontend calls your API with Passport's cookie, set `PASSPORT_COOKIE_REFRESH=true`. A published `config/starter-kit.php` also needs `'cookie_refresh' => env('PASSPORT_COOKIE_REFRESH', false),` under `passport`. Cookies given out before the update work until they expire.
-- Logins that were waiting for a 2FA code during the update start again.
+- Logins on the login page that were waiting for a 2FA code during the update start again. An API sign-in that was waiting can still be finished with its code for up to 5 minutes; a password change does not end that one.
 - A file context you registered with `ContextRegistry::register()` answers 422 under any other spelling of its model. Use the registered key in `<FileManager context="…">`.
 - Creating a share link needs `read` and `update` on the file's context (`files.read` and `files.update` for shared files).
 
@@ -2280,7 +2281,7 @@ Files published to the application: auth / layout Vue components, User / Role / 
 
 ## v13.4.8 → v13.4.9
 
-See [CHANGELOG.md](../CHANGELOG.md#13490---2026-05-02).
+See [CHANGELOG.md](../CHANGELOG.md#1349---2026-05-02).
 
 Quick upgrade:
 
@@ -2296,7 +2297,7 @@ npm run build
 
 ## v13.4.x → v13.4.10
 
-See [CHANGELOG.md](../CHANGELOG.md#134100---2026-05-04).
+See [CHANGELOG.md](../CHANGELOG.md#13410---2026-05-04).
 
 ```bash
 composer update lvntr/laravel-starter-kit -W

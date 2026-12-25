@@ -76,7 +76,7 @@ Every other activity row written while impersonating has the impersonated user a
 
 | Name | Method and path | Notes |
 | --- | --- | --- |
-| `impersonation.start` | `POST /impersonation/{user}` | `web`, `auth`, `verified`; throttled to 10 per minute |
+| `impersonation.start` | `POST /impersonation/{user}` | `web`, `auth`, and `verified` while email verification is on; throttled to 10 per minute |
 | `impersonation.leave` | `POST /impersonation/leave` | Drops `verified`, so an unverified target cannot lock the operator out |
 
 There is no resource permission on these routes; authorization is the rules above. Both names are treated as permission-free by `CheckResourcePermission`.

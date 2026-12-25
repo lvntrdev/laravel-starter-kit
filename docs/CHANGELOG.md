@@ -2,6 +2,16 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-26 — v13.12.1
+
+### Changed
+
+- **Pick colors and icons by sight in Settings > Definitions.** The color list shows each color as the tag it produces, with a translated name. The icon field is a searchable grid of PrimeIcons instead of a text box for the class name. A stored value outside the lists is kept, but other icon classes can no longer be typed in the panel. Run `npm run build` after the update.
+
+### Fixed
+
+- **The guides match what the kit does.** The upgrade guide now explains the `users.import` permission the CSV import button needs, and what happens to logins that wait for a 2FA code during the update. The backup guide says that an interrupted backup does not start again by itself. The module guides say that the `verified` middleware is added only while email verification is on. The webhook, export and storage migration guides cover Amazon SQS.
+
 ## 2026-12-22 — v13.12.0
 
 ### Added
@@ -953,6 +963,7 @@ The same release also adds field-level grid span control to `SkForm`: `BaseField
   - Slots: `header`, `title`, `subtitle`, `content` (the default slot also maps to content), `footer`, **`title-end`** (right-aligned action/badge/status slot).
   - `inheritAttrs: false` + `useAttrs` so outer `class` fallthrough still reaches the Card root (PrimeVue Card sets `inheritAttrs: false` on its own root, which otherwise blocks class propagation).
   - Exported from `index.ts` as `SkCard`.
+- **`stubs/components.d.ts`** — `SkCard` export type added.
 - **`SkForm.vue` — `#title-end` slot** — new slot rendered to the right of the form-level card title. Use it for action buttons, badges, or status indicators that should live in the same row as the heading. The slot is only rendered when content is provided.
 - **`SkFormFieldRenderer.vue` — per-section `#section-${key}-title-end` slot** — scoped slot rendered to the right of each section card title. Because `SkForm.vue` already forwards every slot via the generic `v-for $slots` pattern, consumers use it directly on `<SkForm>` as `<template #section-address-title-end="{ values }">`. Slot scope: `{ values }` — a reactive snapshot of the current form values, useful for conditional rendering.
 - **Docs** — new "SkCard" section in `docs/ui-components.md` and `docs/ui-components.tr.md`; new "Card Title Actions Slot" / "Card Başlık Sağ Slot" section in `docs/formbuilder.md` and `docs/formbuilder.tr.md`.

@@ -206,7 +206,7 @@ php artisan queue:work
 
 Bir kuyruk adı verdiyseniz onu da ekleyin: `php artisan queue:work --queue=webhooks,default`.
 
-Kuyruk bağlantınızın `retry_after` değeri (`config/queue.php`), job zaman aşımından, yani HTTP zaman aşımı artı 15 saniyeden (varsayılan 30 saniye) uzun olmalıdır. Aksi halde bir istek iki kez gönderilebilir.
+Kuyruk bağlantınızın `retry_after` değeri (`config/queue.php`), job zaman aşımından, yani HTTP zaman aşımı artı 15 saniyeden (varsayılan 30 saniye) uzun olmalıdır. Aksi halde bir istek iki kez gönderilebilir. Amazon SQS'te `retry_after` yoktur; orada kuyruğun AWS'deki visibility timeout değerini job zaman aşımının üstüne ayarlayın.
 
 ## Adres kuralları
 

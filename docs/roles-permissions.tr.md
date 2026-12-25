@@ -170,7 +170,7 @@ Frontend permission plugin'i şu direktifleri kaydeder:
 
 ### FormBuilder Form-Level Yetki
 
-`SkForm` ayrıca `.permission('users.update')` zincir metoduyla tüm formu salt-okunur moda alabilir. Kullanıcı o yetkiye sahip değilse tüm alanlar disabled olur ve submit butonu gizlenir. Detaylar için [FormBuilder Rehberi](./formbuilder.tr.md#yetki-kontrolu-form-level) bölümüne bakın.
+`SkForm` ayrıca `.permission('users.update')` zincir metoduyla tüm formu salt-okunur moda alabilir. Kullanıcı o yetkiye sahip değilse tüm alanlar disabled olur ve submit butonu gizlenir. Detaylar için [FormBuilder Rehberi](./formbuilder.tr.md#yetki-kontrolü-form-level) bölümüne bakın.
 
 ### DataTable Row Action'ları
 

@@ -22,7 +22,7 @@ Registry'deki her girişin dört alanı vardır:
         base_path('routes/web/file-manager-route.php'),
         base_path('routes/api/file-manager-route.php'),
     ],
-    'middleware'    => ['web', 'auth', 'verified'], // otomatik mount yolu için dış grup
+    'middleware'    => $panelMiddleware,        // otomatik mount yolu için dış grup
     'loader'        => static function (): void {   // vendor route dosyasını çağıran closure
         FileManager::routes();
     },
@@ -67,7 +67,7 @@ File manager registry'deki ilk modüldür; diğerleri [Middleware Katmanı Refer
 | --- | --- |
 | `name` | `file-manager` |
 | `overrideStubs` | `routes/web/file-manager-route.php`, `routes/api/file-manager-route.php` |
-| `middleware` | `web`, `auth`, `verified` |
+| `middleware` | `$panelMiddleware`, bkz. [Middleware Katmanı Referansı](#middleware-katmanı-referansı) |
 | `loader` | `FileManager::routes()` |
 
 Loader, `FileManager` facade'ı aracılığıyla `src/routes/file-manager.php`'yi çağırır. Bu dosya, `file-manager.` isim öneki altında tam route grubunu tanımlar.
@@ -100,7 +100,7 @@ public static function routes(): void
     'overrideStubs' => [
         base_path('routes/web/my-module-route.php'),
     ],
-    'middleware'    => ['web', 'auth', 'verified'],  // modül gereksinimlerine göre ayarlayın
+    'middleware'    => $panelMiddleware,  // modül gereksinimlerine göre ayarlayın
     'loader'        => static function (): void {
         MyModule::routes();
     },
@@ -118,7 +118,7 @@ public static function routes(): void
 
 ## Middleware Katmanı Referansı
 
-Her modül `web`, `auth` ve `verified` altında, uygulamada varsa `EnsurePasswordNotExpired` altında da mount edilir. Gerisini route dosyası ekler:
+Her modül `$panelMiddleware` altında mount edilir: `web` ve `auth`, Ayarlar'da e-posta doğrulama açıkken `verified`, uygulamada varsa `EnsurePasswordNotExpired`. Descriptor'a `verified` değerini kendiniz yazmayın: yalnız e-posta doğrulama açıkken var olan bir route'a yönlendirir. Gerisini route dosyası ekler:
 
 | Modül | `routes/web/` içindeki override dosyası | Route dosyasındaki erişim kuralı |
 | --- | --- | --- |

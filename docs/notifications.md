@@ -112,7 +112,7 @@ NotificationTypes::register('reports', WeeklyReport::class, 'notifications.weekl
 
 ## Endpoints
 
-All routes live under `/notifications`, in the `web` + `auth` + `verified` tier. They are not behind `check.permission`. Responses use the standard `ApiResponse` envelope; the shapes below are the `data` part.
+All routes live under `/notifications`, in the `web` + `auth` tier, plus `verified` while email verification is on. They are not behind `check.permission`. Responses use the standard `ApiResponse` envelope; the shapes below are the `data` part.
 
 | Method | Path                           | Route name                       | `data`                                                                                     |
 | ------ | ------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------ |

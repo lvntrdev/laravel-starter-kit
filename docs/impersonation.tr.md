@@ -76,7 +76,7 @@ Taklit sırasında yazılan diğer tüm activity kayıtlarında causer taklit ed
 
 | Ad | Method ve yol | Not |
 | --- | --- | --- |
-| `impersonation.start` | `POST /impersonation/{user}` | `web`, `auth`, `verified`; dakikada 10 ile sınırlı |
+| `impersonation.start` | `POST /impersonation/{user}` | `web`, `auth`, e-posta doğrulama açıkken `verified`; dakikada 10 ile sınırlı |
 | `impersonation.leave` | `POST /impersonation/leave` | `verified` yoktur; doğrulanmamış bir hedef operatörü dışarıda bırakamaz |
 
 Bu route'larda resource permission yoktur; yetkilendirme yukarıdaki kurallardır. `CheckResourcePermission` iki adı da permission gerektirmeyen olarak ele alır.

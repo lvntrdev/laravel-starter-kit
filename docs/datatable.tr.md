@@ -684,7 +684,7 @@ Closure, dışa aktarmayı isteyen kullanıcıyı alır ve `DatatableQueryBuilde
 **Sunucu gereksinimleri**
 
 - Çalışan bir kuyruk worker'ı.
-- `retry_after` değeri 600 saniyenin üstünde bir kuyruk bağlantısı.
+- `retry_after` değeri 600 saniyenin üstünde bir kuyruk bağlantısı (Amazon SQS'te kuyruğun visibility timeout değeri).
 - Web ve worker sunucularının ortak kullandığı bir `export_disk` (sunucular ayrıysa `local` çalışmaz). Disk asla herkese açık olmamalıdır. Yerel diskte worker ile PHP-FPM aynı işletim sistemi kullanıcısıyla çalışmalıdır; dosyalar özel (private) izinle yazılır.
 - Saatlik [`datatable:purge-exports`](artisan-commands.tr.md#datatablepurge-exports) için scheduler.
 

@@ -45,7 +45,7 @@ The `definitions` table has the following columns:
 | `value` | string | the stored value |
 | `label` | string | human-readable display label |
 | `explanation` | text | nullable; additional description |
-| `severity` | string | nullable; e.g. `info`, `warning`, `danger` |
+| `severity` | string | nullable; e.g. `info`, `warn`, `danger` |
 | `icon` | string | nullable; icon identifier |
 | `is_active` | boolean | defaults to `true` |
 | `order` | integer | defaults to `0`; controls sort order |

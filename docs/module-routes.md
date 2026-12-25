@@ -22,7 +22,7 @@ Each entry in the registry has four fields:
         base_path('routes/web/file-manager-route.php'),
         base_path('routes/api/file-manager-route.php'),
     ],
-    'middleware'    => ['web', 'auth', 'verified'], // outer group for auto-mount path
+    'middleware'    => $panelMiddleware,        // outer group for auto-mount path
     'loader'        => static function (): void {   // closure that calls the vendor route file
         FileManager::routes();
     },
@@ -67,7 +67,7 @@ File manager was the first module in the registry; the others are listed under [
 | --- | --- |
 | `name` | `file-manager` |
 | `overrideStubs` | `routes/web/file-manager-route.php`, `routes/api/file-manager-route.php` |
-| `middleware` | `web`, `auth`, `verified` |
+| `middleware` | `$panelMiddleware`, see [Middleware Tier Reference](#middleware-tier-reference) |
 | `loader` | `FileManager::routes()` |
 
 The loader calls `src/routes/file-manager.php` through the `FileManager` facade. That file declares the full route group under the `file-manager.` name prefix.
@@ -100,7 +100,7 @@ public static function routes(): void
     'overrideStubs' => [
         base_path('routes/web/my-module-route.php'),
     ],
-    'middleware'    => ['web', 'auth', 'verified'],  // adjust per module requirements
+    'middleware'    => $panelMiddleware,  // adjust per module requirements
     'loader'        => static function (): void {
         MyModule::routes();
     },
@@ -118,7 +118,7 @@ No further wiring is needed in `registerRoutes()` — the loop picks up the new 
 
 ## Middleware Tier Reference
 
-Every module is mounted under `web`, `auth` and `verified`, and under `EnsurePasswordNotExpired` when the app has that middleware. The route file adds the rest:
+Every module is mounted under `$panelMiddleware`: `web` and `auth`, plus `verified` while email verification is on in Settings, plus `EnsurePasswordNotExpired` when the app has that middleware. Do not write `verified` into a descriptor yourself: it redirects to a route that exists only while email verification is on. The route file adds the rest:
 
 | Module | Override file in `routes/web/` | Access rule in the route file |
 | --- | --- | --- |

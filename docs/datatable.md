@@ -683,7 +683,7 @@ Above `export_max_rows` the button sends the current search, filters, sort and c
 **Server requirements**
 
 - A running queue worker.
-- A queue connection with `retry_after` above 600 seconds.
+- A queue connection with `retry_after` above 600 seconds (on Amazon SQS, the queue's visibility timeout).
 - An `export_disk` that the web and worker servers share (with separate servers, `local` does not work). It must never be public. On a local disk, run the worker and PHP-FPM as the same OS user: the files are stored private.
 - The scheduler, for the hourly [`datatable:purge-exports`](artisan-commands.md#datatablepurge-exports).
 

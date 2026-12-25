@@ -45,7 +45,7 @@ Görüntülemek için `settings.read`, değişiklik için `settings.update` gere
 | `value` | string | saklanan değer |
 | `label` | string | okunabilir görüntü etiketi |
 | `explanation` | text | nullable; ek açıklama |
-| `severity` | string | nullable; örn. `info`, `warning`, `danger` |
+| `severity` | string | nullable; örn. `info`, `warn`, `danger` |
 | `icon` | string | nullable; ikon tanımlayıcısı |
 | `is_active` | boolean | varsayılan `true` |
 | `order` | integer | varsayılan `0`; sıralamayı belirler |

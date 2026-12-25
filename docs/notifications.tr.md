@@ -112,7 +112,7 @@ NotificationTypes::register('reports', WeeklyReport::class, 'notifications.weekl
 
 ## Endpoint'ler
 
-Tüm rotalar `/notifications` altındadır ve `web` + `auth` + `verified` katmanındadır. `check.permission` arkasında değildir. Yanıtlar standart `ApiResponse` zarfını kullanır; aşağıdaki şekiller `data` kısmıdır.
+Tüm rotalar `/notifications` altındadır ve `web` + `auth` katmanındadır; e-posta doğrulama açıkken `verified` da eklenir. `check.permission` arkasında değildir. Yanıtlar standart `ApiResponse` zarfını kullanır; aşağıdaki şekiller `data` kısmıdır.
 
 | Method | Path                           | Rota adı                         | `data`                                                                                     |
 | ------ | ------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------ |

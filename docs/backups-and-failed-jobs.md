@@ -122,7 +122,9 @@ STARTER_KIT_BACKUP_QUEUE=backups
 php artisan queue:work --queue=backups
 ```
 
-Without that worker the backup stays at "Waiting in the queue". The connection's `retry_after` may be shorter than the backup: a second delivery of the same job ends without starting a second backup.
+Without that worker the backup stays at "Waiting in the queue".
+
+A backup that has started is never run again by the queue, whatever the connection's `retry_after` is: a second delivery of the same job ends without doing anything. If the worker is killed during a backup, the tab shows it as running until `starter-kit.backups.timeout` has passed and then as failed, and the job may not appear under **Failed jobs**. Start a new backup then.
 
 ### Restoring
 

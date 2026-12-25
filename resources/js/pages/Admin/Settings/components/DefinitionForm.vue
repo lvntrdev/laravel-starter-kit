@@ -10,9 +10,11 @@
     import { useApi } from '@/composables/useApi';
     import type { TagColor, TagSeverity } from '@lvntr/components/DatatableBuilder/core/types';
     import { FB } from '@lvntr/components/FormBuilder/core';
+    import { controlId, describedById, labelId } from '@lvntr/components/FormBuilder/core/ids';
     import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
     import { trans } from 'laravel-vue-i18n';
-    import { Button } from 'primevue';
+    import primeIconsCss from 'primeicons/primeicons.css?raw';
+    import { Button, Select, Tag } from 'primevue';
     import { computed, ref } from 'vue';
     import { DEFINITIONS_URL, type DefinitionEntry } from './definitions';
 
@@ -54,25 +56,49 @@
         key: props.dictionaryKey ?? '',
         value: '',
         severity: props.entry?.severity ?? null,
-        icon: props.entry?.icon ?? '',
+        icon: props.entry?.icon ?? null,
         is_active: props.entry?.is_active ?? true,
         ...Object.fromEntries(
             Object.keys(props.languages).map((locale) => [labelField(locale), props.entry?.labels[locale] ?? '']),
         ),
     });
 
-    const severityOptions = computed(() => {
-        const current = props.entry?.severity;
-        // A seeder may use a combination the list does not offer ("green,soft"): keep it.
-        const values: string[] = current && !(SEVERITIES as string[]).includes(current)
-            ? [current, ...SEVERITIES]
-            : [...SEVERITIES];
+    interface Option {
+        label: string;
+        value: string | null;
+    }
 
-        return [
-            { label: trans('sk-definitions.fields.severity_none'), value: null },
-            ...values.map((value) => ({ label: value, value })),
-        ];
-    });
+    /** Selectable, because the clear icon of a Select cannot be reached with the keyboard. */
+    const noneOption = (): Option => ({ label: trans('sk-definitions.fields.none'), value: null });
+
+    /** Keeps a stored value the list does not offer ("green,soft", "fa-solid fa-tag"). */
+    function withCurrent(options: Option[], current?: string | null): Option[] {
+        return !current || options.some(({ value }) => value === current)
+            ? options
+            : [{ label: current, value: current }, ...options];
+    }
+
+    const severityOptions = computed(() => [
+        noneOption(),
+        ...withCurrent(
+            SEVERITIES.map((value) => ({ label: trans(`sk-definitions.colors.${value}`), value })),
+            props.entry?.severity,
+        ),
+    ]);
+
+    // Read from the stylesheet: PrimeVue's own icon list misses some of its glyphs.
+    const iconNames = [...primeIconsCss.matchAll(/\.pi-([\w-]+):before/g)].map((match) => match[1]!).sort();
+
+    const iconOptions = computed(() => [
+        noneOption(),
+        ...withCurrent(
+            iconNames.map((name) => ({ label: name, value: `pi pi-${name}` })),
+            props.entry?.icon,
+        ),
+    ]);
+
+    const labelOf = (options: Option[], value: string): string =>
+        options.find((option) => option.value === value)?.label ?? value;
 
     const formConfig = computed(() =>
         FB.form()
@@ -111,12 +137,11 @@
                     .key('severity')
                     .label('sk-definitions.fields.severity')
                     .options(severityOptions.value)
-                    .filter(true)
                     .optional(),
-                FB.inputText()
+                FB.select()
                     .key('icon')
                     .label('sk-definitions.fields.icon')
-                    .hint(trans('sk-definitions.fields.icon_hint'))
+                    .options(iconOptions.value)
                     .optional(),
                 ...(props.isSystem
                     ? []
@@ -177,6 +202,75 @@
 
 <template>
     <SkForm v-model="form" :config="formConfig" :errors="errors">
+        <!-- Each color is shown as the tag it produces in tables. -->
+        <template #field-severity="{ field, value, onUpdate }">
+            <Select
+                :id="field!.key"
+                :model-value="value"
+                :options="severityOptions"
+                option-label="label"
+                option-value="value"
+                filter
+                :filter-fields="['label', 'value']"
+                show-clear
+                class="w-full"
+                :placeholder="$t('sk-common.select')"
+                :input-id="controlId(field!)"
+                :aria-labelledby="labelId(field!)"
+                :invalid="!!errors.severity"
+                :pt="{ label: { 'aria-describedby': errors.severity ? describedById(field!) : undefined } }"
+                @update:model-value="onUpdate!($event)"
+            >
+                <template #value="{ value: current, placeholder }">
+                    <!-- No vertical padding: the field keeps its height once a color is picked. -->
+                    <Tag v-if="current" class="!py-0" :severity="current" :value="labelOf(severityOptions, current)" />
+                    <template v-else>{{ placeholder }}</template>
+                </template>
+                <template #option="{ option }">
+                    <Tag v-if="option.value" :severity="option.value" :value="option.label" />
+                    <template v-else>{{ option.label }}</template>
+                </template>
+            </Select>
+        </template>
+
+        <template #field-icon="{ field, value, onUpdate }">
+            <Select
+                :id="field!.key"
+                :model-value="value"
+                :options="iconOptions"
+                option-label="label"
+                option-value="value"
+                filter
+                :filter-placeholder="$t('sk-definitions.fields.icon_search')"
+                show-clear
+                class="w-full"
+                scroll-height="16rem"
+                :placeholder="$t('sk-common.select')"
+                :input-id="controlId(field!)"
+                :aria-labelledby="labelId(field!)"
+                :invalid="!!errors.icon"
+                :pt="{
+                    label: { 'aria-describedby': errors.icon ? describedById(field!) : undefined },
+                    list: { class: '!grid grid-cols-6' },
+                    option: { class: '!justify-center !px-0' },
+                    emptyMessage: { class: 'col-span-full' },
+                }"
+                @update:model-value="onUpdate!($event)"
+            >
+                <template #value="{ value: current, placeholder }">
+                    <span v-if="current" class="flex items-center gap-2">
+                        <i :class="current" aria-hidden="true" />
+                        <span class="truncate">{{ labelOf(iconOptions, current) }}</span>
+                    </span>
+                    <template v-else>{{ placeholder }}</template>
+                </template>
+                <template #option="{ option }">
+                    <i v-if="option.value" :class="option.value" class="!text-lg" :title="option.label" aria-hidden="true" />
+                    <template v-else>{{ option.label }}</template>
+                </template>
+            </Select>
+        </template>
+
         <template #actions>
             <Button
                 type="button"

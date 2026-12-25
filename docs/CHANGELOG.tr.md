@@ -2,6 +2,16 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-26 — v13.12.1
+
+### Değişti
+
+- **Ayarlar > Tanımlar'da renk ve ikon görerek seçilir.** Renk listesi her rengi tablodaki etiket görünümüyle ve Türkçe adıyla gösterir. İkon alanı, sınıf adı yazılan bir kutu yerine aranabilir bir PrimeIcons listesidir. Listede olmayan kayıtlı bir değer korunur, ama panelden artık başka bir ikon sınıfı yazılamaz. Güncellemeden sonra `npm run build` çalıştırın.
+
+### Düzeltildi
+
+- **Dokümanlar kit'in davranışıyla eşleşiyor.** Güncelleme rehberi artık CSV içe aktarma butonunun istediği `users.import` iznini ve güncelleme sırasında 2FA kodu bekleyen girişlere ne olduğunu doğru anlatıyor. Yedek rehberi, kesilen bir yedeğin kendiliğinden yeniden başlamadığını söylüyor. Modül rehberleri `verified` middleware'inin yalnız e-posta doğrulama açıkken eklendiğini belirtiyor. Webhook, dışa aktarma ve depolama taşıma rehberleri Amazon SQS ayarını içeriyor.
+
 ## 2026-12-22 — v13.12.0
 
 ### Eklendi
@@ -1151,7 +1161,7 @@ php artisan vendor:publish --tag=starter-kit-stubs --force
 
 ---
 
-## 2026-05-07 — v13.5.5
+## 2026-05-08 — v13.5.5
 
 ### Yama sürüm — System Health Settings'e taşındı, paylaşım iptali UUID düzeltmesi, kurulum güvenilirliği
 
@@ -1165,6 +1175,10 @@ System Health artık bağımsız bir admin sayfası değil; içeriği `SystemHea
 
 #### Düzeltmeler
 
+- **API client `scopes` alanı kaldırıldı.** `scopes` kolonu Passport'un `oauth_clients` tablosunda yoktur. `StoreApiClientRequest`, `UpdateApiClientRequest`, `CreateApiClientAction`, `UpdateApiClientAction`, `ApiClientController`, `ApiClientResource`, `ApiClientForm.vue` ve `ApiClientsManageTab.vue` içindeki bu alan her oluşturma ve güncellemede `Column not found: 1054 Unknown column 'scopes'` hatası veriyordu. PAT scope'ları (`$user->createToken($name, $scopes)`) etkilenmez; `oauth_access_tokens.scopes` içinde tutulur ve çalışmaya devam eder.
+- **`passport:client --personal` kurulumda otomatik çalışıyor.** `sk:install` ve `site:install`, `passport:keys` komutundan hemen sonra `passport:client --personal --provider=users` çalıştırıyor. Bu adım eksikken temiz kurulumda token oluşturmak `LogicException: Unable to determine authentication provider` hatası veriyordu.
+- **Laravel 11 `api` guard'ı çalışma anında ekleniyor.** `StarterKitServiceProvider::configurePassport()` artık `auth.guards.api` değerini denetliyor ve yoksa `['driver' => 'passport', 'provider' => 'users']` ekliyor. Laravel 11 bu guard'ı varsayılan `auth.php` dosyasından kaldırdı; Passport'un `createToken()` metodu ise kullanıcı provider'ını bulmak için ona ihtiyaç duyar.
+- **Tablo, kayıt oluşturulunca hemen yenileniyor.** `ApiClientsManageTab.vue` ve `ApiTokensManageTab.vue`, `onCreated` çalışır çalışmaz (API başarı döndüğü anda) `bus.refresh(REFRESH_KEY)` çağırıyor; artık kullanıcının `OneTimeSecretModal` içinde "Kaydettim" düğmesine basması beklenmiyor.
 - **`file_manager_share_revocations` migration** — `revoked_by_user_id` kolonu, `users` tablosundaki UUID primary key ile uyumlu olması için `unsignedBigInteger`'dan `uuid`'e değiştirildi. v13.5.3'ten yükseltiyorsanız aşağıdaki migration notuna bakın.
 - **`ShareRevocation` modeli** — `$revoked_by_user_id` PHPDoc tipi `int|null`'dan `string|null`'a düzeltildi.
 - **`InstallCommand`** — `app/Helpers/custom.php` yoksa `composer dump-autoload`'dan önce otomatik oluşturuluyor (minimal `<?php` stub). Bu dosyanın yokluğu temiz kurulumda sonraki her artisan çağrısını kırıyordu.
@@ -1181,8 +1195,16 @@ composer update lvntr/laravel-starter-kit
 
 # Etkilenen stub'ları yeniden yayınla (DİKKAT: özelleştirilmiş stub'lar override edilir — önce diff alın)
 # useAdminMenu.ts, SystemHealthController.php, SystemHealthTab.vue,
-# ApiClientsManageTab.vue, ApiTokensManageTab.vue
+# ApiClientController.php, ApiTokenController.php, ApiClientForm.vue,
+# ApiClientsManageTab.vue, ApiTokensManageTab.vue, CreateTokenModal.vue,
+# OneTimeSecretModal.vue, api-client-route.php, api-token-route.php
 php artisan vendor:publish --tag=starter-kit-stubs --force
+```
+
+**Passport personal access client** — önceki bir kurulumda `passport:client --personal` komutunu hiç çalıştırmadıysanız bir kez çalıştırın:
+
+```bash
+php artisan passport:client --personal --provider=users
 ```
 
 **Migration notu** — `file_manager_share_revocations` tablosunu v13.5.3'te yayınladıysanız kolon tipini düzeltmek için yeni bir migration çalıştırın:
@@ -1826,7 +1848,7 @@ Paralel bir kod inceleme turu ~37 bulgu çıkardı — 13 HIGH, 14 MEDIUM, 4 LOW
 
 #### Security — manuel operatör adımı
 
-- **GV-H1 — Passport private keys rotation.** `.gitignore` kuralı düşmeden önce bu dosyaları commit etmiş legacy install'larda `storage/oauth-private.key` ve `storage/oauth-public.key` git history'de duruyor. [docs/UPGRADE.tr.md §6](UPGRADE.tr.md#6-gv-h1--passport-private-key-rotasyonu-kri̇ti̇k-manuel) `git filter-repo` + `passport:keys --force` + `passport:purge` + takım-geneli `git reset --hard` akışını belgeliyor; bu adım paket tarafında otomatize edilemez. Repo'nuz key dosyalarını hiç commit etmediyse adımı atlayın.
+- **GV-H1 — Passport private keys rotation.** `.gitignore` kuralı düşmeden önce bu dosyaları commit etmiş legacy install'larda `storage/oauth-private.key` ve `storage/oauth-public.key` git history'de duruyor. [docs/UPGRADE.tr.md §6](UPGRADE.tr.md#6-gv-h1--passport-private-key-rotasyonu-kritik-manuel) `git filter-repo` + `passport:keys --force` + `passport:purge` + takım-geneli `git reset --hard` akışını belgeliyor; bu adım paket tarafında otomatize edilemez. Repo'nuz key dosyalarını hiç commit etmediyse adımı atlayın.
 
 #### Changed
 

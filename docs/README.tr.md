@@ -63,6 +63,7 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | [artisan-commands.tr.md](./artisan-commands.tr.md) | Tam komut referansı: `sk:install`, `sk:update`, `sk:eject`, `make:sk-domain` ve diğerleri |
 | [claude-skills.tr.md](./claude-skills.tr.md) | AI asistanlara kit kurallarını öğreten üç Claude Code skill |
 | [project-documentation.tr.md](./project-documentation.tr.md) | Kurulum sonrasında kit mimarisinin üst düzey haritası |
+| [testing-e2e.tr.md](./testing-e2e.tr.md) | Playwright admin smoke testleri: neyi kapsar, yerelde nasıl çalışır, CI job'ı |
 
 ---
 

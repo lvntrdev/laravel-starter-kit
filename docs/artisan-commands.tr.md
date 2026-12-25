@@ -149,8 +149,10 @@ php artisan sk:update
 php artisan sk:update --dry-run
 php artisan sk:update --force
 php artisan sk:update --without-ai-skill
+php artisan sk:update --dry-run --report=storage/sk-update.json
 ```
 
+- `--report=<path>` özeti JSON olarak da yazar; bkz. [update.tr.md](update.tr.md).
 - `--without-ai-skill` bu çalışmada `.codex/skills/` AI-skill aynasının yeniden üretilmesini atlar. (Kurulum sırasındaki `--without-ai-skill` tercihi otomatik korunur — atlanan skill'ler asla yeniden eklenmez.)
 
 **Kit'in gerektirdiği ama kurulu olmayan Composer paketlerini de raporlar.** Kit'in `require` bloğu, `composer.lock`'un gerisinde kalmış bir paket listeliyorsa, `sk:update` bunu yazdırır (`sk:doctor`'ın `missing-kit-dependencies` kontrolünün işaretlediği liste ile aynıdır) ve etkileşimli bir TTY'de, sizin için `composer update lvntr/laravel-starter-kit -W` çalıştırmayı teklif eder — reddetmek ya da prompt'un varsayılanını kabul etmek yalnızca komutu yazdırır. `--dry-run`, `--no-interaction` ve etkileşimsiz her oturum (CI, pipe'lanmış stdin) prompt'u her zaman atlar ve sadece komutu yazdırır. Buradaki başarısız bir `composer update` raporlanır ama `sk:update`'i başarısız kılmaz.
@@ -522,6 +524,7 @@ php artisan encryption:key --force
 | --- | --- |
 | `--show` | Yeni üretilen anahtarı yazdırır, `.env`'e hiçbir şey yazmaz |
 | `--force` | Ortam production gibi görünse bile çalışır |
+| `--allow-acl-loss` | `.env` dosyasının ACL'i okunamasa veya yeni dosyada korunamasa bile anahtarı döndürür. Sonrasında dosya izinlerini kontrol edin; bkz. [UPGRADE.tr.md](UPGRADE.tr.md) |
 
 Varsayılan bir çalıştırma sırasıyla: (1) mevcut birincil anahtarı çözer (`DATA_ENCRYPTION_KEY`, ya da ilk benimsemede `APP_KEY`); (2) yeni rastgele bir anahtar üretir; (3) eski birinciyi `DATA_ENCRYPTION_PREVIOUS_KEYS`'in başına ekler; (4) ancak ondan sonra yeni `DATA_ENCRYPTION_KEY`'i yazar. `APP_KEY`'e hiçbir yolda dokunulmaz. Komut, `--force` verilmeden production ortamında çalışmayı reddeder. Bitince `encryption:rekey`, ardından `encryption:health` çalıştırın; `DATA_ENCRYPTION_PREVIOUS_KEYS`'i yalnızca health OK raporladıktan sonra temizleyin.
 
