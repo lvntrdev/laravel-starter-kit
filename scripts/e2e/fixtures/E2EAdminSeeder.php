@@ -62,6 +62,10 @@ class E2EAdminSeeder extends Seeder
         $settings->setValue('auth.two_factor', '1');
         $settings->setValue('auth.passkeys', '1');
 
+        // The specs share one account and sign in more often than the three times
+        // a minute it is allowed. This leaves the relaxed limit (30 per IP).
+        $settings->setValue('auth.login_throttle', '0');
+
         // Dummy keys: enough to start a Google sign-in, never to finish one.
         // Without laravel/socialite (the upgrade fixture) they have no effect.
         $settings->setValue('social_login.google_enabled', '1');

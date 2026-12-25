@@ -622,7 +622,7 @@ describe('SkForm — file-upload pick from the file manager', () => {
     }
 
     it('fetches the picked file through the authorized download route and adds it as a File', async () => {
-        fetchMock.mockResolvedValue(new Response(new Blob(['image'], { type: 'image/png' })));
+        fetchMock.mockResolvedValue(new Response('image'));
         const wrapper = mountWithPicker(pickerConfig());
 
         expect(await (await openPicker(wrapper))(item)).toBe(true);
