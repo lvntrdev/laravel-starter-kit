@@ -5,15 +5,19 @@ Settings modülü, operasyonel yapılandırmayı admin panel içinde merkezi hal
 ## Bölümler
 
 - `general` — uygulama adı, site gösterim saat dilimi fallback'i, aktif arayüz dilleri, logo yükleme/silme, admin dashboard hoş geldin mesajı (opsiyonel WYSIWYG)
-- `auth` — kayıt, e-posta doğrulama, şifre sıfırlama, iki faktör kullanılabilirliği, giriş denemesi limiti ve parola politikası (minimum uzunluk, geçerlilik süresi, karmaşıklık kuralları)
+- `auth` — kayıt, e-posta doğrulama, şifre sıfırlama, iki faktör kullanılabilirliği, passkey, sosyal giriş sağlayıcıları, giriş denemesi limiti ve parola politikası (minimum uzunluk, geçerlilik süresi, karmaşıklık kuralları)
 - `mail` — mailer, SMTP host/port, kimlik bilgileri, gönderici adres/adı
 - `storage` — media disk seçimi ve S3 uyumlu / AWS kimlik bilgileri
 - `file_manager` — yükleme boyutu, kabul edilen MIME listesi, ses/video toggle'ları
 - `turnstile` — özellik toggle'ı, sağlayıcı (`provider`: `turnstile` veya `recaptcha`), site key ve secret key
 - `system_banner` — giriş yapmış tüm kullanıcılara gösterilen duyuru: metin, tür, başlangıç ve bitiş, kapatılabilir veya sabit. Bkz. [Duyuru](#duyuru)
-- `api_integrations` — Postman ve Apidog senkronizasyon kimlik bilgileri; tek sekme içinde iki yapılandırma kartı
+- `api_integrations` — Postman ve Apidog senkronizasyon kimlik bilgileri; Ayarlar sekmesinde değil, API Routes sayfasındaki bir pencerede düzenlenir
 - `api_clients` — Passport OAuth2 istemcilerini listeleme, oluşturma, güncelleme ve silme
 - `api_tokens` — Personal Access Token listeleme, iptal etme ve tek seferlik token oluşturma
+- `definitions` — form ve tabloların kullandığı listeler. Bkz. [definitions.tr.md](./definitions.tr.md)
+- `webhooks` — sistem yöneticileri için giden webhook adresleri ve gönderimleri. Bkz. [webhooks.tr.md](./webhooks.tr.md)
+- `maintenance` — sistem yöneticileri için siteyi kapatma ve açma. Bkz. [Bakım modu](#bakım-modu)
+- `backups`, `failed_jobs` — sistem yöneticileri için yedekler ve başarısız kuyruk işleri. Bkz. [backups-and-failed-jobs.tr.md](./backups-and-failed-jobs.tr.md)
 - `system_health` — sistem yöneticileri için Settings içinde `sk:doctor` sonuçları
 
 ## Saklama Modeli

@@ -30,11 +30,11 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 
 | Döküman | Özet |
 |---|---|
-| [formbuilder.tr.md](./formbuilder.tr.md) | `SkForm` + `FB` fluent builder: alan tipleri, düzen, doğrulama bağlantısı |
-| [datatable.tr.md](./datatable.tr.md) | `SkDatatable` + `DB` builder: sütunlar, filtreler, bulk action, sayfalama |
+| [formbuilder.tr.md](./formbuilder.tr.md) | `SkForm` + `FB` fluent builder: alan tipleri, düzen, doğrulama bağlantısı, çok adımlı formlar, sunucu tarafında select arama |
+| [datatable.tr.md](./datatable.tr.md) | `SkDatatable` + `DB` builder: sütunlar, filtreler, bulk action, hücre düzenleme, kayıtlı görünümler, CSV içe ve dışa aktarma |
 | [tabs.tr.md](./tabs.tr.md) | Çok bölümlü ekranlar için `SkTabs` + `TB` builder |
 | [composables.tr.md](./composables.tr.md) | Kit composable'ları: `useApi`, `useDialog`, `useCan`, `useDefinition` ve diğerleri |
-| [ui-components.tr.md](./ui-components.tr.md) | UI yardımcıları: severity sistemleri (Button, Message, Toast, Tag), modal, picker |
+| [ui-components.tr.md](./ui-components.tr.md) | UI yardımcıları: severity sistemleri (Button, Message, Toast, Tag), modal, picker, dashboard widget'ları |
 | [admin-components.tr.md](./admin-components.tr.md) | `resources/js/pages/Admin/*` ekranları için sayfa kuralları |
 | [theme.tr.md](./theme.tr.md) | Tema sistemi: `main` / `aura` anlık geçiş, dark mode, accent renk |
 | [translatable-fields.tr.md](./translatable-fields.tr.md) | FormBuilder üzerinden JSON olarak saklanan çok dilli metin alanları |
@@ -48,9 +48,9 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | [impersonation.tr.md](./impersonation.tr.md) | Opt-in "kullanıcı olarak giriş yap": config, güvenlik kuralları, engellenen işlemler, denetim kayıtları |
 | [storage-migration.tr.md](./storage-migration.tr.md) | Media Library dosyalarını depolama sağlayıcıları arasında hash doğrulamasıyla taşıma, runbook, geri alma |
 | [files.tr.md](./files.tr.md) | Sistem geneli dosyalar için dosya yöneticisini bağlayan Global Files admin modülü |
-| [auth.tr.md](./auth.tr.md) | Fortify web kimlik doğrulama + Passport OAuth2; 2FA, e-posta doğrulama, Turnstile |
+| [auth.tr.md](./auth.tr.md) | Fortify web kimlik doğrulama + Passport OAuth2; 2FA, passkey, sosyal giriş, e-posta doğrulama, Turnstile |
 | [roles-permissions.tr.md](./roles-permissions.tr.md) | `config/permission-resources.php` ile yönetilen Spatie yetki katmanı |
-| [settings.tr.md](./settings.tr.md) | Ayarlar modülü: Genel, Kimlik Doğrulama, Mail, Depolama, Dosya Yöneticisi, Görünüm |
+| [settings.tr.md](./settings.tr.md) | Ayarlar modülü: Genel, Kimlik Doğrulama, Mail, Depolama, Dosya Yöneticisi, Görünüm, duyuru, bakım modu |
 | [backups-and-failed-jobs.tr.md](./backups-and-failed-jobs.tr.md) | Ayarlar > Yedekler ve Başarısız İşler: yedek alma, indirme, silme; başarısız kuyruk işlerini yeniden deneme veya silme |
 | [i18n.tr.md](./i18n.tr.md) | Locale ve çeviriler — `lang/` yapısı, `laravel-vue-i18n`, locale cookie |
 | [activity-logs.tr.md](./activity-logs.tr.md) | Admin işlemleri ve model değişikliklerini inceleyen denetim log modülü |

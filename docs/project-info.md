@@ -7,13 +7,15 @@ This starter kit is an admin-first Laravel 13 package that gives a new project a
 - Laravel 13 backend with PHP 8.4+
 - Inertia.js v3, Vue 3.5, TypeScript 5.9, Vite 7, and SSR-ready app wiring through `@inertiajs/vite`
 - Tailwind CSS 4 and PrimeVue 4 UI stack
-- Fortify-powered web authentication with profile security, optional 2FA, and browser session controls
+- Fortify-powered web authentication with profile security, optional 2FA, passkeys, social login, and browser session controls
 - Cloudflare Turnstile support for login, register, and forgot-password flows
 - Passport-based API authentication with personal access tokens
 - Role and permission management
-- Settings panel with general, auth, mail, storage, file manager, API integrations, API clients, API tokens, and System Health sections
+- Settings panel with general, appearance, security, mail, storage, file manager, content languages, definitions, API clients, API tokens, and System Health sections
+- Webhooks, backups, failed jobs, maintenance mode, and an announcement banner, managed from the same panel
+- Notification bell with optional live updates over Reverb, and record search in the command palette
 - Activity logs, definitions system, ApiRoutes admin module, and a global files workspace
-- Reusable builder components such as DataTable, FormBuilder, and Tabs
+- Reusable builder components such as DataTable, FormBuilder, and Tabs, and dashboard widgets
 - Domain-first application structure for scaling business logic cleanly
 
 ## Minimum Requirements

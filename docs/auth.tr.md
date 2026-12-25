@@ -16,6 +16,8 @@ Hazır akışlar şunlardır:
 
 Bu ekranlar `resources/js/pages/Auth/` altında yer alır.
 
+Şifre onayı formu dakikada 6 deneme kabul eder. Bunu `config/fortify.php` içindeki `fortify.limiters.confirm-password` ile değiştirin; varsayılan değer `6,1,confirm-password`.
+
 Bot koruması ayarlardan etkinleştirildiğinde login, register ve forgot-password formları ortak `TurnstileWidget` bileşenini render eder ve `cf_turnstile_response` sunucu tarafında doğrulanır.
 
 Sağlayıcı Cloudflare Turnstile veya Google reCAPTCHA v2'dir (checkbox); aynı anda yalnızca biri aktiftir, Ayarlar -> Güvenlik -> Bot Koruması bölümünden seçilir ve `turnstile.provider` olarak saklanır. Başka hiçbir şey değişmedi: istek alanı hâlâ `cf_turnstile_response`, middleware alias'ı hâlâ `turnstile`, aç/kapa anahtarı ve anahtar çifti hâlâ `services.turnstile.*` / `TURNSTILE_*`, bileşen hâlâ `TurnstileWidget`.
@@ -33,6 +35,7 @@ Giriş yapmış kullanıcılar için ayrıca şu güvenlik araçları vardır:
 - profil bilgisi güncelleme
 - şifre güncelleme
 - iki faktör ayarları
+- açık olduklarında passkey'ler ve bağlı sosyal hesaplar
 - recovery code görüntüleme ve yeniden üretme için şifre onayı
 - tarayıcı oturum yönetimi
 - avatar yükleme ve silme

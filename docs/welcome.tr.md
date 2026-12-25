@@ -12,7 +12,7 @@ Paket; Laravel 13, PHP 8.4+, Inertia.js v3, Vue 3, PrimeVue 4 ve Tailwind CSS 4 
 
 ## Güvenli Kimlik Doğrulama
 
-Fortify tabanlı giriş, kayıt, şifre sıfırlama, e-posta doğrulama ve iki faktör doğrulama akışları desteklenir. Oturum yönetimi ve Cloudflare Turnstile entegrasyonu ile güvenlik katmanı güçlendirilir.
+Fortify tabanlı giriş, kayıt, şifre sıfırlama, e-posta doğrulama ve iki faktör doğrulama akışları desteklenir. Passkey ile giriş ve Google, GitHub veya Microsoft ile sosyal giriş ayarlar panelinden açılabilir. Oturum yönetimi ve Cloudflare Turnstile entegrasyonu ile güvenlik katmanı güçlendirilir.
 
 ## Rol ve Yetki Yönetimi
 
@@ -20,7 +20,11 @@ Spatie Permission ile rol tabanlı erişim kontrolü sağlanır. Kaynak bazlı y
 
 ## Ayarlar Paneli
 
-Genel, kimlik doğrulama, mail, depolama, dosya yöneticisi, API entegrasyonları, API istemcileri/token'ları ve System Health yüzeyleri tek panelden yönetilir. Uygulama davranışını kod değişikliği yapmadan kontrol etmek için merkezi bir alan sunar.
+Genel, kimlik doğrulama, mail, depolama, dosya yöneticisi, definitions, API istemcileri/token'ları ve System Health yüzeyleri tek panelden yönetilir. Uygulama davranışını kod değişikliği yapmadan kontrol etmek için merkezi bir alan sunar.
+
+## Panelden Operasyon
+
+Sistem yöneticileri [giden webhook'ları](./webhooks.tr.md), [yedekleri ve başarısız kuyruk işlerini](./backups-and-failed-jobs.tr.md) ve [bakım modunu](./settings.tr.md#bakım-modu) terminal açmadan yönetir. Giriş yapmış tüm kullanıcılara bir [duyuru](./settings.tr.md#duyuru) gösterilebilir.
 
 ## Dosya Yönetimi
 
@@ -40,7 +44,7 @@ Action, DTO, Query, Event ve Listener katmanlarıyla iş mantığı daha okunabi
 
 ## Builder Bileşenleri
 
-FormBuilder, DatatableBuilder ve TabBuilder API'ları tekrar kullanılabilir admin arayüzleri kurmayı kolaylaştırır. Translatable alanlar, toplu işlemler ve sayfa aşımı seçim gibi ihtiyaçlar hazır desteklenir.
+FormBuilder, DatatableBuilder ve TabBuilder API'ları tekrar kullanılabilir admin arayüzleri kurmayı kolaylaştırır. Translatable alanlar, çok adımlı formlar, sunucu tarafında aranan select'ler, hücre düzenleme, kayıtlı görünümler, CSV içe ve dışa aktarma, toplu işlemler ve sayfa aşımı seçim gibi ihtiyaçlar hazır desteklenir.
 
 ## Aktivite Kayıtları ve İzlenebilirlik
 

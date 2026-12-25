@@ -7,13 +7,15 @@ Bu starter kit, boş bir panel yerine üretime yakın bir temel sunan, admin oda
 - PHP 8.4+ ile Laravel 13 backend
 - Inertia.js v3, Vue 3.5, TypeScript 5.9, Vite 7 ve `@inertiajs/vite` üzerinden SSR'a hazır uygulama akışı
 - Tailwind CSS 4 ve PrimeVue 4 arayüz yapısı
-- Fortify tabanlı web kimlik doğrulama, profil güvenliği, opsiyonel 2FA ve tarayıcı oturum yönetimi
+- Fortify tabanlı web kimlik doğrulama, profil güvenliği, opsiyonel 2FA, passkey, sosyal giriş ve tarayıcı oturum yönetimi
 - Login, register ve forgot-password akışları için Cloudflare Turnstile desteği
 - Personal access token kullanan Passport tabanlı API kimlik doğrulama
 - Rol ve yetki yönetimi
-- Genel, auth, mail, storage, file manager, API entegrasyonları, API istemcileri, API token'ları ve System Health sekmelerine sahip ayarlar paneli
+- Genel, görünüm, güvenlik, mail, storage, file manager, içerik dilleri, definitions, API istemcileri, API token'ları ve System Health sekmelerine sahip ayarlar paneli
+- Aynı panelden yönetilen webhook'lar, yedekler, başarısız işler, bakım modu ve duyuru bandı
+- Reverb üzerinden isteğe bağlı canlı güncellenen bildirim zili ve komut paletinde kayıt arama
 - İşlem kayıtları, definitions sistemi, ApiRoutes admin modülü ve global dosyalar çalışma alanı
-- DataTable, FormBuilder ve Tabs gibi tekrar kullanılabilir builder bileşenleri
+- DataTable, FormBuilder ve Tabs gibi tekrar kullanılabilir builder bileşenleri ve dashboard widget'ları
 - İş mantığını temiz büyütmek için domain odaklı proje yapısı
 
 ## Minimum Gereksinimler

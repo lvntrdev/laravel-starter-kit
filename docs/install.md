@@ -270,7 +270,7 @@ After installation, confirm these areas work:
 - dashboard access
 - user and role management pages
 - profile security page (password, 2FA, browser sessions, avatar)
-- settings page tabs: General, Auth, Mail, Storage, File Manager, API Integrations, API Clients, API Tokens, System Health
+- settings page tabs: General, Appearance, Announcement, Security, Mail, Storage, File Manager, Content Languages, Definitions, API Clients, API Tokens, Webhooks, Maintenance Mode, Backups, Failed jobs, System Health
 - file manager
 - `/api/v1/auth/login` and `/api/v1/auth/me`
 

@@ -5,15 +5,19 @@ The settings module centralizes operational configuration inside the admin panel
 ## Sections
 
 - `general` — app name, site display-timezone fallback, active interface languages, logo upload/remove, dashboard welcome message (optional WYSIWYG)
-- `auth` — registration, email verification, password reset, two-factor availability, login throttle, and password policy (min length, expiry, complexity rules)
+- `auth` — registration, email verification, password reset, two-factor availability, passkeys, social login providers, login throttle, and password policy (min length, expiry, complexity rules)
 - `mail` — mailer, SMTP host/port, credentials, from address/name
 - `storage` — media disk selection and S3-compatible / AWS credentials
 - `file_manager` — upload size, accepted MIME list, audio/video toggles
 - `turnstile` — feature toggle, provider (`provider`: `turnstile` or `recaptcha`), site key, and secret key
 - `system_banner` — the announcement shown to every signed-in user: text, type, start and end, closable or fixed. See [Announcement](#announcement)
-- `api_integrations` — Postman and Apidog sync credentials; two configuration cards in a single tab
+- `api_integrations` — Postman and Apidog sync credentials; edited in a dialog on the API Routes page, not in a Settings tab
 - `api_clients` — Passport OAuth2 client listing, creation, update, and delete
 - `api_tokens` — Personal Access Token listing, revocation, and one-time token minting
+- `definitions` — the lists used by forms and tables. See [definitions.md](./definitions.md)
+- `webhooks` — outgoing webhook endpoints and their deliveries, for system admins. See [webhooks.md](./webhooks.md)
+- `maintenance` — closes and opens the site, for system admins. See [Maintenance mode](#maintenance-mode)
+- `backups`, `failed_jobs` — backups and failed queue jobs, for system admins. See [backups-and-failed-jobs.md](./backups-and-failed-jobs.md)
 - `system_health` — `sk:doctor` results inside Settings for system admins
 
 ## Storage Model

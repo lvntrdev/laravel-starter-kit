@@ -16,6 +16,8 @@ Built-in flows include:
 
 These screens live under `resources/js/pages/Auth/`.
 
+The confirm password form accepts 6 attempts per minute. Change it with `fortify.limiters.confirm-password` in `config/fortify.php`; the default is `6,1,confirm-password`.
+
 When bot protection is enabled from the settings panel, the login, register, and forgot-password forms render the shared `TurnstileWidget` and validate `cf_turnstile_response` server-side.
 
 The provider is either Cloudflare Turnstile or Google reCAPTCHA v2 (checkbox), one active at a time, chosen in Settings -> Security -> Bot Protection and stored as `turnstile.provider`. Nothing else changed: the request field is still `cf_turnstile_response`, the middleware alias is still `turnstile`, the on/off switch and key pair are still `services.turnstile.*` / `TURNSTILE_*`, and the component is still `TurnstileWidget`.
@@ -33,6 +35,7 @@ Authenticated users also get profile security tools:
 - profile info update
 - password update
 - two-factor settings
+- passkeys and linked social accounts, when they are switched on
 - recovery code display and regeneration behind password confirmation
 - browser session management
 - avatar upload and removal

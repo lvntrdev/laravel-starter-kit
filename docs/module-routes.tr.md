@@ -61,7 +61,7 @@ Stub dosyasını silin. Registry, bir sonraki istek boot'unda otomatik mount yol
 
 ## File Manager — Çalışan Örnek
 
-File manager, registry'deki tek vendor-resident modüldür. Descriptor'ı:
+File manager registry'deki ilk modüldür; diğerleri [Middleware Katmanı Referansı](#middleware-katmanı-referansı) bölümünde listelenir. Descriptor'ı:
 
 | Alan | Değer |
 | --- | --- |
@@ -107,7 +107,7 @@ public static function routes(): void
 ],
 ```
 
-**Adım 4.** `stubs/routes/web/my-module-route.php` konumunda stub oluşturun — `MyModule::routes()`'u çağıran tek satırlık bir dosya. `sk:install` onu kurulumda consumer uygulamaya kopyalar. `sk:update` güncellemede yeniler.
+**Adım 4 (isteğe bağlı).** Modüllerin çoğu stub ile gelmez: paket onları mount eder, kendi route'larını isteyen uygulama override dosyasını oluşturur. Dosyayı baştan teslim etmek için `stubs/routes/web/my-module-route.php` konumunda stub oluşturun — `MyModule::routes()`'u çağıran tek satırlık bir dosya. `sk:install` onu kurulumda consumer uygulamaya kopyalar. `sk:update` güncellemede yeniler.
 
 **Adım 5.** Şunları kapsayan testler yazın:
 - Stub yokken → vendor, tanımlı middleware katmanı altında otomatik mount yapar
@@ -118,8 +118,27 @@ public static function routes(): void
 
 ## Middleware Katmanı Referansı
 
-| Modül | Middleware | Notlar |
+Her modül `web`, `auth` ve `verified` altında, uygulamada varsa `EnsurePasswordNotExpired` altında da mount edilir. Gerisini route dosyası ekler:
+
+| Modül | `routes/web/` içindeki override dosyası | Route dosyasındaki erişim kuralı |
 | --- | --- | --- |
-| `file-manager` | `web`, `auth`, `verified` | Permission middleware yok; share endpoint, route dosyasında `withoutMiddleware` ile auth'u kaldırır |
+| `file-manager` | `file-manager-route.php` | Permission middleware yok; share endpoint `withoutMiddleware` ile auth'u kaldırır |
+| `sk-components` | `sk-components-route.php` | `role:system_admin` |
+| `notifications` | `notification-route.php` | Giriş yapmış kullanıcının kendi bildirimleri |
+| `impersonation` | `impersonation-route.php` | Bkz. [impersonation.tr.md](./impersonation.tr.md) |
+| `storage-migration` | `storage-migration-route.php` | `settings.update` |
+| `definitions` | `definition-management-route.php` | Listelemek için `settings.read`, değiştirmek için `settings.update` |
+| `webhooks` | `webhook-route.php` | `role:system_admin` |
+| `failed-jobs` | `failed-job-route.php` | `role:system_admin` |
+| `backups` | `backup-route.php` | `role:system_admin`; indirme ve silme şifre onayı ister |
+| `maintenance` | `maintenance-route.php` | `role:system_admin`; başlatma şifre onayı ister |
+| `social-login` | `social-login-route.php` | Giriş yönlendirmesi ve callback herkese açık; bağlama ve bağlantıyı kaldırma şifre onayı ister; ayar formu `settings.update` ister |
+| `system-banner` | `system-banner-route.php` | `settings.update` |
+| `global-search` | `global-search-route.php` | Her sağlayıcı kendi yetkisiyle denetlenir |
+| `datatable-exports` | `datatable-export-route.php` | Dışa aktarmanın kaydedildiği yetki |
+| `datatable-imports` | `datatable-import-route.php` | İçe aktarmanın kaydedildiği yetki |
+| `datatable-views` | `datatable-view-route.php` | Tablonun kaydedildiği yetki |
+
+Override dosyası, son sütundaki erişim kuralları dahil modülün tamamının yerine geçer. Bu kuralları kendi route'larınızda tekrarlayın.
 
 Yeni modüller middleware katmanlarını descriptor içinde açıkça tanımlamalıdır. `check.permission` middleware'ini gerektiren bir modül onu `middleware` dizisine eklemelidir — registry bunu otomatik olarak çıkarsamaz.

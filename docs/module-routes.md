@@ -61,7 +61,7 @@ Delete the stub file. The registry falls back to the auto-mount path on the next
 
 ## File Manager — Working Example
 
-File manager is the only vendor-resident module currently in the registry. Its descriptor:
+File manager was the first module in the registry; the others are listed under [Middleware Tier Reference](#middleware-tier-reference). Its descriptor:
 
 | Field | Value |
 | --- | --- |
@@ -107,7 +107,7 @@ public static function routes(): void
 ],
 ```
 
-**Step 4.** Create the stub at `stubs/routes/web/my-module-route.php` — a one-liner that calls `MyModule::routes()`. `sk:install` copies it to the consumer app on install. `sk:update` refreshes it on update.
+**Step 4 (optional).** Most modules ship no stub: the package mounts them, and an app that wants its own routes creates the override file. To hand the file over from the start, create the stub at `stubs/routes/web/my-module-route.php` — a one-liner that calls `MyModule::routes()`. `sk:install` copies it to the consumer app on install. `sk:update` refreshes it on update.
 
 **Step 5.** Write tests covering:
 - stub absent → vendor auto-mounts under the declared middleware tier
@@ -118,8 +118,27 @@ No further wiring is needed in `registerRoutes()` — the loop picks up the new 
 
 ## Middleware Tier Reference
 
-| Module | Middleware | Notes |
+Every module is mounted under `web`, `auth` and `verified`, and under `EnsurePasswordNotExpired` when the app has that middleware. The route file adds the rest:
+
+| Module | Override file in `routes/web/` | Access rule in the route file |
 | --- | --- | --- |
-| `file-manager` | `web`, `auth`, `verified` | No permission middleware; share endpoint strips auth via `withoutMiddleware` in the route file |
+| `file-manager` | `file-manager-route.php` | No permission middleware; the share endpoint strips auth via `withoutMiddleware` |
+| `sk-components` | `sk-components-route.php` | `role:system_admin` |
+| `notifications` | `notification-route.php` | The signed-in user's own notifications |
+| `impersonation` | `impersonation-route.php` | See [impersonation.md](./impersonation.md) |
+| `storage-migration` | `storage-migration-route.php` | `settings.update` |
+| `definitions` | `definition-management-route.php` | `settings.read` to list, `settings.update` to change |
+| `webhooks` | `webhook-route.php` | `role:system_admin` |
+| `failed-jobs` | `failed-job-route.php` | `role:system_admin` |
+| `backups` | `backup-route.php` | `role:system_admin`; download and delete need a confirmed password |
+| `maintenance` | `maintenance-route.php` | `role:system_admin`; starting needs a confirmed password |
+| `social-login` | `social-login-route.php` | Sign-in redirect and callback are public; linking and unlinking need a confirmed password; the settings form needs `settings.update` |
+| `system-banner` | `system-banner-route.php` | `settings.update` |
+| `global-search` | `global-search-route.php` | Each provider is checked against its own permission |
+| `datatable-exports` | `datatable-export-route.php` | The permission the export was registered with |
+| `datatable-imports` | `datatable-import-route.php` | The permission the import was registered with |
+| `datatable-views` | `datatable-view-route.php` | The permission the table was registered with |
+
+An override file replaces the whole module, including the access rules in the last column. Repeat them in your own routes.
 
 New modules should declare their tier explicitly in the descriptor. A module that requires the `check.permission` middleware must include it in `middleware` — the registry does not infer it.

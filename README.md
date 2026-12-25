@@ -80,7 +80,7 @@ Every model change is recorded with its causer and a field-level old → new dif
 
 ### Settings panel
 
-Everything a project usually hard-codes in `.env` is editable from the panel — identity, locale and currency, security policy, SMTP, storage driver, content languages, API clients/tokens — plus a System Health page that runs the `sk:doctor` checks.
+Everything a project usually hard-codes in `.env` is editable from the panel — identity, locale and currency, security policy, SMTP, storage driver, content languages, definitions, API clients/tokens. System admins also get webhooks, backups, failed jobs, maintenance mode and a System Health page that runs the `sk:doctor` checks.
 
 <table>
   <tr>
@@ -109,27 +109,35 @@ A built-in page documents the kit's PrimeVue + SK components in every variant �
     - Login / Register / Password Reset
     - Email Verification
     - Two-Factor Authentication (Fortify)
+    - Passkeys and social login with Google, GitHub or Microsoft, both off by default ([guide](./docs/auth.md))
     - OAuth2 API with Laravel Passport
 - **User & Access Management**
     - User CRUD with avatar upload and soft deletes
     - Roles & dynamic resource-scoped permissions (Spatie)
     - Session management
 - **Admin Modules**
-    - Dashboard
+    - Dashboard with chart widgets, no chart library needed
+    - Record search in the command palette (Cmd/Ctrl+K)
     - Activity Logs (browsable, filterable)
-    - Settings panel (General / Auth / Mail / Storage / File Manager / Content Languages)
+    - Settings panel (General / Appearance / Security / Mail / Storage / File Manager / Content Languages)
     - Multi-language content: active languages managed in Settings drive every [Translatable Field](./docs/translatable-fields.md) form-wide, no rebuild required
     - File Manager with pluggable contexts and signed share links
     - API Clients & Personal Access Token management
     - System Health dashboard
+    - Outgoing webhooks with signed requests, retries and a delivery log ([guide](./docs/webhooks.md))
+    - Backups and failed queue jobs managed from the panel ([guide](./docs/backups-and-failed-jobs.md))
+    - Announcement banner and maintenance mode ([guide](./docs/settings.md))
+    - Notification bell with live updates over Reverb (opt-in) and per-user preferences ([guide](./docs/notifications.md))
     - API Routes explorer
-    - Definitions (DB-backed enums used across forms and tables)
+    - Definitions (DB-backed enums used across forms and tables), managed in Settings
 - **Developer Tooling**
     - DDD-style domain layer (Actions / DTOs / Queries / Events / Listeners)
     - FormBuilder, DatatableBuilder, TabBuilder fluent APIs (including [Translatable Fields](./docs/translatable-fields.md))
     - `@lvntr/components` Vue component library (FormBuilder/DatatableBuilder/TabBuilder, UI primitives, File Manager UI) — not published on npm; resolved via a Vite alias into the package's own `vendor/` copy, so no separate install step is needed
     - Domain scaffolding via `make:sk-domain` with opt-in flag support
     - Datatable bulk actions with cross-page selection
+    - Datatable cell editing, saved and shared views, CSV import, and CSV export with a queue for large tables ([guide](./docs/datatable.md))
+    - Multi-step forms and server-side select search ([guide](./docs/formbuilder.md))
     - Safe upgrade flow via `sk:update` (hash-tracked, preserves your edits)
     - System health check via `sk:doctor`
     - Storage provider migration between `local`, `do`, `hetzner`, `r2` and `s3` with hash verification — `sk:storage-migrate`, `sk:storage-purge-source` ([guide](./docs/storage-migration.md))

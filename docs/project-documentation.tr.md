@@ -24,6 +24,7 @@ Bu döküman, kurulumdan sonra starter kit'in yüksek seviyeli haritasını veri
 - `ActivityLog`
 - `ApiClient`
 - `ApiRoute`
+- `ContentLanguage`
 - `FileManager`
 - `Logs`
 - `Media`
@@ -32,6 +33,10 @@ Bu döküman, kurulumdan sonra starter kit'in yüksek seviyeli haritasını veri
 - `Setting`
 - `Shared`
 - `User`
+
+Şu domain'ler yalnızca paketin içindedir. `App\Domain\...` alias'ları yoktur ve uygulamanızdaki bir kopya devreye girmez:
+
+- `Backup`, `DatatableExport`, `DatatableImport`, `DatatableView`, `Definition`, `FailedJob`, `GlobalSearch`, `Impersonation`, `Maintenance`, `Notification`, `SocialLogin`, `Storage`, `Webhook`
 
 Tam vendor-resident model ve reconcile adımları için [ddd.md](./ddd.tr.md) dosyasına bakın.
 
@@ -54,6 +59,7 @@ Vendor-resident `User`, `Role` ve `Logs` runtime'ına ait kit audit event/listen
 - `RoleCreated -> LogRoleCreated`
 - `RoleUpdated -> LogRoleUpdated`
 - `RoleDeleted -> LogRoleDeleted`
+- `PasskeyRegistered`, `PasskeyDeleted -> LogPasskeyChange`
 - `LogFilesDeleted -> LogActivityForLogFilesDeleted`
 
 Scaffold edilen `app/Providers/DomainServiceProvider.php` kendi uygulama event'leriniz için bırakılır. `sk:eject`, bir kit domain'ini tekrar `app/Domain/` altına kopyaladığınızda buraya binding ekleyebilir.
@@ -86,6 +92,7 @@ Admin panel, `@lvntr/*` alias'ı üzerinden gelen ortak UI bloklarını kullanı
 - `@lvntr/components/FormBuilder/core`
 - `@lvntr/components/TabBuilder/core`
 - `@lvntr/components/ui/AppDialog.vue`
+- `@lvntr/components/ui/widgets/SkStatCard.vue` ve diğer dashboard widget'ları
 
 ## Request Desenleri
 
@@ -98,6 +105,7 @@ Admin panel, `@lvntr/*` alias'ı üzerinden gelen ortak UI bloklarını kullanı
 
 - Fortify, tarayıcı auth ekranlarını `resources/js/pages/Auth` altındaki Inertia sayfaları üzerinden render eder
 - login pipeline'ı rate limiting, Turnstile doğrulaması, pasif kullanıcı engeli ve opsiyonel iki faktör yönlendirmesini içerir
+- passkey ve sosyal giriş varsayılan olarak kapalıdır, Ayarlar > Güvenlik'ten açılır; bunlarla yalnızca aktif hesaplar giriş yapabilir
 - Passport, API tüketicileri için `/api/v1/auth/*` personal access token akışlarını yönetir
 
 ## Routing Stratejisi
@@ -131,6 +139,8 @@ Bazı admin ekranları kendi route dosyalarında ayrılmıştır:
 - `routes/web/log-route.php`, system-admin log görüntüleyiciyi `logs.*` altında açar
 - `routes/web/profile-route.php`, profil, avatar ve tarayıcı oturumları uçlarını içerir
 
+Webhook'lar, yedekler, başarısız işler, bakım modu, bildirimler, kayıt arama ve datatable dışa aktarma, içe aktarma ve görünüm uçlarının uygulamanızda dosyası yoktur: bunları paket mount eder. Bkz. [module-routes.tr.md](./module-routes.tr.md).
+
 ## Ortak Yapı Taşları
 
 - `app/Helpers/sk-helpers.php` ve `app/Helpers/custom.php` içindeki helper'lar
@@ -147,6 +157,9 @@ Bazı admin ekranları kendi route dosyalarında ayrılmıştır:
 - `ToastComponent`
 - `AppDialog`
 - `ImageLightbox`
+- `SkImpersonationBanner`
+- `SkSystemBanner`
+- `SkCommandPalette`
 
 ### Definitions
 
@@ -190,6 +203,8 @@ Projeye özel composable'lar `resources/js/composables/` altında tutulur. Admin
 - [settings.tr.md](./settings.tr.md) — uygulama ayarları modülü
 - [activity-logs.tr.md](./activity-logs.tr.md) — audit/aktivite loglama
 - [logs.tr.md](./logs.tr.md) — uygulama log görüntüleyici
+- [webhooks.tr.md](./webhooks.tr.md) — giden webhook'lar
+- [backups-and-failed-jobs.tr.md](./backups-and-failed-jobs.tr.md) — panelde yedekler ve başarısız kuyruk işleri
 
 **Frontend & UI builder'lar**
 
@@ -206,6 +221,8 @@ Projeye özel composable'lar `resources/js/composables/` altında tutulur. Admin
 
 - [file-manager.tr.md](./file-manager.tr.md) — dosya yöneticisi
 - [files.tr.md](./files.tr.md) — dosya yükleme
+- [notifications.tr.md](./notifications.tr.md) — bildirim zili, canlı güncelleme ve tercihler
+- [impersonation.tr.md](./impersonation.tr.md) — başka bir kullanıcı olarak giriş
 - [i18n.tr.md](./i18n.tr.md) — uluslararasılaştırma
 - [translatable-fields.tr.md](./translatable-fields.tr.md) — çok dilli model alanları
 

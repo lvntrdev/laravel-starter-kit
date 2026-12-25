@@ -24,6 +24,7 @@ This document gives the high-level map of the starter kit after installation. It
 - `ActivityLog`
 - `ApiClient`
 - `ApiRoute`
+- `ContentLanguage`
 - `FileManager`
 - `Logs`
 - `Media`
@@ -32,6 +33,10 @@ This document gives the high-level map of the starter kit after installation. It
 - `Setting`
 - `Shared`
 - `User`
+
+These domains exist only in the package. They have no `App\Domain\...` alias, and a copy in your app is not picked up:
+
+- `Backup`, `DatatableExport`, `DatatableImport`, `DatatableView`, `Definition`, `FailedJob`, `GlobalSearch`, `Impersonation`, `Maintenance`, `Notification`, `SocialLogin`, `Storage`, `Webhook`
 
 See [ddd.md](./ddd.md) for the full vendor-resident model and reconcile steps.
 
@@ -54,6 +59,7 @@ Kit-provided audit event/listener pairs for vendor-resident `User`, `Role`, and 
 - `RoleCreated -> LogRoleCreated`
 - `RoleUpdated -> LogRoleUpdated`
 - `RoleDeleted -> LogRoleDeleted`
+- `PasskeyRegistered`, `PasskeyDeleted -> LogPasskeyChange`
 - `LogFilesDeleted -> LogActivityForLogFilesDeleted`
 
 The scaffolded `app/Providers/DomainServiceProvider.php` is left for your own application events. `sk:eject` can add bindings there when you copy a kit domain back into `app/Domain/`.
@@ -86,6 +92,7 @@ The admin panel uses shared UI building blocks exposed through the `@lvntr/*` al
 - `@lvntr/components/FormBuilder/core`
 - `@lvntr/components/TabBuilder/core`
 - `@lvntr/components/ui/AppDialog.vue`
+- `@lvntr/components/ui/widgets/SkStatCard.vue` and the other dashboard widgets
 
 ## Request Patterns
 
@@ -98,6 +105,7 @@ The admin panel uses shared UI building blocks exposed through the `@lvntr/*` al
 
 - Fortify renders the browser auth screens through Inertia pages under `resources/js/pages/Auth`
 - the login pipeline includes rate limiting, Turnstile validation, inactive-user blocking, and optional two-factor redirection
+- passkeys and social login are off by default and switched on in Settings > Security; only active accounts can sign in with them
 - Passport handles `/api/v1/auth/*` personal-access-token flows for API consumers
 
 ## Routing Strategy
@@ -131,6 +139,8 @@ Some admin screens are isolated into dedicated route files:
 - `routes/web/log-route.php` exposes the system-admin log viewer at `logs.*`
 - `routes/web/profile-route.php` contains profile, avatar, and browser-session endpoints
 
+Webhooks, backups, failed jobs, maintenance mode, notifications, record search, and the datatable export, import and view endpoints have no file in your app: the package mounts them. See [module-routes.md](./module-routes.md).
+
 ## Shared Building Blocks
 
 - helpers from `app/Helpers/sk-helpers.php` and `app/Helpers/custom.php`
@@ -147,6 +157,9 @@ Some admin screens are isolated into dedicated route files:
 - `ToastComponent`
 - `AppDialog`
 - `ImageLightbox`
+- `SkImpersonationBanner`
+- `SkSystemBanner`
+- `SkCommandPalette`
 
 ### Definitions
 
@@ -190,6 +203,8 @@ Project-specific composables live under `resources/js/composables/`. The admin s
 - [settings.md](./settings.md) — application settings module
 - [activity-logs.md](./activity-logs.md) — audit/activity logging
 - [logs.md](./logs.md) — application log viewer
+- [webhooks.md](./webhooks.md) — outgoing webhooks
+- [backups-and-failed-jobs.md](./backups-and-failed-jobs.md) — backups and failed queue jobs in the panel
 
 **Frontend & UI builders**
 
@@ -206,6 +221,8 @@ Project-specific composables live under `resources/js/composables/`. The admin s
 
 - [file-manager.md](./file-manager.md) — file manager
 - [files.md](./files.md) — file uploads
+- [notifications.md](./notifications.md) — notification bell, live updates and preferences
+- [impersonation.md](./impersonation.md) — sign in as another user
 - [i18n.md](./i18n.md) — internationalization
 - [translatable-fields.md](./translatable-fields.md) — multi-language model fields
 

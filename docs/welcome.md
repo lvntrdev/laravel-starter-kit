@@ -12,7 +12,7 @@ The package is built on Laravel 13, PHP 8.4+, Inertia.js v3, Vue 3, PrimeVue 4, 
 
 ## Secure Authentication
 
-Fortify-based login, registration, password reset, email verification, and two-factor authentication flows are supported. Session management and Cloudflare Turnstile integration strengthen the security layer.
+Fortify-based login, registration, password reset, email verification, and two-factor authentication flows are supported. Passkeys and social login with Google, GitHub or Microsoft can be switched on from the settings panel. Session management and Cloudflare Turnstile integration strengthen the security layer.
 
 ## Roles and Permissions
 
@@ -20,7 +20,11 @@ Role-based access control is provided through Spatie Permission. With resource-s
 
 ## Settings Panel
 
-General, authentication, mail, storage, file-manager, API integration, API client/token, and System Health surfaces are managed from a single panel. It provides a central place to control application behavior without changing code.
+General, authentication, mail, storage, file-manager, definitions, API client/token, and System Health surfaces are managed from a single panel. It provides a central place to control application behavior without changing code.
+
+## Operations From the Panel
+
+System admins can manage [outgoing webhooks](./webhooks.md), [backups and failed queue jobs](./backups-and-failed-jobs.md), and [maintenance mode](./settings.md#maintenance-mode) without a terminal. An [announcement](./settings.md#announcement) can be shown to every signed-in user.
 
 ## File Management
 
@@ -40,7 +44,7 @@ With Action, DTO, Query, Event, and Listener layers, business logic is separated
 
 ## Builder Components
 
-The FormBuilder, DatatableBuilder, and TabBuilder APIs make it easy to build reusable admin interfaces. Needs such as translatable fields, bulk actions, and cross-page selection are supported out of the box.
+The FormBuilder, DatatableBuilder, and TabBuilder APIs make it easy to build reusable admin interfaces. Needs such as translatable fields, multi-step forms, server-side select search, cell editing, saved views, CSV import and export, bulk actions, and cross-page selection are supported out of the box.
 
 ## Activity Logs and Traceability
 

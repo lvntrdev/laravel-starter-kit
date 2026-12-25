@@ -30,11 +30,11 @@ All documentation lives in this `docs/` directory. Each topic has an English fil
 
 | Document | Summary |
 |---|---|
-| [formbuilder.md](./formbuilder.md) | `SkForm` + `FB` fluent builder: field types, layout, validation wiring |
-| [datatable.md](./datatable.md) | `SkDatatable` + `DB` builder: columns, filters, bulk actions, pagination |
+| [formbuilder.md](./formbuilder.md) | `SkForm` + `FB` fluent builder: field types, layout, validation wiring, multi-step forms, server-side select search |
+| [datatable.md](./datatable.md) | `SkDatatable` + `DB` builder: columns, filters, bulk actions, cell editing, saved views, CSV import and export |
 | [tabs.md](./tabs.md) | `SkTabs` + `TB` builder for multi-section screens |
 | [composables.md](./composables.md) | Kit composables: `useApi`, `useDialog`, `useCan`, `useDefinition`, and more |
-| [ui-components.md](./ui-components.md) | UI helpers: severity systems (Button, Message, Toast, Tag), modals, pickers |
+| [ui-components.md](./ui-components.md) | UI helpers: severity systems (Button, Message, Toast, Tag), modals, pickers, dashboard widgets |
 | [admin-components.md](./admin-components.md) | Page conventions for `resources/js/pages/Admin/*` screens |
 | [theme.md](./theme.md) | Theme system: `main` / `aura` runtime switch, dark mode, accent color |
 | [translatable-fields.md](./translatable-fields.md) | Multi-language text fields stored as JSON via FormBuilder |
@@ -48,9 +48,9 @@ All documentation lives in this `docs/` directory. Each topic has an English fil
 | [impersonation.md](./impersonation.md) | Opt-in "sign in as user": config, security rules, blocked actions, audit entries |
 | [storage-migration.md](./storage-migration.md) | Move Media Library files between storage providers with hash verification, runbook, rollback |
 | [files.md](./files.md) | Global Files admin module that mounts the file manager for system-wide files |
-| [auth.md](./auth.md) | Fortify web auth + Passport OAuth2; 2FA, email verification, Turnstile |
+| [auth.md](./auth.md) | Fortify web auth + Passport OAuth2; 2FA, passkeys, social login, email verification, Turnstile |
 | [roles-permissions.md](./roles-permissions.md) | Spatie permission layer driven by `config/permission-resources.php` |
-| [settings.md](./settings.md) | Settings module: General, Auth, Mail, Storage, File Manager, Appearance |
+| [settings.md](./settings.md) | Settings module: General, Auth, Mail, Storage, File Manager, Appearance, announcement, maintenance mode |
 | [backups-and-failed-jobs.md](./backups-and-failed-jobs.md) | Settings > Backups and Failed jobs: take, download and delete backups; retry or delete failed queue jobs |
 | [i18n.md](./i18n.md) | Locale and translations — `lang/` structure, `laravel-vue-i18n`, locale cookie |
 | [activity-logs.md](./activity-logs.md) | Audit log module for browsing and filtering admin actions and model changes |
