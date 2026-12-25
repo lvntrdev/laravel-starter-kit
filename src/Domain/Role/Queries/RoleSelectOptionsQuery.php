@@ -7,10 +7,11 @@ use App\Models\Role;
 use App\Models\User;
 
 /**
- * Query: Return available roles as select options, filtered by hierarchy.
+ * Query: Return the roles the actor may assign, as select options.
  *
  * system_admin sees all roles.
- * Other users see only roles at their level or below (sort_order >= theirs).
+ * Other users see only roles at their level or below (sort_order >= theirs)
+ * whose every permission they hold themselves.
  */
 class RoleSelectOptionsQuery
 {
@@ -19,7 +20,8 @@ class RoleSelectOptionsQuery
      */
     public function get(User $user): array
     {
-        $query = Role::query()->orderBy('sort_order');
+        $query = Role::query()->with('permissions')->orderBy('sort_order');
+        $held = null;
 
         if (! $user->hasRole(RoleEnum::SystemAdmin)) {
             $userMinSortOrder = $user->roles->min('sort_order');
@@ -32,14 +34,21 @@ class RoleSelectOptionsQuery
             }
 
             $query->where('sort_order', '>=', (int) $userMinSortOrder);
+
+            // Rank is not privilege: a role created by system_admin gets the
+            // bottom rank whatever it holds. Offer only roles whose every
+            // permission the actor already has.
+            $held = $user->getAllPermissions()->pluck('name');
         }
 
         $locale = app()->getLocale();
 
-        return $query->get()->map(fn (Role $role) => [
-            'label' => $role->display_name[$locale] ?? ucfirst(str_replace('_', ' ', $role->name)),
-            'value' => $role->name,
-            'color' => $role->color,
-        ])->values()->all();
+        return $query->get()
+            ->filter(fn (Role $role): bool => $held === null || $role->permissions->pluck('name')->diff($held)->isEmpty())
+            ->map(fn (Role $role) => [
+                'label' => $role->display_name[$locale] ?? ucfirst(str_replace('_', ' ', $role->name)),
+                'value' => $role->name,
+                'color' => $role->color,
+            ])->values()->all();
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Media\Actions\ClearMediaAction;
 use App\Domain\Media\Actions\UploadMediaAction;
+use App\Domain\Role\Queries\RoleFilterOptionsQuery;
 use App\Domain\Role\Queries\RoleSelectOptionsQuery;
 use App\Domain\User\Actions\CreateUserAction;
 use App\Domain\User\Actions\DeleteUserAction;
@@ -43,10 +44,12 @@ class UserController extends Controller
     /**
      * Display the user listing page.
      */
-    public function index(RoleSelectOptionsQuery $roleOptions): Response
+    public function index(RoleSelectOptionsQuery $roleOptions, RoleFilterOptionsQuery $roleFilterOptions): Response
     {
         return Inertia::render('Admin/Users/Index', [
             'roleOptions' => $roleOptions->get(Auth::user()),
+            // Also names listed roles this user may not assign.
+            'roleFilterOptions' => $roleFilterOptions->get(Auth::user()),
             // The create/edit dialogs mount UserForm outside the page tree, so
             // they cannot read the Create/Edit page props. Without this the
             // timezone select falls back to its empty default and offers only

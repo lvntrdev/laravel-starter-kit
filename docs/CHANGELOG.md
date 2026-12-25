@@ -65,6 +65,18 @@ Newly added features and improvements to the starter kit are listed here.
 - **Update the packages the kit depends on.** The kit now needs `laravel/fortify` 1.45 or newer, which fixes a security advisory. Run `composer audit` after updating, because two more packages may need an update. See [UPGRADE.md](UPGRADE.md).
 - **New generated modules store a `password` field hashed.** Before, it was saved as plain text. If you generated a module with a `password` field, fix it by hand: see [UPGRADE.md](UPGRADE.md).
 - **The login attempt limit can no longer be avoided with invisible characters.** Adding such a character to the email gave an attacker new attempts for the same account. If you edited `FortifyServiceProvider.php`, apply the change by hand: see [UPGRADE.md](UPGRADE.md).
+- **Sign-in attempts are limited again.** In a default install the login form and the two-factor code had no attempt limit. The package update fixes this.
+- **A login that waits for its 2FA code ends when the password changes.** The user signs in again.
+- **`POST /oauth/token/refresh` is off by default.** The cookie it gave out kept working after a logout or a password reset. If your frontend uses it, set `PASSPORT_COOKIE_REFRESH=true`.
+- **Nobody can hand out more than they hold.** An admin can no longer assign a role that has permissions they lack, or edit or impersonate a user who has one. The Users table still lists those users and their roles. **An installed app has to apply part of this by hand.** See [UPGRADE.md](UPGRADE.md).
+- **Impersonation ends when the target is promoted** above what the operator may impersonate.
+- **Changing the SMTP host asks for the password again.** Before, the saved password was sent to the new host.
+- **One address can no longer use up the hourly mail limit.** Password reset, registration and verification mails share a smaller limit per address. If you edited `FortifyServiceProvider.php`, see [UPGRADE.md](UPGRADE.md).
+- **The HTML sanitizer removes comments and the raw content of `xmp`, `noembed` and `noframes`.** A script handler could get through inside them.
+- **A file context you registered yourself is used under its own name only.** Other spellings of the model name skipped your permission check.
+- **Creating a share link needs permission to read the file**, not only to update it.
+- **A generated module named `Component` checks permissions.** It was open to every signed-in user. Modules you already generated: see [UPGRADE.md](UPGRADE.md).
+- **`make:sk-domain` hides secret columns.** With `--from-table` or `--from-migration`, columns such as `api_token` and `remember_token` are left out of the module and hidden in the model. If the model already exists and does not hide them, the command stops.
 
 ## 2026-12-20 — v13.11.3
 

@@ -223,7 +223,7 @@ Tüm uçlar `context` ve `context_id` parametrelerini GET/DELETE'te query string
 
 FileManager sadece `user` ve `global` ile sınırlı değil — her Eloquent model'i context sahibi olabilir. `ContextRegistry` bir context anahtarını şu sırayla çözer:
 
-1. **Explicit kayıt** — `ContextRegistry::register()` (en yüksek öncelik). `global` registry'nin kendi içinde built-in olarak kayıtlı; service provider'da satır yok.
+1. **Explicit kayıt** — `ContextRegistry::register()` (en yüksek öncelik). `global` registry'nin kendi içinde built-in olarak kayıtlı; service provider'da satır yok. Kayıtlı bir modele yalnızca kayıtlı anahtarıyla ulaşılır; aynı class'a çözülen başka bir anahtar reddedilir (422).
 2. **Laravel morph-map alias** — anahtar `Relation::morphMap()` içindeyse, map'lenen model class'ı kullanılır.
 3. **`App\Models\{Studly(key)}` convention** — örn. `context="vehicle"` → `App\Models\Vehicle` (class varsa). Çok kelimeli adları snake_case yazın: `context="work_order"` → `App\Models\WorkOrder`; dosyalar `work_order/{id}/files` altında saklanır.
 
@@ -409,7 +409,7 @@ Component izin kontrolü yapmaz — bu route'ların tek backend kapısı olan `F
 | --- | --- | --- |
 | `read` | tree, klasör içeriği, favoriler/çöp listeleri, indirme | `files.read` |
 | `create` | upload, klasör oluşturma, dosya kopyalama | `files.create` |
-| `update` | yeniden adlandırma, taşıma, favori değiştirme, geri yükleme, paylaşma/iptal context kontrolü | `files.update` |
+| `update` | yeniden adlandırma, taşıma, favori değiştirme, geri yükleme, paylaşım bağlantısını iptal etme; oluşturmak için `read` de gerekir | `files.update` |
 | `delete` | dosya/klasör/toplu silme, çöpü boşaltma, kalıcı silme | `files.delete` |
 
 Built-in kurallar:

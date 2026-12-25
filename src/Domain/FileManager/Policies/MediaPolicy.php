@@ -39,7 +39,8 @@ class MediaPolicy
             return false;
         }
 
-        return $this->canManage($user, $media);
+        // Link dosyanın içeriğini oturumsuz verir: üreten kişi onu okuyabilmeli.
+        return $this->canManage($user, $media, ['read', 'update']);
     }
 
     /**
@@ -55,7 +56,7 @@ class MediaPolicy
             return false;
         }
 
-        return $this->canManage($user, $media);
+        return $this->canManage($user, $media, ['update']);
     }
 
     /**
@@ -64,11 +65,14 @@ class MediaPolicy
      * 1. Owner ise (kendi dosyası) her zaman izinli — registry'ye bağımlı
      *    olmadan kişisel `user` context'ini kapsar.
      * 2. Aksi halde dosyanın context'i çözülür ve o context'in authorizer'ına
-     *    'update' yetkisiyle delege edilir (global bucket → files.update).
+     *    istenen yetkilerle delege edilir (global bucket → files.read /
+     *    files.update). Hepsi verilmiş olmalıdır.
      *    Context çözülemezse veya owner kaydı bulunamazsa güvenli tarafta
      *    kalınır ve reddedilir.
+     *
+     * @param  list<string>  $abilities
      */
-    private function canManage(Authenticatable $user, Media $media): bool
+    private function canManage(Authenticatable $user, Media $media, array $abilities): bool
     {
         if ($this->isOwner($user, $media)) {
             return true;
@@ -94,7 +98,13 @@ class MediaPolicy
             // hiçbir şey yaratmaz ve hiçbir şey silmez → 'update'. Eski
             // toplu 'write' yeteneği kaldırıldı; context closure'ları artık
             // read/create/update/delete adlarından birini görür.
-            return $definition->authorize($user, 'update', $owner);
+            foreach ($abilities as $ability) {
+                if (! $definition->authorize($user, $ability, $owner)) {
+                    return false;
+                }
+            }
+
+            return true;
         } catch (\Throwable) {
             // Owner kaydı silinmiş / context bozuk → 404 yerine güvenli reddet.
             return false;

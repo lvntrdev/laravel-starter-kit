@@ -672,8 +672,7 @@ function shareTestModelActor(string $id): Authenticatable
 
 /**
  * Tek bir paylaşımlı context kayıtlı ContextRegistry'yi container'a bağlar.
- * authorize closure'ı yalnızca 'write' yetkisinde ve $grantWrite açıkken izin verir;
- * böylece canManage'in 'write' ability'sini doğru geçirdiği de dolaylı doğrulanır.
+ * authorize closure'ı 'read' için hep, diğer yetkiler için $grantWrite açıkken izin verir.
  */
 function bindShareTestRegistry(bool $grantWrite): void
 {
@@ -684,7 +683,7 @@ function bindShareTestRegistry(bool $grantWrite): void
         'model' => TestOwner::class,
         'path' => 'shared/files',
         'resolve' => fn (?string $id) => $owner,
-        'authorize' => fn ($actor, string $ability, $owner) => $ability !== 'read' && $grantWrite,
+        'authorize' => fn ($actor, string $ability, $owner) => $ability === 'read' || $grantWrite,
     ]);
 
     app()->instance(ContextRegistry::class, $registry);
@@ -715,6 +714,25 @@ it('MediaPolicy@share denies a non-owner when the shared context refuses the wri
 
     expect($policy->share($actor, $media))->toBeFalse()
         ->and($policy->revokeShare($actor, $media))->toBeFalse();
+});
+
+it('MediaPolicy@share needs read as well as update, revoking needs update only', function (): void {
+    config(['file-manager.share.enabled' => true, 'file-manager.share.allow_revoke' => true]);
+
+    $registry = new ContextRegistry;
+    $registry->register('shared_ctx', [
+        'model' => TestOwner::class,
+        'path' => 'shared/files',
+        'resolve' => fn (?string $id) => (new TestOwner)->forceFill(['id' => 'shared-owner']),
+        'authorize' => fn ($actor, string $ability, $owner) => $ability === 'update',
+    ]);
+    app()->instance(ContextRegistry::class, $registry);
+
+    $media = insertShareTestMedia(TestOwner::class, 'shared-owner');
+    $actor = shareTestModelActor('not-the-owner');
+
+    expect((new MediaPolicy)->share($actor, $media))->toBeFalse()
+        ->and((new MediaPolicy)->revokeShare($actor, $media))->toBeTrue();
 });
 
 it('MediaPolicy@share still denies a non-Eloquent stub actor even when the context would allow', function (): void {

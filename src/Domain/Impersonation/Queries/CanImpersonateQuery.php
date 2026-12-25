@@ -218,6 +218,15 @@ class CanImpersonateQuery
         return $status !== null && in_array($status, EnsureUserIsActive::deniedStatuses(), true);
     }
 
+    /**
+     * Role rules for the target of a RUNNING impersonation. reason() would stop
+     * at "nested" there; an inactive target is EnsureUserIsActive's job.
+     */
+    public function targetStillAllowed(User $actor, User $target): bool
+    {
+        return ! $target->hasRole(RoleEnum::SystemAdmin) && $this->outranks($actor, $target);
+    }
+
     private function outranks(User $actor, User $target): bool
     {
         if ($actor->hasRole(RoleEnum::SystemAdmin)) {
@@ -240,6 +249,9 @@ class CanImpersonateQuery
             }
         }
 
-        return true;
+        // Rank is not privilege: refuse a target who can do something the actor cannot.
+        return $target->getAllPermissions()->pluck('name')
+            ->diff($actor->getAllPermissions()->pluck('name'))
+            ->isEmpty();
     }
 }

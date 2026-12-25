@@ -16,11 +16,17 @@
     import { Button } from 'primevue';
 
     interface Props {
+        /** Roles the user may assign. */
         roleOptions: { label: string; value: string; color: string | null }[];
+        /** Roles that can appear in the list. */
+        roleFilterOptions?: { label: string; value: string; color: string | null }[];
         timezones: string[];
     }
 
     const props = defineProps<Props>();
+
+    // An older UserController does not send the wider list.
+    const listedRoles = props.roleFilterOptions ?? props.roleOptions;
 
     const { confirmDelete, confirmAction } = useConfirm();
     const dialog = useDialog();
@@ -161,7 +167,7 @@
                 .label('sk-common.role')
                 .key('role')
                 .tag('value')
-                .tagLabels(Object.fromEntries(props.roleOptions.map((o) => [o.value, o.label])))
+                .tagLabels(Object.fromEntries(listedRoles.map((o) => [o.value, o.label])))
                 .tagSeverityKey('role_color')
                 .tagSoft(),
             DB.column<User>().key('status').tag('definition').tagKey('userStatus').tagOutlined(),
@@ -170,7 +176,7 @@
         .addFilters(
             // inline() → header'da pill olarak; aynı filtreler filtre popover'ında da listelenir
             DB.filter().key('status').definitionOptions('userStatus').inline(),
-            DB.filter().key('role').label('sk-common.role').type('select').options(props.roleOptions).inline(),
+            DB.filter().key('role').label('sk-common.role').type('select').options(listedRoles).inline(),
             // Tarih aralığı filtresi — hem header'da (inline) hem filtre popover'ında (created_at_from / _to)
             DB.filter().key('created_at').label('sk-common.created_at').type('daterange').inline(),
         )

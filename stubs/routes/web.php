@@ -63,7 +63,8 @@ Route::middleware($panelMiddleware)->group(function () use ($excludedFiles, $pub
     // (/sk-components, vendor-mounted). The entry stays so older projects that
     // still ship the published file keep their role-gated routes out of the
     // dynamic permission middleware (which would deny the unmapped
-    // "components.*" names in production).
+    // "components.*" names in production). It counts only for that showcase: a
+    // generated `Component` module gets the same filename and must be checked.
     $routesWithoutPermissionMiddleware = ['profile-route.php', 'service-route.php', 'file-manager-route.php', 'log-route.php', 'components-route.php'];
     $permissionProtectedRouteFiles = [];
 
@@ -80,7 +81,9 @@ Route::middleware($panelMiddleware)->group(function () use ($excludedFiles, $pub
             continue;
         }
 
-        if (in_array($file->getFilename(), $routesWithoutPermissionMiddleware)) {
+        if (in_array($file->getFilename(), $routesWithoutPermissionMiddleware)
+            && ($file->getFilename() !== 'components-route.php'
+                || str_contains(File::get($file->getPathname()), 'ComponentShowcaseController'))) {
             require $file->getPathname();
 
             continue;

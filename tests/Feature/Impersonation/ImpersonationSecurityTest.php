@@ -68,6 +68,7 @@ use Lvntr\StarterKit\Http\Middleware\PreventDuringImpersonation;
 use Lvntr\StarterKit\StarterKitServiceProvider;
 use Lvntr\StarterKit\Tests\TestCase;
 use Orchestra\Testbench\TestCase as Testbench;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -328,6 +329,8 @@ beforeEach(function (): void {
 
     // Impersonation off unless a test enables it — the shipped default.
     config(['starter-kit.impersonation' => ['enabled' => false, 'roles' => ['system_admin']]]);
+    // Off by default, where the route answers 404 before the guard is reached.
+    config(['starter-kit.passport.cookie_refresh' => true]);
 
     // spatie/laravel-permission is not auto-discovered by Testbench.
     config(['permission' => require dirname(__DIR__, 3).'/vendor/spatie/laravel-permission/config/permission.php']);
@@ -843,6 +846,39 @@ it('logs out completely on leave when the impersonator lost the right', function
     ])->and($member->fresh()->getRememberToken())->toBe($memberToken)
         ->and(impAuditRows('impersonation.stop'))->toHaveCount(1);
 })->with(['soft-deleted', 'hard-deleted', 'inactive']);
+
+it('ends the impersonation once the target outranks or out-permits the operator', function (Closure $promote): void {
+    impEnable(['system_admin', 'admin']);
+    $operator = impUser('operator@imp.test', ['admin']);
+    $target = impUser('target@imp.test', ['member']);
+
+    $browser = impImpersonating($this, $operator, $target);
+    $browser->get('/imp/guarded')->assertOk();
+
+    $promote($target);
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $browser->send('PUT', '/imp-twin/users/1', [], 'json')->assertUnauthorized();
+
+    expect(ImpHits::$hits)->toBe([])
+        ->and($browser->state()['user'])->toBe($operator->getKey())
+        ->and(impAuditRows('impersonation.stop'))->toHaveCount(1);
+})->with([
+    'system_admin' => [fn (User $target) => $target->syncRoles(['system_admin'])],
+    'a stronger rank' => [fn (User $target) => $target->syncRoles(['manager'])],
+    'a permission the operator lacks' => [function (User $target): void {
+        Role::findByName('member', 'web')->givePermissionTo(Permission::findOrCreate('roles.create', 'web'));
+    }],
+]);
+
+it('refuses to start on a target who holds a permission the operator lacks', function (): void {
+    impEnable(['system_admin', 'admin']);
+    $operator = impUser('operator@imp.test', ['admin']);
+    $target = impUser('target@imp.test', ['member']);
+    Role::findByName('member', 'web')->givePermissionTo(Permission::findOrCreate('roles.create', 'web'));
+
+    impSignedIn($this, $operator)->send('POST', '/impersonation/'.$target->getKey(), [], 'json')->assertForbidden();
+});
 
 it('ends the impersonation on the NEXT request once the impersonator is deactivated, without running it', function (): void {
     impEnable();

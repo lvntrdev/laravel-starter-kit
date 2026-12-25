@@ -177,7 +177,9 @@ class PreventDuringImpersonation
      */
     private function impersonatorRevoked(): bool
     {
-        if (! Auth::guard(ImpersonationSession::GUARD)->check()) {
+        $target = Auth::guard(ImpersonationSession::GUARD)->user();
+
+        if ($target === null) {
             return false;
         }
 
@@ -187,7 +189,9 @@ class PreventDuringImpersonation
         return ! $impersonator instanceof User
             || CanImpersonateQuery::isInactive($impersonator)
             || ! CanImpersonateQuery::holdsAllowedRole($impersonator)
-            || ! ImpersonationSession::impersonatorMatches($impersonator);
+            || ! ImpersonationSession::impersonatorMatches($impersonator)
+            || ! $target instanceof User
+            || ! app(CanImpersonateQuery::class)->targetStillAllowed($impersonator, $target);
     }
 
     /**

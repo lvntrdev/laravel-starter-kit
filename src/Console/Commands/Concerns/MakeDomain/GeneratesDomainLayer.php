@@ -61,7 +61,7 @@ trait GeneratesDomainLayer
             $fieldProperties .= "\n    /** @var list<string> */\n    public array \$translatable = [{$names}];\n";
         }
 
-        $hidden = [...($this->hasField('password') ? ['password'] : []), ...($hasMedia ? ['media'] : [])];
+        $hidden = [...($this->hasField('password') ? ['password'] : []), ...array_unique($this->secretColumns), ...($hasMedia ? ['media'] : [])];
 
         if ($hidden !== []) {
             $why = $hasMedia ? "     * Files are sent as {field}_media; the raw relation would add disk and path details.\n     *\n" : '';

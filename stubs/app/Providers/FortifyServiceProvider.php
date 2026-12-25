@@ -168,9 +168,12 @@ class FortifyServiceProvider extends ServiceProvider
                     // i.e. no rate limit whatsoever on anonymous account
                     // creation; 5/min per IP matches the ceiling the API
                     // register endpoint already carries.
-                    $event->route->middleware(['throttle:5,1', 'turnstile']);
+                    $event->route->middleware(['throttle:5,1', 'throttle:mail-trigger', 'turnstile']);
                 } elseif ($routeName === 'password.email') {
-                    $event->route->middleware(['turnstile']);
+                    $event->route->middleware(['throttle:mail-trigger', 'turnstile']);
+                } elseif (in_array($routeName, ['verification.send', 'api.v1.auth.register'], true)) {
+                    // The API registration brings its own throttle:5,1.
+                    $event->route->middleware(['throttle:mail-trigger']);
                 }
             }
         });
@@ -202,6 +205,22 @@ class FortifyServiceProvider extends ServiceProvider
         // relaxes.
         RateLimiter::for('login-relaxed', function (Request $request) {
             return Limit::perMinute(30)->by('ip:'.(string) $request->ip());
+        });
+
+        // These routes let anyone send mail, and all mail shares the hourly
+        // send limit. One client address gets a fifth of it per hour (1 to 10),
+        // over the routes together. No limit per account: it would let others
+        // block that person's reset.
+        RateLimiter::for('mail-trigger', function (Request $request) {
+            $cap = (int) config('mail.send_limit', 0);
+
+            // Registration sends mail only while email verification is on.
+            if ($cap <= 0 || (in_array($request->route()?->getName(), ['register', 'register.store', 'api.v1.auth.register'], true)
+                && ! Features::enabled(Features::emailVerification()))) {
+                return Limit::none();
+            }
+
+            return Limit::perHour(max(1, min(10, intdiv($cap, 5))))->by('ip:'.(string) $request->ip());
         });
 
         // NOTE: the 'api-login' limiter that POST /api/v1/auth/login uses is

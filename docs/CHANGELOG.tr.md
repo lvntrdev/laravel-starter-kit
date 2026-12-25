@@ -65,6 +65,18 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 - **Kitin dayandığı paketleri güncelleyin.** Kit artık bir güvenlik uyarısını gideren `laravel/fortify` 1.45 veya üstünü ister. Güncellemeden sonra `composer audit` çalıştırın; iki paketin daha güncellenmesi gerekebilir. Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Yeni üretilen modüller `password` alanını hash'leyerek saklar.** Önceden düz metin olarak kaydediliyordu. `password` alanı olan bir modül ürettiyseniz elle düzeltin: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Giriş deneme sınırı artık görünmez karakterlerle aşılamıyor.** E-postaya böyle bir karakter eklemek, saldırgana aynı hesap için yeni deneme hakkı veriyordu. `FortifyServiceProvider.php` dosyasını düzenlediyseniz değişikliği elle uygulayın: bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Giriş denemeleri yeniden sınırlı.** Varsayılan kurulumda giriş formunda ve iki adımlı doğrulama kodunda deneme sınırı yoktu. Paket güncellemesi bunu düzeltir.
+- **2FA kodu bekleyen giriş, şifre değişince sona erer.** Kullanıcı yeniden giriş yapar.
+- **`POST /oauth/token/refresh` varsayılan olarak kapalı.** Verdiği çerez, çıkıştan veya şifre sıfırlamadan sonra da çalışıyordu. Arayüzünüz bunu kullanıyorsa `PASSPORT_COOKIE_REFRESH=true` ayarlayın.
+- **Kimse kendinde olmayan yetkiyi veremez.** Bir yönetici, kendisinde olmayan izinleri taşıyan bir rolü artık atayamaz; böyle bir izni olan kullanıcıyı düzenleyemez ve onun yerine giriş yapamaz. Kullanıcılar tablosu bu kişileri ve rollerini göstermeye devam eder. **Kurulu bir uygulamada bunun bir bölümünü elle uygulamanız gerekir.** Bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **Hedef kullanıcı yetki kazanınca kullanıcı taklidi sona erer.** Operatör, artık yerine geçemeyeceği bir hesapta kalamaz.
+- **SMTP sunucusu değişince şifre yeniden istenir.** Önceden kayıtlı şifre yeni sunucuya gönderiliyordu.
+- **Tek bir adres saatlik e-posta sınırını artık tüketemez.** Şifre sıfırlama, kayıt ve doğrulama e-postaları, adres başına daha küçük bir sınırı paylaşır. `FortifyServiceProvider.php` dosyasını düzenlediyseniz bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **HTML temizleyici, yorumları ve `xmp`, `noembed`, `noframes` içindeki ham içeriği siler.** Bunların içinde çalışabilir kod geçebiliyordu.
+- **Kendi kaydettiğiniz dosya context'i yalnızca kendi adıyla kullanılır.** Model adının başka yazımları izin kontrolünüzü atlıyordu.
+- **Paylaşım bağlantısı oluşturmak için dosyayı okuma izni de gerekir.** Önceden güncelleme izni yetiyordu.
+- **`Component` adıyla üretilen modül izinleri kontrol eder.** Giriş yapmış herkese açıktı. Daha önce ürettiğiniz modüller için bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
+- **`make:sk-domain` gizli kolonları saklar.** `--from-table` veya `--from-migration` ile `api_token` ve `remember_token` gibi kolonlar modüle alınmaz, modelde gizlenir. Model zaten varsa ve bunları gizlemiyorsa komut durur.
 
 ## 2026-12-20 — v13.11.3
 

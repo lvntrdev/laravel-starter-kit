@@ -179,6 +179,7 @@ Token lifetimes and the scope catalog are set under the `passport` key in `confi
 | `personal_token_days` | `PASSPORT_PERSONAL_TOKEN_DAYS` | `30` | Personal Access Token TTL, applied via `Passport::personalAccessTokensExpireIn()`. |
 | `scopes` | — | 5 example scopes (`users.read`, `users.write`, `files.read`, `files.write`, `admin`) | Scope catalog registered with `Passport::tokensCan()`. It is also the allow-list `StoreApiTokenRequest` validates against when a PAT is created from `/admin/api-tokens` — requesting a scope outside this catalog is rejected with a validation error before it ever reaches Passport. The literal `*` is stripped from the allow-list even if present in the catalog, so a PAT can never be created with the wildcard scope from the UI. |
 | `default_scopes` | — | `[]` (empty) | Scope(s) applied via `Passport::setDefaultScope()`. Only takes effect when `scopes` is non-empty. |
+| `cookie_refresh` | `PASSPORT_COOKIE_REFRESH` | `false` | Serves `POST /oauth/token/refresh`, which gives a signed-in browser an API cookie. That cookie cannot be revoked: it works until it expires, even after a logout or password reset. Off, the route answers 404. |
 
 Two legacy env vars still take precedence when set (non-null, non-empty string):
 

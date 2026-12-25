@@ -25,7 +25,7 @@ class CreateShareLinkRequest extends FormRequest
      * değerlendirilir; böylece iki katman defense-in-depth sağlar ama yetki
      * mantığı tek kaynaktan gelir ve diverge edemez. Owner-only yerine
      * context-aware: kendi dosyası VEYA dosyanın context izni (örn. global
-     * bucket'ta files.update) yeterlidir.
+     * bucket'ta files.read + files.update) yeterlidir.
      *
      * media_id henüz validate edilmemişse (invalid integer) ya da kayıt
      * yoksa false döner ve Laravel 403 üretir.

@@ -223,7 +223,7 @@ The `useFileManager` composable maps upload failures to localised toasts. HTTP 4
 
 FileManager is not limited to `user` and `global` — any Eloquent model can be a context owner. The `ContextRegistry` resolves context keys in this order:
 
-1. **Explicit registration** via `ContextRegistry::register()` (highest priority). `global` ships as a built-in inside the registry itself — no service-provider wiring needed.
+1. **Explicit registration** via `ContextRegistry::register()` (highest priority). `global` ships as a built-in inside the registry itself — no service-provider wiring needed. A registered model is reachable under its registered key only; any other key that resolves to the same class is refused (422).
 2. **Laravel morph-map alias** — if the key appears in `Relation::morphMap()`, the mapped model class is used.
 3. **`App\Models\{Studly(key)}` convention** — e.g. `context="vehicle"` → `App\Models\Vehicle` when that class exists. Write multi-word names in snake_case: `context="work_order"` → `App\Models\WorkOrder`, stored under `work_order/{id}/files`.
 
@@ -411,7 +411,7 @@ The component itself does not check permissions — `FileManagerAuthorizer` is t
 | --- | --- | --- |
 | `read` | tree, folder contents, favorites/trash listings, download | `files.read` |
 | `create` | upload, create folder, copy file | `files.create` |
-| `update` | rename, move, favorite toggle, restore, share/revoke context check | `files.update` |
+| `update` | rename, move, favorite toggle, restore, revoking a share link; creating one needs `read` as well | `files.update` |
 | `delete` | file/folder/bulk delete, empty trash, permanent delete | `files.delete` |
 
 Built-in rules:

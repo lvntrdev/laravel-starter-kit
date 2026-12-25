@@ -404,17 +404,21 @@ PHP);
 
         $routeParam = '{'.$this->dnSnake.'}';
 
+        // routes/web.php loads this one filename outside check.permission: it
+        // was the old component showcase. The file has to bring its own guard.
+        $guard = $this->dnPSnake === 'components' ? "->middleware('check.permission')" : '';
+
         $stub = <<<PHP
 <?php
 
 use {$controllerNamespace}\\{$this->dn}Controller;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('{$this->dnPSnake}')->name('{$this->dnPSnake}.')->controller({$this->dn}Controller::class)->group(function () {{$dtApiRoute}
+Route::prefix('{$this->dnPSnake}')->name('{$this->dnPSnake}.'){$guard}->controller({$this->dn}Controller::class)->group(function () {{$dtApiRoute}
     Route::get('{$routeParam}/data', 'data')->name('data');
 });
 
-Route::resource('{$this->dnPSnake}', {$this->dn}Controller::class){$exceptShow};
+Route::resource('{$this->dnPSnake}', {$this->dn}Controller::class){$exceptShow}{$guard};
 
 PHP;
 

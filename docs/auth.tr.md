@@ -179,6 +179,7 @@ Token ömürleri ve scope kataloğu `config/starter-kit.php` dosyasında `passpo
 | `personal_token_days` | `PASSPORT_PERSONAL_TOKEN_DAYS` | `30` | Personal Access Token TTL'i, `Passport::personalAccessTokensExpireIn()` üzerinden uygulanır. |
 | `scopes` | — | 5 örnek scope (`users.read`, `users.write`, `files.read`, `files.write`, `admin`) | `Passport::tokensCan()` ile kaydedilen scope kataloğu. Aynı zamanda `/admin/api-tokens` üzerinden bir PAT oluşturulurken `StoreApiTokenRequest`'in doğruladığı allow-list'tir — bu katalog dışında bir scope istemek, Passport'a hiç ulaşmadan validation hatasıyla reddedilir. Katalogda bulunsa bile literal `*` allow-list'ten çıkarılır, yani UI üzerinden wildcard scope'lu bir PAT asla oluşturulamaz. |
 | `default_scopes` | — | `[]` (boş) | `Passport::setDefaultScope()` ile uygulanan scope(lar). Yalnızca `scopes` doluyken etkilidir. |
+| `cookie_refresh` | `PASSPORT_COOKIE_REFRESH` | `false` | Giriş yapmış tarayıcıya API çerezi veren `POST /oauth/token/refresh` route'unu açar. Bu çerez iptal edilemez: çıkıştan veya şifre sıfırlamadan sonra bile süresi dolana kadar çalışır. Kapalıyken route 404 döner. |
 
 Set edildiğinde (null olmayan, boş olmayan bir string) hâlâ öncelikli olan iki legacy env değişkeni vardır:
 

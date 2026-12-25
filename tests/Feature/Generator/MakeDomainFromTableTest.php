@@ -159,3 +159,35 @@ it('rejects --from-table combined with --fields or --from-migration', function (
     'fields' => ['--fields', 'name:string'],
     'from-migration' => ['--from-migration', 'create_clashes_table.php'],
 ]);
+
+it('hides secret-looking columns of an existing table and leaves them out of the module', function () {
+    cleanFromTableArtifacts('LegacyAccount', 'legacy_accounts');
+    DB::statement('CREATE TABLE legacy_accounts (
+        id integer primary key autoincrement,
+        label varchar(255) not null,
+        api_token varchar(255),
+        two_factor_secret text,
+        remember_token varchar(100),
+        token_count integer,
+        created_at datetime,
+        updated_at datetime
+    )');
+
+    try {
+        $this->artisan('make:sk-domain', fromTableArgs('LegacyAccount', 'legacy_accounts'))
+            ->expectsConfirmation('Proceed with this configuration?', 'yes')
+            ->expectsOutputToContain('api_token, two_factor_secret, remember_token')
+            ->assertSuccessful();
+
+        $model = (string) file_get_contents(app_path('Models/LegacyAccount.php'));
+        preg_match('/\$fillable = \[(.*?)\]/s', $model, $fillable);
+        preg_match('/\$hidden = \[(.*?)\]/s', $model, $hidden);
+
+        expect($fillable[1])->toContain('label')->toContain('token_count')
+            ->not->toContain('api_token')->not->toContain('secret')->not->toContain('remember_token')
+            ->and($hidden[1])->toContain("'api_token'")->toContain("'two_factor_secret'")->toContain("'remember_token'");
+    } finally {
+        cleanFromTableArtifacts('LegacyAccount', 'legacy_accounts');
+        DB::statement('DROP TABLE legacy_accounts');
+    }
+});

@@ -20,6 +20,8 @@ use InvalidArgumentException;
  * Auto-resolved contexts get a sensible default: path `{key}/{id}/files`, owner
  * resolved via `findOrFail`, and authorization delegated to Laravel policies
  * (`can('view', $owner)` for reads, `can('update', $owner)` for every mutation).
+ * A model with an explicit registration is reachable under that key only; any
+ * other spelling that resolves to the same class is refused.
  * Call `register()` only when you need to deviate from those defaults (custom
  * path, permission-only auth, singleton resolvers, …).
  *
@@ -40,6 +42,12 @@ class ContextRegistry
 {
     /** @var array<string, ContextDefinition> */
     private array $contexts = [];
+
+    /** @var array<string, true> Lower-cased class names that have an explicit registration. */
+    private array $explicitModels = [];
+
+    /** @var array<string, true> Keys of that get() resolved by itself. */
+    private array $autoResolved = [];
 
     public function __construct()
     {
@@ -88,6 +96,11 @@ class ContextRegistry
      */
     public function register(string $key, array $config): void
     {
+        // Keys resolved before this call may point at the same model.
+        $this->contexts = array_diff_key($this->contexts, $this->autoResolved);
+        $this->autoResolved = [];
+
+        $this->explicitModels[self::classKey($config['model'])] = true;
         $this->contexts[$key] = new ContextDefinition(
             key: $key,
             model: $config['model'],
@@ -116,6 +129,7 @@ class ContextRegistry
 
         // Memoize for the remainder of the request.
         $this->contexts[$key] = $definition;
+        $this->autoResolved[$key] = true;
 
         return $definition;
     }
@@ -147,7 +161,7 @@ class ContextRegistry
         $class = $morphMap[$modelClassOrAlias] ?? $modelClassOrAlias;
 
         foreach ($this->contexts as $key => $definition) {
-            if ($definition->model === $class) {
+            if (self::classKey($definition->model) === self::classKey($class)) {
                 return $key;
             }
         }
@@ -175,7 +189,9 @@ class ContextRegistry
     {
         $modelClass = $this->resolveModelClass($key);
 
-        if ($modelClass === null) {
+        // An explicit registration owns its model: no other key may reach it
+        // through the default authorizer.
+        if ($modelClass === null || isset($this->explicitModels[self::classKey($modelClass)])) {
             return null;
         }
 
@@ -212,6 +228,12 @@ class ContextRegistry
         }
 
         return $actor->can($ability === 'read' ? 'view' : 'update', $owner);
+    }
+
+    /** PHP class names ignore case, so `VEHICLE` can load the same class as `vehicle`. */
+    private static function classKey(string $class): string
+    {
+        return strtolower(ltrim($class, '\\'));
     }
 
     private function resolveModelClass(string $key): ?string

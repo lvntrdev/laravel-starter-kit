@@ -341,3 +341,54 @@ it('does not warn about known types and their aliases', function () {
 
     expect(Artisan::output())->not->toContain('Unknown type');
 });
+
+it('--from-migration hides secret-looking columns and leaves them out of the module', function () {
+    $dir = gdrTree();
+    file_put_contents(
+        $dir.'/database/migrations/2020_01_01_000000_create_orders_table.php',
+        "<?php return function (\$table) { \$table->string('label'); \$table->string('api_token'); \$table->rememberToken(); };",
+    );
+
+    Artisan::call('make:sk-domain', ['name' => 'Order', '--from-migration' => 'create_orders', '--no-admin' => true, '--no-api' => true, '--no-events' => true, '--no-interaction' => true]);
+
+    $model = file_get_contents($dir.'/app/Models/Order.php');
+    preg_match('/\$fillable = \[(.*?)\]/s', $model, $fillable);
+    preg_match('/\$hidden = \[(.*?)\]/s', $model, $hidden);
+
+    expect($fillable[1])->toContain("'label'")->not->toContain('token')
+        ->and($hidden[1])->toContain("'api_token'")->toContain("'remember_token'")
+        ->and(file_get_contents($dir.'/app/Domain/Order/DTOs/OrderDTO.php'))->not->toContain('api_token');
+});
+
+it('--from-migration stops when only secret columns are left', function () {
+    $dir = gdrTree();
+    file_put_contents(
+        $dir.'/database/migrations/2020_01_01_000000_create_orders_table.php',
+        "<?php return function (\$table) { \$table->id(); \$table->string('api_token')->nullable(); };",
+    );
+
+    $code = Artisan::call('make:sk-domain', ['name' => 'Order', '--from-migration' => 'create_orders', '--no-interaction' => true]);
+
+    expect($code)->toBe(1)
+        ->and(Artisan::output())->toContain('Nothing was written')
+        ->and(file_exists($dir.'/app/Models/Order.php'))->toBeFalse();
+});
+
+it('--from-migration stops when an existing model would return a secret column', function (string $hidden, int $expected) {
+    $dir = gdrTree();
+    $name = 'SkProbeSecret'.$expected;
+    file_put_contents(
+        $dir.'/database/migrations/2020_01_01_000000_create_probes_table.php',
+        "<?php return function (\$table) { \$table->string('label'); \$table->string('api_token'); };",
+    );
+    file_put_contents($dir."/app/Models/{$name}.php", "<?php namespace App\\Models; class {$name} extends \\Illuminate\\Database\\Eloquent\\Model { {$hidden} }");
+    require $dir."/app/Models/{$name}.php";
+
+    $code = Artisan::call('make:sk-domain', ['name' => $name, '--from-migration' => 'create_probes', '--no-admin' => true, '--no-api' => true, '--no-events' => true, '--no-interaction' => true]);
+
+    expect($code)->toBe($expected)
+        ->and(is_dir($dir."/app/Domain/{$name}"))->toBe($expected === 0);
+})->with([
+    'not hidden' => ['', 1],
+    'hidden' => ["protected \$hidden = ['api_token'];", 0],
+]);

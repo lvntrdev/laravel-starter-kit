@@ -64,7 +64,7 @@ if ($request->has('attachments')) {
 
 - **`make:sk-domain` sihirbazı:** alanları terminalde yazıp `--with*` seçeneği ya da `--relations` vermediğinizde bir soru daha sorar (ek seçenekler). Cevapları pipe ile veren veya `--no-interaction` kullanan çalışmalarda sorulmaz.
 - **`password` alanıyla ürettiğiniz bir modül şifreyi düz metin olarak saklar.** Yalnızca yeni modüller düzeldi. Kendi modülünüzde:
-  1. Modele `protected function casts(): array { return ['password' => 'hashed']; }` ekleyin.
+  1. Modele `protected function casts(): array { return ['password' => 'hashed']; }` ve `protected $hidden = ['password'];` ekleyin, Resource içindeki `password` satırını silin.
   2. `Update…Action` içinde, `$data = $dto->toArray();` satırından sonra değişmeyen şifreye dokunmayın:
 
      ```php
@@ -123,6 +123,61 @@ RateLimiter::for('login', function (Request $request) {
     ];
 });
 ```
+
+**Güvenlik düzeltmeleri.** Çoğu paket güncellemesiyle gelir. `sk:update` düzenlediğiniz dosyalara dokunmaz; şu dosyaları değiştirdiyseniz elle uygulayın:
+
+- **Uygulamanızdaki `app/Domain/Role`** (ilk `sk:install` onu varsayılan olarak oraya koyar): paket güncellemesi bu klasörü değiştirmez. `vendor/lvntr/laravel-starter-kit/src/Domain/` altındaki `Role/Queries/RoleSelectOptionsQuery.php` dosyasını kendi kopyanızın üzerine kopyalayın ve namespace'ini `App\Domain\Role\Queries` yapın. **O zamana kadar bir yönetici, kendisinden güçlü bir rolü atamaya devam edebilir.**
+- Ayarlar'ı eject ettiyseniz paketteki `UpdateMailSettingsRequest` sınıfından yeni `rules()` metodunu ve yardımcılarını alın. O zamana kadar SMTP sunucusunu değiştirmek şifre istemez.
+- `app/Policies/UserPolicy.php`: `update()` içindeki hiyerarşi kontrolünü `if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user))` yapın ve şunu ekleyin:
+
+```php
+private function holdsPermissionsOf(User $actor, User $target): bool
+{
+    return $actor->hasRole(RoleEnum::SystemAdmin)
+        || $target->getAllPermissions()->pluck('name')
+            ->diff($actor->getAllPermissions()->pluck('name'))
+            ->isEmpty();
+}
+```
+
+- `app/Providers/FortifyServiceProvider.php`: kayıt ve `password.email` route'larında `'turnstile'` öncesine `'throttle:mail-trigger'` ekleyin, `$event->route->middleware(['throttle:mail-trigger']);` içeren bir `elseif (in_array($routeName, ['verification.send', 'api.v1.auth.register'], true))` dalı açın ve sınırlayıcıyı tanımlayın:
+
+```php
+RateLimiter::for('mail-trigger', function (Request $request) {
+    $cap = (int) config('mail.send_limit', 0);
+
+    // Registration sends mail only while email verification is on.
+    if ($cap <= 0 || (in_array($request->route()?->getName(), ['register', 'register.store', 'api.v1.auth.register'], true)
+        && ! Features::enabled(Features::emailVerification()))) {
+        return Limit::none();
+    }
+
+    return Limit::perHour(max(1, min(10, intdiv($cap, 5))))->by('ip:'.(string) $request->ip());
+});
+```
+
+- `routes/web.php`: yalnızca eski vitrin dosyasını muaf tutun:
+
+```php
+if (in_array($file->getFilename(), $routesWithoutPermissionMiddleware)
+    && ($file->getFilename() !== 'components-route.php'
+        || str_contains(File::get($file->getPathname()), 'ComponentShowcaseController'))) {
+```
+
+- `app/Http/Controllers/Admin/UserController.php` ve `resources/js/pages/Admin/Users/Index.vue`: `index` artık `roleFilterOptions` da gönderir (`App\Domain\Role\Queries\RoleFilterOptionsQuery`); sayfa bunu rol filtresinde ve etiketlerde kullanır. Eklemezseniz ikisi de yalnızca yöneticinin atayabildiği rolleri gösterir.
+
+Davranışı değişenler:
+
+- Bir yönetici, kendisinde olmayan izinleri taşıyan bir rolü atayamaz; böyle bir izni olan kullanıcıyı düzenleyemez ve onun yerine giriş yapamaz. O izinleri yöneticiye verin veya işlemi bir `system_admin` yapsın.
+- `POST /oauth/token/refresh` 404 döner. Arayüzünüz API'nizi Passport çereziyle çağırıyorsa `PASSPORT_COOKIE_REFRESH=true` ayarlayın. Publish edilmiş bir `config/starter-kit.php` dosyasında `passport` altına `'cookie_refresh' => env('PASSPORT_COOKIE_REFRESH', false),` satırı da gerekir. Güncellemeden önce verilmiş çerezler süreleri dolana kadar çalışır.
+- Güncelleme sırasında 2FA kodu bekleyen girişler baştan başlar.
+- `ContextRegistry::register()` ile kaydettiğiniz bir dosya context'i, modelin başka bir yazımıyla çağrılınca 422 döner. `<FileManager context="…">` içinde kayıtlı anahtarı kullanın.
+- Paylaşım bağlantısı oluşturmak, dosyanın context'inde `read` ve `update` izni ister (ortak dosyalarda `files.read` ve `files.update`).
+
+Daha önce ürettiğiniz modülleri kontrol edin:
+
+- `Component` adlı bir modül: `routes/web/components-route.php` dosyasının `check.permission` arkasında olduğundan emin olun (yukarıdaki `routes/web.php` değişikliği bunu sağlar).
+- `--from-table` veya `--from-migration` ile üretilen bir modül: tabloda token veya gizli anahtar kolonları varsa bunları modeldeki `$hidden` dizisine ekleyin; Resource, DTO, request'ler ve formdan çıkarın.
 
 **Passkey ile giriş (varsayılan olarak kapalı).** Paket güncellemesinden sonra `php artisan sk:update`, `npm install` ve `npm run build` çalıştırın. Ayrıntılar: `docs/auth.tr.md`.
 

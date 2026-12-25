@@ -136,6 +136,9 @@ class MakeDomainCommand extends Command
 
     private bool $dryRun = false;
 
+    /** @var list<string> Columns of an existing table or migration that look secret: hidden and not generated */
+    private array $secretColumns = [];
+
     /**
      * What a --dry-run would leave on disk: path → content, or null for content
      * another generator writes. Empty in a real run.
@@ -244,7 +247,7 @@ class MakeDomainCommand extends Command
     public function handle(): int
     {
         // Artisan::call() runs the same object again, e.g. a preview and then the real run.
-        $this->fields = $this->relations = $this->foreignKeys = $this->importedKeyMethods = $this->plannedFiles = [];
+        $this->fields = $this->relations = $this->foreignKeys = $this->importedKeyMethods = $this->plannedFiles = $this->secretColumns = [];
         $this->tableName = null;
         $this->idType = 'id';
         $this->vueMode = 'none';
@@ -299,6 +302,10 @@ class MakeDomainCommand extends Command
             if (! $this->mediaFitsIdType()) {
                 return self::FAILURE;
             }
+        }
+
+        if (! $this->existingModelHidesSecrets()) {
+            return self::FAILURE;
         }
 
         $this->askLayers();
@@ -843,6 +850,44 @@ PHP);
     private function columnFields(): array
     {
         return array_filter($this->fields, fn (array $field): bool => $field['type'] !== 'media');
+    }
+
+    /** Whether an imported column looks secret. `password` is a supported field with its own handling. */
+    private function isSecretColumn(string $name): bool
+    {
+        return $name !== 'password'
+            && preg_match('/(^|_)(password|password_hash|passwd|secret|token|api_key|private_key|recovery_codes)$/i', $name) === 1;
+    }
+
+    private function warnAboutSecretColumns(): void
+    {
+        if ($this->secretColumns !== []) {
+            $this->warn('  ⚠  These columns look secret, so the model hides them and the module does not use them: '
+                .implode(', ', $this->secretColumns).'. If one is required, set it in the generated Create action.');
+        }
+    }
+
+    /** An existing model is kept as it is, and the generated controllers return it whole. */
+    private function existingModelHidesSecrets(): bool
+    {
+        if ($this->secretColumns === [] || ! $this->fileExists($this->modelPath())) {
+            return true;
+        }
+
+        $class = $this->modelClass();
+        $shown = array_unique($this->secretColumns);
+
+        if (class_exists($class)) {
+            $model = new $class;
+            $shown = array_diff($shown, $model->getHidden());
+            $shown = $model->getVisible() === [] ? $shown : array_intersect($shown, $model->getVisible());
+        }
+
+        if ($shown !== []) {
+            $this->error("{$class} already exists and does not hide: ".implode(', ', $shown).'. Add them to its $hidden and run the command again. Nothing was written.');
+        }
+
+        return $shown === [];
     }
 
     /** Refuse names that would collide with what a password, translatable or media field generates. */

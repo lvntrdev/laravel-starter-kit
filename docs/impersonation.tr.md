@@ -28,8 +28,8 @@ Etkinleştirildiğinde izinli role sahip kullanıcılar Kullanıcılar tablosunu
 
 1. **Kapalıysa 404.** Özellik kapalıyken taklidi başlatmak, olmayan bir route gibi görünür. Geri dönüş hiçbir zaman bayrağa bağlı değildir; bu yüzden özelliği oturum ortasında kapatmak operatörü başka bir hesabın içinde mahsur bırakmaz.
 2. **Yalnızca yapılandırılmış roller, iç içe taklit yok.** Aktör `roles` içindeki rollerden birine sahip olmalıdır. Zaten taklit eden bir kullanıcı ikinci bir taklit başlatamaz.
-3. **Hedef kuralları.** Kendinizi, bir `system_admin`'i veya pasif bir kullanıcıyı (silinmiş ya da `security.active_status_denied` içindeki bir durum) taklit edemezsiniz. Hedefin her rolü, aktörün en yüksek rolünün kesinlikle altında olmalıdır (daha büyük `sort_order`); eşit rütbeli biri reddedilir. `system_admin` aktörler yalnızca rütbe kontrolünü atlar.
-4. **Temiz bir oturum geçişi.** Oturum id'si ve CSRF token'ı yenilenir, hedef için "beni hatırla" çerezi verilmez ve operatörün yakın zamandaki parola onayı düşürülür. Dönüşte operatör geri yüklenir; operatör bu arada silinmiş, pasifleştirilmiş ya da parolası değişmişse (herhangi bir tarayıcıdan sıfırlama veya "diğer cihazlardan çıkış") tarayıcı tamamen çıkış yapar. Taklit eden oturum her istekte operatörü, `roles` içindeki bir role hâlâ sahip olup olmadığı dahil, yeniden kontrol eder. Taklit edilen hesap pasifleştirilirse operatör kendi oturumuna döner.
+3. **Hedef kuralları.** Kendinizi, bir `system_admin`'i veya pasif bir kullanıcıyı (silinmiş ya da `security.active_status_denied` içindeki bir durum) taklit edemezsiniz. Hedefin her rolü, aktörün en yüksek rolünün kesinlikle altında olmalıdır (daha büyük `sort_order`); eşit rütbeli biri reddedilir. Hedef, aktörde olmayan bir izin de taşıyamaz. `system_admin` aktörler yalnızca bu iki kontrolü atlar.
+4. **Temiz bir oturum geçişi.** Oturum id'si ve CSRF token'ı yenilenir, hedef için "beni hatırla" çerezi verilmez ve operatörün yakın zamandaki parola onayı düşürülür. Dönüşte operatör geri yüklenir; operatör bu arada silinmiş, pasifleştirilmiş ya da parolası değişmişse (herhangi bir tarayıcıdan sıfırlama veya "diğer cihazlardan çıkış") tarayıcı tamamen çıkış yapar. Taklit eden oturum her istekte operatörü, `roles` içindeki bir role hâlâ sahip olup olmadığı dahil, yeniden kontrol eder. Taklit edilen hesap pasifleştirilirse operatör kendi oturumuna döner. Hedef, 3. kuralın reddettiği bir rol veya izin kazanırsa taklit bir sonraki istekte sona erer.
 5. **Hassas işlemler engellenir.** Aşağıya bakın.
 6. **Her şey denetlenir.** Aşağıya bakın.
 
@@ -66,7 +66,7 @@ Liste `PreventDuringImpersonation::BLOCKED_ROUTES` sabitidir. Bu route'lardan bi
 | Olay | Ne zaman yazılır | Causer | Subject |
 | --- | --- | --- | --- |
 | `impersonation.start` | Geçişten önce (yazma başarısızsa geçiş iptal olur) | Operatör | Taklit edilen kullanıcı |
-| `impersonation.stop` | Dönüşte veya operatör hakkını kaybettiği ya da hedef pasifleştirildiği için oturum sonlandırıldığında | Operatör | Taklit edilen kullanıcı |
+| `impersonation.stop` | Dönüşte veya operatör hakkını kaybettiği ya da hedef pasifleştirildiği veya yetki kazandığı için oturum sonlandırıldığında | Operatör | Taklit edilen kullanıcı |
 
 Properties yalnızca IP adresi ve user agent içerir. Kimlik bilgisi saklanmaz.
 

@@ -21,6 +21,7 @@ use Illuminate\Contracts\Encryption\Encrypter as EncrypterContract;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Contracts\Log\ContextLogProcessor;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Encryption\Encrypter;
@@ -31,6 +32,7 @@ use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -99,6 +101,7 @@ use Lvntr\StarterKit\Domain\Role\Queries\CanManageRoleQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\GroupedPermissionsQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\RoleBulkSelectionQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\RoleDatatableQuery;
+use Lvntr\StarterKit\Domain\Role\Queries\RoleFilterOptionsQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\RoleSelectOptionsQuery;
 use Lvntr\StarterKit\Domain\Role\Queries\UserGrantablePermissionsQuery;
 use Lvntr\StarterKit\Domain\Session\Actions\PurgeOtherSessionsAction;
@@ -380,6 +383,14 @@ class StarterKitServiceProvider extends ServiceProvider
         // Fortify's route file reads the name at boot; null means no limit.
         if (config('fortify.limiters.passkeys') === null) {
             config(['fortify.limiters.passkeys' => 'passkeys']);
+        }
+
+        // Same for the password form and the two-factor code. The app's settings
+        // bridge runs after this one and may still pick `login-relaxed`.
+        foreach (['login', 'two-factor'] as $limiter) {
+            if (config("fortify.limiters.{$limiter}") === null) {
+                config(["fortify.limiters.{$limiter}" => $limiter]);
+            }
         }
 
         // Fortify's own default is `6,1`: without a prefix every such throttle
@@ -736,6 +747,7 @@ class StarterKitServiceProvider extends ServiceProvider
             'App\Domain\Role\Queries\RoleBulkSelectionQuery' => RoleBulkSelectionQuery::class,
             'App\Domain\Role\Queries\GroupedPermissionsQuery' => GroupedPermissionsQuery::class,
             'App\Domain\Role\Queries\RoleDatatableQuery' => RoleDatatableQuery::class,
+            'App\Domain\Role\Queries\RoleFilterOptionsQuery' => RoleFilterOptionsQuery::class,
             'App\Domain\Role\Queries\RoleSelectOptionsQuery' => RoleSelectOptionsQuery::class,
             'App\Domain\Role\Queries\UserGrantablePermissionsQuery' => UserGrantablePermissionsQuery::class,
             'App\Domain\Session\Actions\PurgeOtherSessionsAction' => PurgeOtherSessionsAction::class,
@@ -1641,6 +1653,37 @@ class StarterKitServiceProvider extends ServiceProvider
                 Passport::setDefaultScope($defaultScopes);
             }
         }
+
+        // The cookie this route hands out has no database row, so nothing can
+        // revoke it: it would outlive a logout and a password reset.
+        Route::matched(static function (RouteMatched $event): void {
+            if ($event->route->getName() === 'passport.token.refresh'
+                && ! config('starter-kit.passport.cookie_refresh', false)) {
+                abort(404);
+            }
+        });
+    }
+
+    /**
+     * A login that waits for its two-factor code ends when the password changes.
+     * Without `login.id` Fortify refuses the code itself, before it reads it.
+     */
+    private static function dropStaleTwoFactorLogin(Session $session): void
+    {
+        if (! $session->has('login.id')) {
+            return;
+        }
+
+        $user = Auth::guard(config('fortify.guard'))->getProvider()->retrieveById($session->get('login.id'));
+
+        if ($user === null || ! hash_equals(self::passwordFingerprint($user), (string) $session->get('login.password_hash'))) {
+            $session->forget(['login.id', 'login.remember', 'login.password_hash']);
+        }
+    }
+
+    private static function passwordFingerprint(Authenticatable $user): string
+    {
+        return hash_hmac('sha256', (string) $user->getAuthPassword(), (string) config('app.key'));
     }
 
     /**
@@ -1845,6 +1888,23 @@ class StarterKitServiceProvider extends ServiceProvider
 
             return $limits;
         });
+
+        // Defaults of `fortify.limiters.login` and `.two-factor` (see
+        // gatePasskeys()). The published FortifyServiceProvider boots later and
+        // declares the same names again, so an app's own numbers win.
+        RateLimiter::for('login', function (Request $request) {
+            $account = LoginThrottleKey::for(Fortify::username(), $request->input(Fortify::username()));
+            $ip = (string) $request->ip();
+
+            return [
+                Limit::perMinute(10)->by('ip:'.$ip),
+                Limit::perMinute(5)->by('email-ip:'.$account.'|'.$ip),
+                Limit::perMinute(3)->by('email:'.$account),
+            ];
+        });
+        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by(
+            'login:'.($request->session()->get('login.id') ?? 'ip:'.$request->ip()),
+        ));
 
         // `passkeys` is the default of `fortify.limiters.passkeys` (see
         // gatePasskeys()); `social-login` is named in src/routes/social-login.php.
@@ -2138,14 +2198,16 @@ class StarterKitServiceProvider extends ServiceProvider
         // ── Registration with a provider account ─────────────────────────────
         // Fortify fires Registered before it signs the new user in, so the
         // identity is used before the second listener drops it.
-        Event::listen(TwoFactorAuthenticationChallenged::class, static function (): void {
+        Event::listen(TwoFactorAuthenticationChallenged::class, static function (TwoFactorAuthenticationChallenged $event): void {
             if (request()->hasSession()) {
                 SocialTwoFactorChallenge::forget(request()->session());
+                request()->session()->put('login.password_hash', self::passwordFingerprint($event->user));
             }
         });
         $this->app->afterResolving(TwoFactorLoginRequest::class, static function (TwoFactorLoginRequest $request): void {
             if ($request->hasSession()) {
                 SocialTwoFactorChallenge::check($request->session());
+                self::dropStaleTwoFactorLogin($request->session());
             }
         });
         Event::listen(Registered::class, LinkPendingSocialAccount::class);
@@ -2153,6 +2215,7 @@ class StarterKitServiceProvider extends ServiceProvider
             if (request()->hasSession()) {
                 PendingSocialIdentity::forget(request()->session());
                 SocialTwoFactorChallenge::forget(request()->session());
+                request()->session()->forget('login.password_hash');
             }
         });
 

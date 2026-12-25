@@ -57,7 +57,7 @@ FileManager's built-in `global` context checks four independent abilities; holdi
 | --- | --- |
 | `files.read` | Browse trees, list favorites/trash, and download files |
 | `files.create` | Upload files, create folders, and copy files |
-| `files.update` | Rename/move items, change favorites, restore trash, and pass the context check for share/revoke |
+| `files.update` | Rename/move items, change favorites, restore trash, and revoke share links; creating one needs `files.read` as well |
 | `files.delete` | Delete items, empty trash, and permanently delete trashed items |
 
 After changing role assignments, run `php artisan sk:seed-permissions` so the seeded permission data matches the four-ability contract.
@@ -66,17 +66,17 @@ After changing role assignments, run `php artisan sk:seed-permissions` so the se
 
 User management is hierarchy-aware on both the admin panel and the API:
 
-- `RoleSelectOptionsQuery` only returns roles the current actor is allowed to assign
+- `RoleSelectOptionsQuery` only returns roles the current actor is allowed to assign: at their own rank or lower, and holding no permission the actor lacks. `RoleFilterOptionsQuery` checks the rank only; it feeds the filter and labels of the user list and must not be used to validate an assignment
 - `system_admin` can assign any role
 - non-`system_admin` users only see roles at their own rank or lower
 - users who hold direct permissions but no role are treated as the lowest rank and cannot assign roles through the admin user flow
-- `UpdateUserRequest::authorize()` blocks lower-ranked users from editing higher-ranked targets even if they hold `users.update`
+- `UpdateUserRequest::authorize()` blocks lower-ranked users from editing higher-ranked targets even if they hold `users.update`; a target who holds a permission the actor lacks is refused as well
 - `UserDatatableQuery` (used by both the admin user listing and `GET /api/v1/users`) hides users whose minimum role `sort_order` is lower than the actor's — so a non-`system_admin` API consumer with `users.read` cannot enumerate higher-rank users
 - `Admin/RoleController::data` (the JSON sibling of `edit`) and `Admin/RoleController::edit` and `destroy` all run the same `CanManageRoleQuery` check, so a lower-rank admin cannot read higher-rank role JSON via the prefetch endpoint either
 - system roles (`RoleEnum`) can be neither deleted nor renamed; their display name, color and permissions stay editable
 - a new role gets the bottom rank, or one below its creator when the creator already sits there, so the creator can always manage it
 
-The hierarchy also bounds user impersonation (opt-in, off by default): an operator can only sign in as users ranked strictly below their highest role, and never as a `system_admin`. See `docs/impersonation.md`.
+The hierarchy also bounds user impersonation (opt-in, off by default): an operator can only sign in as users ranked strictly below their highest role who hold no permission the operator lacks, and never as a `system_admin`. See `docs/impersonation.md`.
 
 ### Importing users from CSV
 

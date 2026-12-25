@@ -57,7 +57,7 @@ FileManager'ın built-in `global` context'i dört bağımsız ability kontrol ed
 | --- | --- |
 | `files.read` | Tree'de gezinme, favorileri/çöpü listeleme ve dosya indirme |
 | `files.create` | Dosya yükleme, klasör oluşturma ve dosya kopyalama |
-| `files.update` | Öğeleri yeniden adlandırma/taşıma, favorileri değiştirme, çöpten geri yükleme ve paylaşma/iptal context kontrolünü geçme |
+| `files.update` | Öğeleri yeniden adlandırma/taşıma, favorileri değiştirme, çöpten geri yükleme ve paylaşım bağlantılarını iptal etme; oluşturmak için `files.read` de gerekir |
 | `files.delete` | Öğeleri silme, çöpü boşaltma ve çöpteki öğeleri kalıcı silme |
 
 Rol atamalarını değiştirdikten sonra seed edilmiş yetki verisini dört-ability sözleşmesiyle eşlemek için `php artisan sk:seed-permissions` çalıştırın.
@@ -66,17 +66,17 @@ Rol atamalarını değiştirdikten sonra seed edilmiş yetki verisini dört-abil
 
 Kullanıcı yönetimi hem admin paneli hem de API tarafında rol hiyerarşisini dikkate alır:
 
-- `RoleSelectOptionsQuery`, mevcut kullanıcının atayabileceği rolleri döner
+- `RoleSelectOptionsQuery`, mevcut kullanıcının atayabileceği rolleri döner: kendi seviyesinde veya altında olan ve onda bulunmayan bir izin taşımayan roller. `RoleFilterOptionsQuery` yalnızca seviyeye bakar; kullanıcı listesinin filtresi ve etiketleri içindir, atama doğrulamasında kullanılmamalıdır
 - `system_admin` tüm rolleri atayabilir
 - `system_admin` olmayan kullanıcılar sadece kendi seviyelerindeki veya daha alt seviyedeki rolleri görür
 - direct permission sahibi olup hiç rolü olmayan kullanıcılar en düşük seviye kabul edilir ve admin user akışında rol atayamaz
-- `UpdateUserRequest::authorize()`, kullanıcıda `users.update` olsa bile daha düşük seviyedeki bir aktörün daha üst seviyedeki hedefi düzenlemesini engeller
+- `UpdateUserRequest::authorize()`, kullanıcıda `users.update` olsa bile daha düşük seviyedeki bir aktörün daha üst seviyedeki hedefi düzenlemesini engeller; aktörde olmayan bir izni taşıyan hedef de reddedilir
 - `UserDatatableQuery` (hem admin kullanıcı listesi hem de `GET /api/v1/users` tarafından kullanılır), minimum rol `sort_order`'ı aktörünkinden düşük olan kullanıcıları gizler — yani `users.read` izni olan ama `system_admin` olmayan bir API tüketicisi üst-rank kullanıcıları enumerate edemez
 - `Admin/RoleController::data` (`edit`'in JSON kardeşi), `Admin/RoleController::edit` ve `destroy` aynı `CanManageRoleQuery` kontrolünü çalıştırır — alt-rank bir admin, prefetch endpoint'i üzerinden de üst-rank rol JSON'unu okuyamaz
 - sistem rolleri (`RoleEnum`) silinemez ve adları değiştirilemez; görünen ad, renk ve izinleri düzenlenebilir
 - yeni rol en alt seviyeye eklenir; oluşturan kişi zaten o seviyedeyse bir altına yerleşir, böylece oluşturduğu rolü her zaman yönetebilir
 
-Hiyerarşi, kullanıcı taklidini de sınırlar (opt-in, varsayılan kapalı): operatör yalnızca en yüksek rolünün kesinlikle altındaki kullanıcılar olarak giriş yapabilir, `system_admin` olarak asla. Bkz. `docs/impersonation.md`.
+Hiyerarşi, kullanıcı taklidini de sınırlar (opt-in, varsayılan kapalı): operatör yalnızca en yüksek rolünün kesinlikle altındaki ve kendisinde olmayan bir izin taşımayan kullanıcılar olarak giriş yapabilir, `system_admin` olarak asla. Bkz. `docs/impersonation.md`.
 
 ### CSV'den kullanıcı içe aktarma
 

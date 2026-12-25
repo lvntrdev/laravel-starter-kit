@@ -220,6 +220,12 @@ trait AsksDomainQuestions
                 continue;
             }
 
+            if ($this->isSecretColumn($column)) {
+                $this->secretColumns[] = $column;
+
+                continue;
+            }
+
             // Map Blueprint method to field type
             $type = $this->blueprintMethodToFieldType($method);
 
@@ -227,6 +233,13 @@ trait AsksDomainQuestions
                 $this->fields[] = ['name' => $column, 'type' => $type];
             }
         }
+
+        // rememberToken() names no column, but the model still returns it.
+        if (preg_match('/\$table->rememberToken\s*\(/', $content)) {
+            $this->secretColumns[] = 'remember_token';
+        }
+
+        $this->warnAboutSecretColumns();
 
         // Handle foreign keys separately — detect $table->foreignId('xxx'), foreignUuid and foreignUlid
         preg_match_all(
@@ -250,6 +263,12 @@ trait AsksDomainQuestions
             if (! collect($this->fields)->contains('name', $foreignColumn)) {
                 $this->fields[] = ['name' => $foreignColumn, 'type' => $method === 'foreignId' ? 'unsignedBigInteger' : 'string'];
             }
+        }
+
+        if (empty($this->fields) && $this->secretColumns !== []) {
+            $this->error('This migration has no other columns to build a module from. Nothing was written.');
+
+            return false;
         }
 
         if (empty($this->fields)) {
@@ -325,8 +344,16 @@ trait AsksDomainQuestions
                 continue;
             }
 
+            if ($this->isSecretColumn($name)) {
+                $this->secretColumns[] = $name;
+
+                continue;
+            }
+
             $this->fields[] = ['name' => $name, 'type' => $type];
         }
+
+        $this->warnAboutSecretColumns();
 
         if (empty($this->fields)) {
             $this->error("No fillable columns found in table: {$table}");

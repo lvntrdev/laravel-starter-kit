@@ -40,11 +40,24 @@ class UserPolicy
             return true;
         }
 
-        if (! $this->canManage($actor, $user)) {
+        if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user)) {
             return false;
         }
 
         return $actor->can('users.update');
+    }
+
+    /**
+     * An update can set the target's password, so it hands over everything the
+     * target may do. Rank does not bound that: custom roles share the bottom
+     * rank whatever they hold.
+     */
+    private function holdsPermissionsOf(User $actor, User $target): bool
+    {
+        return $actor->hasRole(RoleEnum::SystemAdmin)
+            || $target->getAllPermissions()->pluck('name')
+                ->diff($actor->getAllPermissions()->pluck('name'))
+                ->isEmpty();
     }
 
     /**

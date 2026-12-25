@@ -252,6 +252,12 @@ return [
         'access_token_days' => env('PASSPORT_TOKEN_DAYS'),
         'personal_token_months' => env('PASSPORT_PERSONAL_TOKEN_MONTHS'),
 
+        // POST /oauth/token/refresh gives a signed-in browser an API cookie
+        // (`laravel_token`). It has no database row, so a logout or a password
+        // reset cannot end it before it expires. The route answers 404 unless
+        // your own frontend needs it.
+        'cookie_refresh' => (bool) env('PASSPORT_COOKIE_REFRESH', false),
+
         // Default catalog of scopes. Enforcement is opt-in: attach
         // `middleware('scope:users.read')` (or similar) to API routes you
         // want to restrict. Leaving `default_scopes` empty preserves

@@ -64,7 +64,7 @@ if ($request->has('attachments')) {
 
 - **`make:sk-domain` wizard:** when you type the fields at a terminal and pass no `--with*` option or `--relations`, it asks one more question (optional extras). Runs with piped answers or `--no-interaction` are not asked.
 - **A module you generated with a `password` field stores it as plain text.** Only new modules are fixed. In your module:
-  1. Add `protected function casts(): array { return ['password' => 'hashed']; }` to the model.
+  1. Add `protected function casts(): array { return ['password' => 'hashed']; }` and `protected $hidden = ['password'];` to the model, and remove the `password` line from its Resource.
   2. In its `Update…Action`, after `$data = $dto->toArray();`, leave an unchanged password alone:
 
      ```php
@@ -123,6 +123,61 @@ RateLimiter::for('login', function (Request $request) {
     ];
 });
 ```
+
+**Security fixes.** Most of them arrive with the package update. `sk:update` keeps files you edited, so apply these by hand if you changed them:
+
+- **`app/Domain/Role` in your app** (a first `sk:install` puts it there by default): the package update does not change it. Copy `Role/Queries/RoleSelectOptionsQuery.php` from `vendor/lvntr/laravel-starter-kit/src/Domain/` over your copy and change its namespace to `App\Domain\Role\Queries`. **Until then an admin can still assign a role stronger than their own.**
+- If you ejected Settings, take the new `rules()` and its helpers from the package's `UpdateMailSettingsRequest`. Until then, changing the SMTP host does not ask for the password.
+- `app/Policies/UserPolicy.php`: in `update()`, change the hierarchy check to `if (! $this->canManage($actor, $user) || ! $this->holdsPermissionsOf($actor, $user))` and add:
+
+```php
+private function holdsPermissionsOf(User $actor, User $target): bool
+{
+    return $actor->hasRole(RoleEnum::SystemAdmin)
+        || $target->getAllPermissions()->pluck('name')
+            ->diff($actor->getAllPermissions()->pluck('name'))
+            ->isEmpty();
+}
+```
+
+- `app/Providers/FortifyServiceProvider.php`: add `'throttle:mail-trigger'` before `'turnstile'` on the register and `password.email` routes, add an `elseif (in_array($routeName, ['verification.send', 'api.v1.auth.register'], true))` branch with `$event->route->middleware(['throttle:mail-trigger']);`, and declare the limiter:
+
+```php
+RateLimiter::for('mail-trigger', function (Request $request) {
+    $cap = (int) config('mail.send_limit', 0);
+
+    // Registration sends mail only while email verification is on.
+    if ($cap <= 0 || (in_array($request->route()?->getName(), ['register', 'register.store', 'api.v1.auth.register'], true)
+        && ! Features::enabled(Features::emailVerification()))) {
+        return Limit::none();
+    }
+
+    return Limit::perHour(max(1, min(10, intdiv($cap, 5))))->by('ip:'.(string) $request->ip());
+});
+```
+
+- `routes/web.php`: exempt only the old showcase file:
+
+```php
+if (in_array($file->getFilename(), $routesWithoutPermissionMiddleware)
+    && ($file->getFilename() !== 'components-route.php'
+        || str_contains(File::get($file->getPathname()), 'ComponentShowcaseController'))) {
+```
+
+- `app/Http/Controllers/Admin/UserController.php` and `resources/js/pages/Admin/Users/Index.vue`: `index` also sends `roleFilterOptions` (`App\Domain\Role\Queries\RoleFilterOptionsQuery`), and the page uses it for the role filter and labels. Without it, both show only the roles the admin may assign.
+
+What behaves differently:
+
+- An admin cannot assign a role with permissions they lack, or edit or impersonate a user who holds one. Give the admin those permissions, or let a `system_admin` do it.
+- `POST /oauth/token/refresh` answers 404. If your frontend calls your API with Passport's cookie, set `PASSPORT_COOKIE_REFRESH=true`. A published `config/starter-kit.php` also needs `'cookie_refresh' => env('PASSPORT_COOKIE_REFRESH', false),` under `passport`. Cookies given out before the update work until they expire.
+- Logins that were waiting for a 2FA code during the update start again.
+- A file context you registered with `ContextRegistry::register()` answers 422 under any other spelling of its model. Use the registered key in `<FileManager context="…">`.
+- Creating a share link needs `read` and `update` on the file's context (`files.read` and `files.update` for shared files).
+
+Check modules you generated earlier:
+
+- A module named `Component`: make sure `routes/web/components-route.php` is behind `check.permission` (the `routes/web.php` change above does it).
+- A module generated with `--from-table` or `--from-migration`: if the table has token or secret columns, add them to `$hidden` in the model and remove them from the Resource, DTO, requests and form.
 
 **Passkey sign-in (off by default).** After the package update, run `php artisan sk:update`, `npm install` and `npm run build`. Details: `docs/auth.md`.
 

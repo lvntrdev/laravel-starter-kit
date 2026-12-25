@@ -100,6 +100,12 @@ class HtmlSanitizer
 
         foreach (iterator_to_array($node->childNodes) as $child) {
             if (! $child instanceof DOMElement) {
+                // Comments, CDATA and processing instructions are written out
+                // unescaped. DOMCdataSection extends DOMText, so compare the type.
+                if ($child->nodeType !== XML_TEXT_NODE) {
+                    $dropNodes[] = $child;
+                }
+
                 continue;
             }
 
