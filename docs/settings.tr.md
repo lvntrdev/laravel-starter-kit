@@ -6,7 +6,8 @@ Settings modülü, operasyonel yapılandırmayı admin panel içinde merkezi hal
 
 - `general` — uygulama adı, site gösterim saat dilimi fallback'i, aktif arayüz dilleri, logo yükleme/silme, admin dashboard hoş geldin mesajı (opsiyonel WYSIWYG)
 - `auth` — kayıt, e-posta doğrulama, şifre sıfırlama, iki faktör kullanılabilirliği, passkey, sosyal giriş sağlayıcıları, giriş denemesi limiti ve parola politikası (minimum uzunluk, geçerlilik süresi, karmaşıklık kuralları)
-- `mail` — mailer, SMTP host/port, kimlik bilgileri, gönderici adres/adı
+- `social_login` — Google, GitHub ve Microsoft ile giriş: sağlayıcı başına açık/kapalı, client ID ve secret, ayrıca Microsoft tenant. Bkz. [auth.tr.md](./auth.tr.md#sosyal-giriş)
+- `mail` — mailer, SMTP host/port, kimlik bilgileri, gönderici adres/adı, saatlik gönderim sınırı (`send_limit`, `0` = sınırsız)
 - `storage` — media disk seçimi ve S3 uyumlu / AWS kimlik bilgileri
 - `file_manager` — yükleme boyutu, kabul edilen MIME listesi, ses/video toggle'ları
 - `turnstile` — özellik toggle'ı, sağlayıcı (`provider`: `turnstile` veya `recaptcha`), site key ve secret key
@@ -36,6 +37,9 @@ Mevcut örnekler:
 - `turnstile.secret_key`
 - `postman.api_key`
 - `apidog.access_token`
+- `social_login.google_client_secret`
+- `social_login.github_client_secret`
+- `social_login.microsoft_client_secret`
 
 Secret değerler frontend'e geri gönderilmez. Settings payload'ı, ham secret string'i döndürmeden arayüzün bir değerin var olup olmadığını gösterebilmesi için `*_is_set` boolean alanlarını kullanır.
 
@@ -46,10 +50,11 @@ Admin modülü şu route'ları sunar:
 - `settings.index`
 - `settings.update.general`
 - `settings.update.auth` — `two_factor` değerini kapatmak `system_admin` rolü ister; bu işlem iki adımlı girişi bütün kullanıcılardan siler
-- `settings.update.mail` — `system_admin` rolü ister; `settings.update` izni olan diğer kullanıcılar formu salt okunur görür
+- `settings.update.mail` — `system_admin` rolü ister; `settings.update` izni olan diğer kullanıcılar formu salt okunur görür. SMTP host'unu değiştirmek ya da silmek mail şifresinin yeniden girilmesini ister
 - `settings.update.storage` — kısmi güncelleme: yalnız gönderilen anahtarlar yazılır (boş bir secret kayıtlı olanı korur). Depolama sekmesi her sağlayıcının bilgilerini ayrı kaydeder ve bir diski yalnız `{ media_disk }` göndererek aktif eder; kayıt, sonuçtaki değerlere (gönderilen alanlar kayıtlı olanların üzerine) göre değerlendirilir: bir bulut diski bucket, anahtar ve secret (artı sağlayıcısının gerektirdiği bölge ve/veya endpoint) olmadan aktif edilemez, aktif diskin bucket ya da anahtarı temizlenemez ve bir depolama taşıması aktifken kullandığı diskin bucket, endpoint, bölge ya da anahtarı değiştirilemez. `media_disk` dışındaki her anahtar `system_admin` rolü ve yeni onaylanmış şifre ister; `settings.update` izni olan diğer kullanıcılar sağlayıcı formlarını salt okunur görür.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
+- `settings.social-login.save` — `PUT /settings/social-login`, `settings.update` ister
 - `settings.update.postman` — `PUT /settings/postman`
 - `settings.update.apidog` — `PUT /settings/apidog`
 - `settings.testMail`
@@ -57,6 +62,8 @@ Admin modülü şu route'ları sunar:
 - `settings.delete.logo` — `DELETE settings/logo`
 - `system-health.run` — **Settings → System Health** sekmesinden `POST /system-health/run`
 - `settings.definitions.{list,add,reorder,save,remove}` — `/settings/definitions`, **Tanımlar** sekmesi. Bkz. [definitions.tr.md](definitions.tr.md)
+- `settings.storage-migration.{status,start,verify}` — `/settings/storage-migration`, `settings.update` ister. Bkz. [storage-migration.tr.md](storage-migration.tr.md)
+- `settings.webhooks.*`, `settings.backups.*`, `settings.failed-jobs.*` — yalnızca `system_admin`. Bkz. [webhooks.tr.md](webhooks.tr.md) ve [backups-and-failed-jobs.tr.md](backups-and-failed-jobs.tr.md)
 - `settings.system-banner.save` — `PUT /settings/system-banner`, **Duyuru** sekmesi. `settings.update` ister; override dosyası `routes/web/system-banner-route.php`
 - `settings.maintenance.{show,enable,disable}` — `GET`, `POST` ve `DELETE /settings/maintenance`, **Bakım Modu** sekmesi. Yalnızca `system_admin`; override dosyası `routes/web/maintenance-route.php`. Bkz. [Bakım modu](#bakım-modu)
 
@@ -70,8 +77,8 @@ Admin modülü şu route'ları sunar:
 - logo yükleme/silme akışı, ana `SkForm` dışında küçük bir JSON yan akışı olarak çalışır
 - logo yükleme/silme uçları artık standart `ApiResponse` zarfını kullanır
 - Auth sekmesinde iki faktörü kapatmak, değişiklik gönderilmeden önce yöneticiye onay sorar; çünkü kullanıcı güvenliğini etkiler
-- Güvenlik sekmesi üç alt sekmeye bölünmüştür: **Kimlik Doğrulama** (kayıt, e-posta doğrulama, şifre sıfırlama, iki faktör, giriş denemesi limiti), **Parola Politikası** (minimum uzunluk, geçerlilik süresi gün sayısı, karmaşıklık toggle'ları) ve **Bot Koruması** (Cloudflare Turnstile veya Google reCAPTCHA v2)
-- `auth.login_throttle = '0'` Fortify giriş rate limiter'ını **devre dışı bırakmaz** — hiçbir admin ayarı web login'ini tamamen limitsiz bırakamaz. Bunun yerine sert `login` limiter'ını daha gevşek `login-relaxed` tabanına çevirir (`stubs/app/Providers/FortifyServiceProvider.php`'de tanımlı); varsayılan `'1'`'dir (sert limiter). Bu anahtar yalnızca **web** (Fortify) login'ini yönetir — API auth route'ları bu ayardan bağımsız sabit `throttle:5,1` middleware'i taşır.
+- Güvenlik sekmesi dört alt sekmeye bölünmüştür: **Kimlik Doğrulama** (kayıt, e-posta doğrulama, şifre sıfırlama, iki faktör, passkey, giriş denemesi limiti), **Parola Politikası** (minimum uzunluk, geçerlilik süresi gün sayısı, karmaşıklık toggle'ları), **Bot Koruması** (Cloudflare Turnstile veya Google reCAPTCHA v2) ve **Sosyal Giriş** (Google, GitHub, Microsoft)
+- `auth.login_throttle = '0'` Fortify giriş rate limiter'ını **devre dışı bırakmaz** — hiçbir admin ayarı web login'ini tamamen limitsiz bırakamaz. Bunun yerine sert `login` limiter'ını daha gevşek `login-relaxed` tabanına çevirir (`stubs/app/Providers/FortifyServiceProvider.php`'de tanımlı); varsayılan `'1'`'dir (sert limiter). Bu anahtar yalnızca **web** (Fortify) login'ini yönetir — API auth route'larının bu ayardan bağımsız kendi sabit sınırları vardır; bkz. [auth.tr.md](auth.tr.md#çalışma-zamanı-kuralları).
 - parola politikası ayarları (`password_min_length`, `password_require_mixed_case`, `password_require_numbers`, `password_require_symbols`) `PasswordValidationRules` aracılığıyla her yeni parolaya uygulanır; mevcut parolalar hiçbir zaman geçersiz olmaz
 - `auth.password_expiry_days > 0` `EnsurePasswordNotExpired` middleware'ini etkinleştirir; `password_changed_at` değeri yapılandırılan gün sayısından daha eski olan kullanıcılar, parolalarını güncelleyene kadar adanmış, guest tarzı bir parola-süresi-doldu ekranına (`password.expired` rotası) yönlendirilir; `0` ayarı geçerlilik süresini devre dışı bırakır
 - parola geçerlilik süresi muaf rotalar: parola-süresi-doldu sayfası (`password.expired`), çıkış, iki faktör challenge, Fortify parola uç noktaları — redirect döngüsü oluşamaz
@@ -132,6 +139,7 @@ Panelden başlatma ve bitirme, bağlantı yazılmadan denetim kaydına geçer. B
 | `password_reset` | boolean | `'1'` | `'1'` | E-posta tabanlı şifre sıfırlamaya izin ver |
 | `email_verification` | boolean | `'0'` | `'1'` | Giriş öncesi e-posta doğrulama zorunlu |
 | `two_factor` | boolean | `'0'` | `'1'` | İki faktörlü kimlik doğrulamayı etkinleştir |
+| `passkeys` | boolean | `'0'` | `'0'` | Passkey ile girişe izin ver. Anahtar yalnız kullanıcı modeliniz destekliyorsa görünür |
 | `login_throttle` | boolean | `'1'` | `'1'` | `'1'` = sert Fortify `login` limiter; `'0'` = gevşek `login-relaxed` tabanı (asla tamamen kapanmaz) |
 | `password_min_length` | integer (string) | `'10'` | `10` | Minimum parola uzunluğu |
 | `password_expiry_days` | integer (string) | `'0'` | `0` | Parolanın geçerlilik süresi (gün); `0` = sınırsız |

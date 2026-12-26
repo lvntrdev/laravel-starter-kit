@@ -78,7 +78,7 @@ Envelope keys: `success, status, message, data` always; `errors` only when non-n
 
 ## ApiException + handler mapping
 
-`Lvntr\StarterKit\Exceptions\ApiException` (alias `App\Exceptions\ApiException`) extends Symfony `HttpException`.
+`Lvntr\StarterKit\Exceptions\ApiException` extends Symfony `HttpException`; import the app's thin subclass `App\Exceptions\ApiException`.
 `new ApiException(int $statusCode = 400, string $message = 'An error occurred.', ?\Throwable $previous = null)`.
 Message is a plain string — it carries **no field errors**.
 
@@ -143,6 +143,7 @@ Field-level 422 from your own code: `throw ValidationException::withMessages([..
 | `resource(string $resourceClass): static` | Map each row through a `JsonResource` (`::collection(...)->resolve()`) |
 | `perPage(int $perPage): static` | Default page size: `config('starter-kit.datatable.default_per_page')`, else 10 |
 | `response(): ApiResponse` | Runs the query, returns `ApiResponse::success($payload)` |
+| `export(string $basename): StreamedResponse` | CSV of the same search/sort/filters; needs `columns()`; capped by `starter-kit.datatable.export_max_rows` |
 | `static dateRangeFilters(string $column): list<AllowedFilter>` | Two callback filters `{col}_from` / `{col}_to`; spread into `filterable([...])` |
 | `static applyCalendarDateRange(Builder $q, string $column, mixed $from = null, mixed $to = null): void` | Inclusive local-calendar `Y-m-d` bounds in the user's display timezone (`from` >= local start of day, `to` < next local day); invalid/non-`Y-m-d` values ignored |
 | `static applySearchWords(Builder $q, array $fields, string\|bool\|array $value): void` | The search predicate itself; accepts the bool/array shapes Spatie hands the callback (`true`→"1", `false`→nothing, arrays re-joined with `,`) |
@@ -185,7 +186,27 @@ The table opts in with `DB.table().importable(key)`; no app route is needed.
 
 Errors are a `ValidationException` on `file`, `mapping`, `rows.{row}.{column}` or `rows.{row}`.
 `importRow()` runs inside the transaction: send mails and jobs with `afterCommit()` / `DB::afterCommit()`.
-Full example: `docs/datatable.md` of the kit ("Import (CSV)").
+Full example: https://laravel-starter-kit.net/docs/datatable ("Import (CSV)").
+
+---
+
+## Registries (extension points)
+
+Facades in `Lvntr\StarterKit\Facades\*`, called in `AppServiceProvider::boot()`. `$key` is yours to choose; `$label` is a
+translation key or text. The kit already registers `users` for exports, imports and saved views.
+
+| Call | Notes |
+|---|---|
+| `WebhookEvents::register(string $key, string\|array $events, Closure $payload, ?string $label = null)` | `$events` = your event class(es). `$payload` gets the event and returns the array that is sent: list the fields, never `$model->toArray()` |
+| `GlobalSearch::register(string $key, ?string $permission, Closure $search, ?string $label = null, string $icon = 'pi pi-angle-right')` | `$search(string $term, User $user)` returns rows of `title`, `subtitle`, `url`; runs from 2 characters. The permission opens the type, not the rows: scope the query to `$user` and `limit()` it |
+| `NotificationTypes::register(string $key, string\|array $notifications, ?string $label = null, ?string $description = null, array $channels = ['database', 'mail'])` | Users can switch the type off in their profile. Never register mandatory mail |
+| `DatatableExports::register(string $key, string $permission, Closure $source)` | `$source(User $user)` returns the configured `DatatableQueryBuilder` (no `->response()`). It runs in the worker: use `$user`, never `auth()` |
+| `DatatableImports::register(string $key, string $permission, string $action)` | See "CSV import" above |
+| `DatatableViews::register(string $key, string $permission)` | Saved views in the account; frontend `.savedViews({ server: key })` |
+
+```php
+WebhookEvents::register('order.paid', OrderPaid::class, fn (OrderPaid $event): array => ['id' => $event->order->id], 'Order paid');
+```
 
 ---
 
@@ -232,12 +253,12 @@ app(DefinitionService::class)->all(['userStatus']);
 
 ## Bulk-action recipe
 
-Mirrors `Users` (`POST admin/users/bulk`, route `users.bulk`). Pieces:
+Mirrors `Users` (`POST /users/bulk`, route `users.bulk`). Pieces:
 
 | Piece | Class | Notes |
 |---|---|---|
 | Contract | `Lvntr\StarterKit\Http\Bulk\BulkAction` (shim `App\Http\Contracts\BulkAction`) | `getKey(): string` · `authorize(Authenticatable $user, Collection $items): Collection` · `handle(Collection $items): array{processed:int, failed:list<array{id,reason}>}` |
-| Base delete | `Lvntr\StarterKit\Http\Bulk\BulkDeleteAction` (app shim `App\Http\BulkActions\BulkDeleteAction` — **extend this**) | key `'delete'`; `authorize()` allows all (override!); `handle()` per-item `$model->delete()` with try/catch into `failed` |
+| Base delete | `Lvntr\StarterKit\Http\Bulk\BulkDeleteAction` (app shim `App\Http\BulkActions\BulkDeleteAction` — **extend this**) | key `'delete'`; `authorize()` allows all (override!); `handle()` calls `deleteItem(Model $model)` per row, each in its own savepoint, exceptions collected in `failed`; the default is `$model->delete()` — override it to run your delete Action so a bulk delete raises the same events |
 | Dispatcher | `Lvntr\StarterKit\Http\Bulk\BulkActionDispatcher` (shim `App\Http\Actions\BulkActionDispatcher`) | `register(BulkAction)`, `has(string)`, `resolve(string)` (throws `InvalidArgumentException`), `dispatch(Authenticatable $user, string $key, Collection $items): array{processed, skipped, failed, message}` |
 | Request | `App\Http\Requests\Admin\BulkActionRequest` (app-owned stub) | `action` (string, max 64); `ids` (array, max 500, required unless `select_all_filtered`); `select_all_filtered` (bool); `filter_snapshot` (nullable array) |
 | Snapshot | `Lvntr\StarterKit\Support\BulkFilterSnapshot::normalize(array $snapshot, array $allowed): array` | Flattens `filter[x]` / nested `filter`; **fail-closed**: an active filter outside `$allowed` (or non-scalar) → 422 `sk-bulk.unknown_filters`; `'true'`/`'false'` → bool; non-`filter` keys ignored |
@@ -246,7 +267,7 @@ Mirrors `Users` (`POST admin/users/bulk`, route `users.bulk`). Pieces:
 
 1. **Action** — `app/Domain/Product/BulkActions/BulkDeleteProductAction.php`: `extends App\Http\BulkActions\BulkDeleteAction`, override `authorize()` to return only rows the actor may delete (permission via `$user->can('products.delete')` + ownership/rank rules, self-guards). Skipped rows are not errors.
 2. **Selection query** (only for cross-page "select all filtered") — `ProductBulkSelectionQuery::resolve(User $actor, array $snapshot): Collection`: start from the **same visibility scope** as the datatable, `BulkFilterSnapshot::normalize($snapshot, ['status','search','created_at_from','created_at_to'])`, apply with the same predicates (`DatatableQueryBuilder::applySearchWords()` / `::applyCalendarDateRange()`), `orderBy('id')->limit(MAX_ITEMS)` (Users: `const MAX_ITEMS = 5000`). Reference: `UserBulkSelectionQuery`.
-3. **Route** — in `routes/web/product-route.php`: `Route::post('bulk', 'bulk')->name('bulk');` inside the `products.` group, declared **before** the `Route::resource`. The route name `products.bulk` derives no permission, so it is "unresolved": allowed with a warn-log by default. Declare it under `config('starter-kit.permissions.unrestricted_routes')` (e.g. `'products.bulk'`) to say it is deliberate; the per-item `authorize()` is the real gate.
+3. **Route** — in `routes/web/products-route.php`: `Route::post('bulk', 'bulk')->name('bulk');` inside the `products.` group, declared **before** the `Route::resource`. The route name `products.bulk` derives no permission, so a new install answers 403: add `'products.bulk'` to `permissions.unrestricted_routes` in `config/starter-kit.php`. The per-item `authorize()` is then the real gate.
 4. **Controller** (Admin, returns a redirect with flash):
 
 ```php

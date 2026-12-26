@@ -128,7 +128,7 @@ A built-in page documents the kit's PrimeVue + SK components in every variant â€
     - Backups and failed queue jobs managed from the panel ([guide](./docs/backups-and-failed-jobs.md))
     - Announcement banner and maintenance mode ([guide](./docs/settings.md))
     - Notification bell with live updates over Reverb (opt-in) and per-user preferences ([guide](./docs/notifications.md))
-    - API Routes explorer
+    - API Routes explorer, and a browsable API reference at `/api-dock` ([guide](./docs/api-routes.md))
     - Definitions (DB-backed enums used across forms and tables), managed in Settings
 - **Developer Tooling**
     - DDD-style domain layer (Actions / DTOs / Queries / Events / Listeners)

@@ -23,6 +23,8 @@ Bu yapı `spatie/laravel-activitylog` üzerine inşa edilmiştir. Proje, Spatie'
 - silinen kayıtlar
 - işlemi yapan kullanıcı bilgisi
 - mümkünse değişen alanlar
+- dışa aktarma, içe aktarma, webhook değişikliği ve bakım modu gibi panel işlemleri (`audit` log'unda)
+- [kullanıcı taklidi](impersonation.tr.md) sırasında yazılan satırlarda gerçek operatör (`properties.impersonator_id`)
 
 User create, update ve delete aksiyonları artık özel domain event'leri de dispatch eder. Böylece admin tarafındaki kullanıcı yönetimi değişiklikleri, rol değişimleri ve silme olayları dahil olmak üzere audit log akışına yeniden güvenilir biçimde düşer; boş/no-op update'ler ise atlanır.
 
@@ -33,8 +35,8 @@ Bu satırlardaki kişisel veriler otomatik maskelenebilir; bkz. [Kişisel verile
 Admin panelde genelde şunlar yer alır:
 
 - datatable tabanlı liste ekranı
-- detay dialog'u veya detay ekranı
-- event tipi ve ilişkili veri bazlı filtreler
+- detay dialog'u
+- event tipi, model ve tarih aralığı filtreleri
 
 ## Neden Önemli
 

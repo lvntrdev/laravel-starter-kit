@@ -42,6 +42,8 @@ import FileManager from '@lvntr/components/FileManager/FileManager.vue';
 <FileManager context="global" height="100%" />
 ```
 
+The kit's own models are set in `config/file-manager.php` under `models` (`folder`, `favorite`, `global_bucket`). Point an entry at your subclass to extend one; `folder` must extend `App\Models\FileFolder`.
+
 ### Custom context (any Eloquent model)
 
 ```vue
@@ -62,7 +64,7 @@ import FileManager from '@lvntr/components/FileManager/FileManager.vue';
 | `maxSizeKb`     | `number?`                      | settings  | Override max upload size                                                    |
 | `pickMode`      | `boolean`                      | `false`   | Picker mode: a file click emits `pick` instead of previewing, files outside `acceptedMimes` are hidden, the page header is not claimed. `FileManagerPicker` wraps this for dialogs. |
 | `initialFolderId` | `string \| null`             | `null`    | Folder opened first. |
-| `height`        | `string`                       | `'600px'` | CSS height of the shell; pass `100%` to fill a flex parent                  |
+| `height`        | `string`                       | `'auto'`  | CSS height of the shell: `auto` follows the content, `100%` fills a flex parent, a fixed length such as `600px` is the minimum height |
 
 ## Layout
 
@@ -319,10 +321,15 @@ On the `public` disk your web server sends the files, not the application. Make 
 
 | Key                           | Default                           | Description                        |
 | ----------------------------- | --------------------------------- | ---------------------------------- |
-| `file_manager.max_size_kb`    | `10240`                           | Max upload size per file (KB)      |
+| `file_manager.max_size_mb`    | `10`                              | Max upload size per file, in MB (1-1024) |
+| `file_manager.storage_quota_gb` | `10`                            | One quota for all stored media, in GB (1-1024) |
 | `file_manager.accepted_mimes` | image / pdf / word / excel / text | Allowed MIME types                 |
 | `file_manager.allow_video`    | `false`                           | Toggle to accept `video/*` uploads |
 | `file_manager.allow_audio`    | `false`                           | Toggle to accept `audio/*` uploads |
+| `file_manager.enable_trash`   | `true`                            | Deleted files go to the trash first (see [Trash behaviour](#trash-behaviour-enable_trash)) |
+| `file_manager.trash_retention_days` | `7`                         | Days before `file-manager:purge-trash` deletes trashed files (1-365) |
+
+A value saved on this screen replaces `config('file-manager.settings.*')` when the app boots, so the config file only supplies the defaults.
 
 Backend validation reads these settings on every upload request — bypassing the frontend mime filter still fails server-side.
 
@@ -389,7 +396,7 @@ Run `php artisan route:clear` if your routes are cached. The route is then not r
 
 ### Trash behaviour (`enable_trash`)
 
-The `enable_trash` key in `config/file-manager.php` is the single source of truth for soft-vs-hard delete:
+The `enable_trash` key in `config/file-manager.php` decides soft-vs-hard delete until the setting is saved in **Settings > File Manager**, which then wins:
 
 ```php
 // config/file-manager.php

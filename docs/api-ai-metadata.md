@@ -82,10 +82,16 @@ The class-level `AiHint` and `ApiFeature` apply to every method on the controlle
 - **`--llms`** → `llms.txt`, a plain-text digest of the API meant to be pasted into an LLM context window or served at `/llms.txt`.
 - **`--mcp`** → `mcp-tools.json`, MCP (Model Context Protocol) tool definitions. With `api-dock.ai.mcp_opt_in` set to `true` in `config/api-dock.php`, only operations carrying an `AiTool` attribute are exported; left `false` (the default), every operation is eligible.
 - **`--openapi`** → the plain generated `openapi.json`, extensions included.
+- **`--typescript`** → `api-types.d.ts`, TypeScript declarations for API clients (api-dock 0.0.10 or later).
 
 Artifacts are written to `config('api-dock.ai.export_path')` (default `storage_path('api-dock')`).
 
 Separately, `php artisan api-dock:sync` regenerates the OpenAPI document, diffs it against the stored snapshot at `config('api-dock.snapshot.path')`, reports `breaking` / `additive` / `cosmetic` changes (`api-dock:diff --json` for the machine-readable form), and updates the snapshot.
+
+Two more commands come with api-dock 0.0.10 or later:
+
+- `php artisan api-dock:audit` checks the document and the attributes for gaps and drift. It exits with code 1 on errors, and with `--strict` on warnings too, so it can run in CI.
+- `php artisan api-dock:mcp-serve` runs a live MCP server over STDIO, so an AI client can call the API's operations as tools. Those calls are real: start it with `--read-only` to allow only `GET` and `HEAD`. `--act-as=<user id>` runs the calls as that user and works only in the local and testing environments.
 
 **`AiChangelog` and the snapshot diff are deliberately two different things.** `AiChangelog` is a hand-written attribute aimed at a human integrator reading the docs UI or `llms.txt` — it says whatever you write in `summary`, on whatever schedule you remember to write it. The snapshot diff is machine-generated from comparing two OpenAPI documents field-by-field — it catches every schema drift whether or not anyone wrote it down. Use the diff to find out *that* something changed; use `AiChangelog` to say *why* it changed and what to do about it. Neither substitutes for the other.
 
@@ -93,4 +99,4 @@ Separately, `php artisan api-dock:sync` regenerates the OpenAPI document, diffs 
 
 The try-it proxy inside the `/api-dock` panel is **on by default** (`config('api-dock.try_it.enabled')`), but `try_it.allowed_hosts` and `try_it.self_hosts` both ship **empty** — with them empty the proxy can only reach this application's own host, not an arbitrary foreign one (see `stubs/config/api-dock.php` for the full SSRF-surface rationale before adding an entry).
 
-The whole `/api-dock` surface — panel, spec, try-it proxy, and credential-profile endpoints — sits behind `['web', 'auth', CheckApiDocsAccess::class]` (`config('api-dock.middleware')`), which denies unless `Gate::allows('viewApiDocs')`. The kit wires that gate to the seeded `api-docs.read` permission ability (`config/permission-resources.php`), granted to the `developer` role by default, and fails **closed**: an unseeded ability denies rather than allowing through.
+The whole `/api-dock` surface — panel, spec, try-it proxy, and credential-profile endpoints — sits behind `['web', 'auth', CheckApiDocsAccess::class]` (`config('api-dock.middleware')`), which denies unless `Gate::allows('viewApiDocs')`. The kit wires that gate to the seeded `api-docs.read` permission ability (`config/permission-resources.php`), which only `system_admin` has by default (grant it to other roles on the Roles screen), and fails **closed**: an unseeded ability denies rather than allowing through.

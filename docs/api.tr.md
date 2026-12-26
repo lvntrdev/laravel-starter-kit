@@ -2,6 +2,8 @@
 
 Starter kit, `/api/v1` altında versiyonlanmış bir JSON API sunar. Bu sözleşmeyi rota dosyalarını elle okumak yerine, her zaman güncel ve gezilebilir bir görünüm için `/api-dock` adresindeki api-dock panelinden (seed edilen `api-docs.read` izniyle korunur) inceleyin.
 
+Panel `lvntr/api-dock` paketinden gelir; 1.0 sürümünden itibaren `public/` altında dosya istemez. Önbellek ve birden çok API için [API Rotaları](api-routes.tr.md#api-dokümantasyon-paneli), dışa aktarma için [AI Metadata](api-ai-metadata.tr.md) dökümanına bakın.
+
 ## Yanıt Standardı
 
 Tüm API yanıtları ortak bir zarf yapısı kullanır:
@@ -29,7 +31,7 @@ Normal paket tarzı endpoint'lerde doğrudan `response()->json()` kullanmayın.
 
 Tüm API route'ları `/api/v1` altında yer alır ve genel `throttle:api` middleware'i uygulanır. `routes/api/` dizinindeki route dosyaları otomatik yüklenir ve üç katmana ayrılır:
 
-**Public** (`routes/api/public-api.php`) — kimlik doğrulama gerekmez. Register, login ve API two-factor challenge endpoint'lerinde ek olarak `throttle:5,1` (dakikada 5 istek) uygulanır.
+**Public** (`routes/api/public-api.php`) — kimlik doğrulama gerekmez. Register ve API two-factor challenge endpoint'lerinde ek olarak `throttle:5,1` (dakikada 5 istek) uygulanır. Login'in kendi `throttle:api-login` sınırı vardır: dakikada IP başına 5, hesap başına 3 istek.
 
 **Yalnızca auth** (`auth-route.php`, `service-route.php`) — `auth:api` ile sarılır. Permission kontrolü yapılmaz.
 

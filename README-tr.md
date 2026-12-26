@@ -128,7 +128,7 @@ Yerleşik bir sayfa, kitin PrimeVue + SK bileşenlerini tüm varyantlarıyla gö
     - Panelden yönetilen yedekler ve başarısız kuyruk işleri ([rehber](./docs/backups-and-failed-jobs.tr.md))
     - Duyuru şeridi ve bakım modu ([rehber](./docs/settings.tr.md))
     - Reverb ile canlı güncellenen (isteğe bağlı) ve kullanıcı tercihli bildirim zili ([rehber](./docs/notifications.tr.md))
-    - API Route tarayıcısı
+    - API Route tarayıcısı ve `/api-dock` adresinde gezilebilir API referansı ([rehber](./docs/api-routes.tr.md))
     - Ayarlar'dan yönetilen Definitions (form ve tablolarda kullanılan DB tabanlı enum'lar)
 - **Geliştirici Araçları**
     - DDD tarzı domain katmanı (Action / DTO / Query / Event / Listener)

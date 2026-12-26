@@ -20,6 +20,13 @@ The starter kit includes a small set of reusable UI helpers built on top of Prim
 - `SkPageLoader`
 - `TurnstileWidget`
 - `SkSystemBanner` (the announcement from [Settings > Announcement](settings.md#announcement), mounted in `AdminLayout.vue`; no props)
+- `SkRemoteSelect` (see [SkRemoteSelect](#skremoteselect))
+- `SkNotificationBell`, `SkNotificationPreferences` ([Notifications](notifications.md)); no props
+- `SkSocialLogin`, `SkSocialAccounts` ([Authentication](auth.md)): the provider buttons on the sign-in and register pages, and the linked accounts on the profile page; no props
+- `SkCommandPalette` (the `Cmd/Ctrl+K` dialog, mounted in `AdminLayout.vue`; takes `items`, already filtered by permission)
+- `SkImpersonationBanner` ([Impersonation](impersonation.md)), mounted in `AdminLayout.vue`; no props
+- the controls behind FormBuilder fields, for use outside a form: `SkFormInput`, `SkColorSelector`, `EditorInput`, `EditorColorPalette`, `TranslatableInput`
+- `FileManagerPicker`: the File Manager as a file chooser (`EditorImagePicker` is its deprecated alias)
 - dashboard widgets: `SkStatCard`, `SkSparkline`, `SkLineChart`, `SkDonutChart`, `SkActivityList`
 - skeleton helpers: `PageLoading`, `SkeletonBox`, `SkeletonCard`, `SkeletonTable`, `SkeletonText`
 - `FileManager` component for media-oriented flows
@@ -422,6 +429,25 @@ Props:
 - `delay?: number` (default `250`) — milliseconds before the overlay appears; prevents flashing on instant navigations
 
 `SkPageLoader` uses `usePageLoading()` internally and reads the localized `sk-layout.loading` string for the animated word.
+
+## SkRemoteSelect
+
+A `Select` or `MultiSelect` that searches its options on the server while the user types. `FB.select().remoteSearch()` uses it; mount it yourself when you need the same control outside a form. The endpoint contract is described in [FormBuilder](formbuilder.md#searching-large-tables-remotesearch).
+
+```vue
+<SkRemoteSelect v-model="userId" url="/users/options" placeholder="Pick a user" show-clear @picked="onPicked" />
+```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `modelValue` | `unknown` | required | The selected value, or an array of values with `multiple` |
+| `url` | `string \| null` | required | Search endpoint; `null` while a field it depends on is still empty |
+| `multiple` | `boolean` | `false` | Renders a `MultiSelect` |
+| `optionLabel` | `string` | `'label'` | Field that holds the text |
+| `optionValue` | `string` | `'value'` | Field that holds the value |
+| `placeholder` | `string` | none | Text shown while nothing is selected |
+
+It emits `update:modelValue`, and in single mode `picked` with the whole option (`null` when cleared). Every other attribute, such as `disabled`, `invalid` or `show-clear`, goes to the PrimeVue control.
 
 ## TurnstileWidget
 

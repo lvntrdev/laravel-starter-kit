@@ -21,7 +21,8 @@ Mevcut projeden örnekler:
 - `files.update`
 - `files.delete`
 - `activity-logs.read`
-- `pulse.read`
+- `users.import`
+- `users.export`
 - `api-docs.read`
 
 Alt kaynaklar da desteklenir:
@@ -80,7 +81,7 @@ Hiyerarşi, kullanıcı taklidini de sınırlar (opt-in, varsayılan kapalı): o
 
 ### CSV'den kullanıcı içe aktarma
 
-Kullanıcılar tablosundaki CSV içe aktarma hem `users.import` hem `users.create` ister; yalnız `users.import` reddedilir. Rol kolonu yalnız içe aktaran kullanıcının atayabileceği rolleri kabul eder; liste, kullanıcı oluşturma formundakiyle aynıdır. Bkz. [datatable.tr.md](datatable.tr.md).
+Kullanıcılar tablosundaki CSV içe aktarma hem `users.import` hem `users.create` ister; yalnız `users.import` reddedilir. Rol kolonu yalnız içe aktaran kullanıcının atayabileceği rolleri kabul eder; liste, kullanıcı oluşturma formundakiyle aynıdır. Gönderilen config'te `users.import` ve `users.export` yalnız `system_admin` rolünde vardır; `admin` rolünde ikisi de yoktur. İçe aktarılan kullanıcıların şifresi rastgeledir; kendi şifrelerini "Şifremi unuttum" ile belirlerler. Bkz. [datatable.tr.md](datatable.tr.md).
 
 ### Kayıtlı tablo görünümlerini paylaşma
 
@@ -212,9 +213,9 @@ Bu sayede kit Octane'de de ekstra bir şey yapmadan güvenlidir — Octane (Swoo
 
 API login (`POST /api/v1/auth/login`) sadece credential doğruluğunu değil, kullanıcının `status` alanını da doğrular. `LoginUserAction`:
 
-1. `Auth::attempt()` ile credentials'i kontrol eder.
+1. Credentials'i, oturum açmayan `Auth::once()` ile kontrol eder.
 2. Başarılıysa `user.status` alanına bakar.
-3. `active` dışındaki durumlarda (`inactive`, `banned`) `Auth::logout()` çalıştırır ve `null` döner.
+3. `active` dışındaki durumlarda (`inactive`, `banned`) kullanıcıyı `Auth::forgetUser()` ile bırakır ve `null` döner. Kullanıcının tarayıcı oturumlarına dokunulmaz.
 
 Controller bu durumda `401 Invalid email or password` cevabı verir — yani banned/inactive hesaplar geçerli şifreyle bile token alamaz.
 

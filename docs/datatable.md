@@ -284,6 +284,8 @@ DB.column<Product>()
 
 `inline()` filters render directly in the toolbar; `panel` filters (the default) live behind the funnel button in a popover. The funnel button and popover appear **only when at least one `panel` filter exists** — if every filter is `inline()`, the funnel/popover is hidden entirely and inline filters are not duplicated inside it.
 
+A `date` filter sends `filter[{key}]` as `YYYY-MM-DD`. A `daterange` filter sends `filter[{key}_from]` and `filter[{key}_to]` in the same format. On the server, add both with `->filterable([...DatatableQueryBuilder::dateRangeFilters('created_at')])`; both days are included, in the user's display timezone.
+
 Free-text searching is handled by the table-level search box through `searchable(true)`, not by a dedicated text filter type.
 
 ## Row Actions
@@ -303,6 +305,7 @@ Use `DB.action()` for buttons rendered directly in the row.
 - `label`
 - `tooltip`
 - `visible(fn)`
+- `disabled(fn)`: shows the action but does not let it run
 - `handle(fn)`
 
 A button's accessible name is its `label`, or its `tooltip` when it has no label. Give every icon-only action a `tooltip`. The three-dot button is named by `sk-datatable.row_actions`.
@@ -315,6 +318,7 @@ Use `DB.menuAction()` for actions inside the three-dot dropdown menu.
 - `icon`
 - `separator`
 - `visible(fn)`
+- `disabled(fn)`: shows the action but does not let it run
 - `handle(fn)`
 
 ## Bulk Actions
@@ -373,92 +377,69 @@ Selection is preserved across page changes. `onSuccess` and `onError` Inertia ro
 
 ### Backend
 
-Implement the `BulkAction` interface:
+Implement the `App\Http\Contracts\BulkAction` interface:
 
 ```php
 interface BulkAction
 {
-    public function handle(Collection $models, array $meta): BulkActionResult;
+    public function getKey(): string;
+
+    public function authorize(Authenticatable $user, Collection $items): Collection;
+
+    public function handle(Collection $items): array;
 }
 ```
 
-`BulkActionDispatcher` resolves the right action from the `action` key and passes either the explicit model set (when `ids` is present) or the full filtered set (when `select_all_filtered` is `true`).
+- `getKey()`: the `action` key the table sends.
+- `authorize()`: returns only the rows the user may act on. The rest are counted as skipped.
+- `handle()`: returns `['processed' => int, 'failed' => [['id' => ..., 'reason' => ...]]]`.
+
+For a delete action, extend `App\Http\BulkActions\BulkDeleteAction`. Its key is `delete`, and its `handle()` calls `deleteItem()` once per row; a row that throws goes to `failed` and the others are still deleted. **Its `authorize()` allows every row by default, so override it.**
+
+Your controller finds the rows: from `ids`, or from `filter_snapshot` when `select_all_filtered` is `true`. `BulkActionDispatcher` then runs `authorize()`, and `handle()` inside a database transaction.
 
 ### Select-all-filtered fail-closed contract
 
 When a query class implements cross-page selection (e.g. `UserBulkSelectionQuery`), it re-applies the datatable's own filter predicates — for the shipped Users table that's `status`, `role`, `search`, `created_at_from`, `created_at_to` — via `BulkFilterSnapshot::normalize()`. Any other **active** `filter[...]` key present in the client's `filter_snapshot` is rejected with a 422 (`sk-bulk.unknown_filters`) instead of being silently dropped, because dropping it would resolve a wider set than the one the user saw and filtered on. Only a `null` value or an empty array counts as inactive — the two shapes Spatie's `AllowedFilter` itself skips. An empty or whitespace-only string is an active value and is passed through verbatim (no trim), to be applied with the table's own predicate: an exact filter such as `status` yields the same empty set the table showed, while `search` and the date bounds ignore it exactly as the table does — so a blank value can never widen the bulk set, and a blank value on an unsupported key is rejected like any other active one. A literal `true` / `false` string is coerced to a boolean before it is applied — the same coercion Spatie's `QueryBuilderRequest` performs for the table — so both sides bind the identical PHP value (the table's `search` callback, for instance, receives `true` and searches `1`, not the word "true"); the word-search predicate itself is `DatatableQueryBuilder::applySearchWords()`, shared by the table's `search` filter and the bulk queries. `ids` are sent and validated as opaque strings (`string|min:1|max:64`) with no numeric coercion, so UUID/ULID primary keys pass through unchanged.
 
-`BulkActionResult` carries:
+The controller registers the action, dispatches it, and returns an Inertia flash response, not JSON:
 
 ```php
-new BulkActionResult(
-    processed: 12,
-    skipped: 1,
-    failed: 0,
-    message: 'Deleted 12 users.',
-);
+$dispatcher = new BulkActionDispatcher;
+$dispatcher->register($bulkDelete);
+
+$result = $dispatcher->dispatch($request->user(), $request->validated('action'), $items);
+// ['processed' => 12, 'skipped' => 1, 'failed' => [], 'message' => '...']
+
+return back()->with('success', $result['message']);
 ```
 
-The controller returns an Inertia flash response — not a JSON response:
-
-```php
-return back()->with('success', $result->message);
-// or
-return back()->with('error', $result->message);
-```
+`dispatch()` throws for a key that is not registered, so check `$dispatcher->has($key)` first. The shipped controller answers an unknown key with an `error` flash. It also adds a `warning` flash when the filtered set reaches the limit of 5,000 rows (`UserBulkSelectionQuery::MAX_ITEMS`), because the rows after that are left as they are.
 
 ### Stub Examples
 
-**BulkDeleteUserAction** — skips users with a higher admin rank than the acting user:
+**BulkDeleteUserAction** skips the user's own account and every user the policy does not let them delete:
 
 ```php
-final class BulkDeleteUserAction implements BulkAction
+class BulkDeleteUserAction extends BulkDeleteAction
 {
-    public function __construct(private readonly User $actor) {}
-
-    public function handle(Collection $models, array $meta): BulkActionResult
+    public function authorize(Authenticatable $user, Collection $items): Collection
     {
-        $processed = 0;
-        $skipped   = 0;
+        $items->loadMissing(['roles.permissions', 'permissions']);
 
-        foreach ($models as $user) {
-            if ($user->rank >= $this->actor->rank) {
-                $skipped++;
-                continue;
-            }
-            $user->delete();
-            $processed++;
-        }
+        return $items->filter(
+            fn (User $target): bool => ! $user->is($target) && $user->can('delete', $target),
+        )->values();
+    }
 
-        return new BulkActionResult($processed, $skipped, 0);
+    protected function deleteItem(Model $model): void
+    {
+        app(DeleteUserAction::class)->execute($model, ($id = Auth::id()) === null ? null : (string) $id);
     }
 }
 ```
 
-**BulkDeleteRoleAction** — protects system roles from deletion:
-
-```php
-final class BulkDeleteRoleAction implements BulkAction
-{
-    public function handle(Collection $models, array $meta): BulkActionResult
-    {
-        $systemRoles = config('permission-resources.system_roles', []);
-        $processed   = 0;
-        $skipped     = 0;
-
-        foreach ($models as $role) {
-            if (in_array($role->name, $systemRoles, true)) {
-                $skipped++;
-                continue;
-            }
-            $role->delete();
-            $processed++;
-        }
-
-        return new BulkActionResult($processed, $skipped, 0);
-    }
-}
-```
+**BulkDeleteRoleAction** works the same way. It needs `roles.delete`, and skips system roles, roles at or above the user's own level and roles with a permission the user does not have.
 
 ## Custom Cell Slots
 
@@ -593,7 +574,11 @@ search value are escaped and treated literally.
 
 The default per-page count (when the caller does not call `perPage()` and no
 `?per_page=` query param is present) is read from
-`config('starter-kit.datatable.default_per_page')` and falls back to `10`.
+`config('starter-kit.datatable.default_per_page')` (or the
+`STARTER_KIT_DATATABLE_PER_PAGE` env var) and falls back to `10`.
+`SkDatatable` always sends `per_page`, so this value only affects other
+callers, such as API clients. Set the first page size of a table with
+`DB.table().perPage(20)`.
 
 `?per_page=` is capped at `config('starter-kit.datatable.max_per_page')` (or
 the `STARTER_KIT_DATATABLE_MAX_PER_PAGE` env var) and falls back to `100`
@@ -645,7 +630,7 @@ DB.table<Product>()
 - A column can carry `'definition' => '<key>'` (e.g. `['key' => 'status', 'definition' => 'userStatus']`) to export the definition's label instead of the raw value.
 - Lists are joined with `, `; use a wildcard key such as `roles.*.name` for a list of objects. Booleans become `1`/`0`.
 - Dates are written as `Y-m-d H:i:s` in the display timezone (`resolve_display_timezone()`), and so is the timestamp in the file name.
-- Formula-injection guard: a text cell starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'`. Plain numbers (`-5`) are left untouched.
+- Formula-injection guard: a text cell starting with `=`, `+`, `-`, `@`, tab, carriage return or line feed is prefixed with `'`. Plain numbers (`-5`) are left untouched.
 - Every export writes an `audit` activity-log entry (event `export`, description `datatable.export`) with the resource, row count, filters and columns, before the download starts.
 
 A failed direct export (403, or 422 over the row limit) opens as a JSON error page in the browser tab, since the download is a plain navigation.
@@ -804,9 +789,13 @@ For larger modules, keep datatable logic in `app/Domain/*/Queries/*DatatableQuer
     "current_page": 1,
     "last_page": 1,
     "from": null,
-    "to": null
+    "to": null,
+    "export_max_rows": 10000,
+    "export_queued_max_rows": 100000
 }
 ```
+
+`export_max_rows` and `export_queued_max_rows` are the [export](#export-csv) limits. `DatatableQueryBuilder::response()` adds them; a payload you build yourself can leave them out.
 
 When the backend declares `columns()`, the payload additionally carries a `columns` array (`[{ "key": "email", "visible": false, ... }]`).
 

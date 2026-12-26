@@ -21,7 +21,10 @@
 */
 
 use App\Models\User;
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Auth\User as AuthUser;
+use Lvntr\ApiDock\ApiDockServiceProvider;
+use Lvntr\StarterKit\Http\Middleware\SecurityHeaders;
 use Lvntr\StarterKit\Tests\Feature\ApiDock\ApiDockAccessGateTestCase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Traits\HasRoles;
@@ -83,3 +86,37 @@ it('opens the api-dock panel to a user with the seeded api-docs.read ability', f
         ->get(route('api-dock.docs'))
         ->assertOk();
 });
+
+// api-dock 1.x prints its bundle inline. With `csp_nonce` on (every new install),
+// a script without the header's nonce is dropped and the panel stays blank.
+it('prints the CSP nonce of the response header on the panel script', function (): void {
+    config(['starter-kit.security.csp_nonce' => true]);
+    app(Kernel::class)->appendMiddlewareToGroup('web', SecurityHeaders::class);
+    Permission::findOrCreate('api-docs.read');
+    $user = apiDockGateUser();
+    $user->givePermissionTo('api-docs.read');
+
+    foreach (range(1, 2) as $request) {
+        $response = $this->actingAs($user)->get(route('api-dock.docs'))->assertOk();
+
+        expect(preg_match("/script-src [^;]*'nonce-([^']+)'/", (string) $response->headers->get('Content-Security-Policy'), $header))->toBe(1)
+            ->and($response->getContent())->toContain('<script type="module" nonce="'.$header[1].'">');
+    }
+})->skip(fn () => ! method_exists(ApiDockServiceProvider::class, 'cspNonce'), 'api-dock 0.0.x loads its bundle from a file.');
+
+// An app with its own CSP middleware hands api-dock its nonce itself.
+it('keeps the nonce the app gave api-dock while the kit has none', function (): void {
+    Permission::findOrCreate('api-docs.read');
+    $user = apiDockGateUser();
+    $user->givePermissionTo('api-docs.read');
+    ApiDockServiceProvider::cspNonce('app-nonce');
+
+    try {
+        $this->actingAs($user)
+            ->get(route('api-dock.docs'))
+            ->assertOk()
+            ->assertSee('<script type="module" nonce="app-nonce">', false);
+    } finally {
+        ApiDockServiceProvider::cspNonce(null);
+    }
+})->skip(fn () => ! method_exists(ApiDockServiceProvider::class, 'cspNonce'), 'api-dock 0.0.x loads its bundle from a file.');

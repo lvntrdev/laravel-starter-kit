@@ -20,6 +20,13 @@ Starter kit, PrimeVue üzerine kurulu tekrar kullanılabilir bir UI yardımcı s
 - `SkPageLoader`
 - `TurnstileWidget`
 - `SkSystemBanner` ([Ayarlar > Duyuru](settings.tr.md#duyuru) ile yayınlanan duyuru; `AdminLayout.vue` içindedir, prop almaz)
+- `SkRemoteSelect` (bkz. [SkRemoteSelect](#skremoteselect))
+- `SkNotificationBell`, `SkNotificationPreferences` ([Bildirimler](notifications.tr.md)); prop almaz
+- `SkSocialLogin`, `SkSocialAccounts` ([Kimlik Doğrulama](auth.tr.md)): giriş ve kayıt sayfalarındaki sağlayıcı düğmeleri ile profil sayfasındaki bağlı hesaplar; prop almaz
+- `SkCommandPalette` (`Cmd/Ctrl+K` dialog'u, `AdminLayout.vue` içindedir; izne göre önceden süzülmüş `items` alır)
+- `SkImpersonationBanner` ([Kullanıcı adına giriş](impersonation.tr.md)), `AdminLayout.vue` içindedir; prop almaz
+- FormBuilder alanlarının arkasındaki, form dışında da kullanılabilen kontroller: `SkFormInput`, `SkColorSelector`, `EditorInput`, `EditorColorPalette`, `TranslatableInput`
+- `FileManagerPicker`: dosya seçici olarak Dosya Yöneticisi (`EditorImagePicker` bunun deprecated takma adıdır)
 - dashboard widget'ları: `SkStatCard`, `SkSparkline`, `SkLineChart`, `SkDonutChart`, `SkActivityList`
 - skeleton yardımcıları: `PageLoading`, `SkeletonBox`, `SkeletonCard`, `SkeletonTable`, `SkeletonText`
 - medya odaklı akışlar için `FileManager` bileşeni
@@ -422,6 +429,25 @@ Props:
 - `delay?: number` (varsayılan `250`) — overlay'in görünmeden önceki bekleme süresi (ms); anlık geçişlerde yanıp sönmeyi önler
 
 `SkPageLoader` içeride `usePageLoading()` kullanır ve animasyonlu sözcük için `sk-layout.loading` çevirisini okur.
+
+## SkRemoteSelect
+
+Kullanıcı yazdıkça seçeneklerini sunucuda arayan bir `Select` veya `MultiSelect`. `FB.select().remoteSearch()` bunu kullanır; aynı kontrole form dışında ihtiyacınız varsa doğrudan ekleyin. Endpoint sözleşmesi [FormBuilder](formbuilder.tr.md#büyük-tablolarda-arama-remotesearch) dökümanındadır.
+
+```vue
+<SkRemoteSelect v-model="userId" url="/users/options" placeholder="Kullanıcı seçin" show-clear @picked="onPicked" />
+```
+
+| Prop | Tip | Varsayılan | Açıklama |
+| --- | --- | --- | --- |
+| `modelValue` | `unknown` | zorunlu | Seçili değer; `multiple` ile değer dizisi |
+| `url` | `string \| null` | zorunlu | Arama endpoint'i; bağlı olduğu alan boşken `null` |
+| `multiple` | `boolean` | `false` | `MultiSelect` render eder |
+| `optionLabel` | `string` | `'label'` | Metni tutan alan |
+| `optionValue` | `string` | `'value'` | Değeri tutan alan |
+| `placeholder` | `string` | yok | Seçim yokken gösterilen metin |
+
+`update:modelValue` emit eder; tekli modda ayrıca seçeneğin tamamıyla `picked` emit eder (temizlenince `null`). `disabled`, `invalid`, `show-clear` gibi diğer tüm attribute'lar PrimeVue kontrolüne geçer.
 
 ## TurnstileWidget
 

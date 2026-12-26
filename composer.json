@@ -31,7 +31,7 @@
     "laravel/fortify": "^1.45",
     "laravel/passport": "^13.5",
     "laravel/wayfinder": "^0.1",
-    "lvntr/api-dock": "~0.0.9",
+    "lvntr/api-dock": "~0.0.9 || ^1.0",
     "nikic/php-parser": "^5.0",
     "spatie/laravel-activitylog": "^5.0",
     "spatie/laravel-medialibrary": "^11.23",

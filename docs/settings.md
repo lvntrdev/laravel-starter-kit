@@ -6,7 +6,8 @@ The settings module centralizes operational configuration inside the admin panel
 
 - `general` — app name, site display-timezone fallback, active interface languages, logo upload/remove, dashboard welcome message (optional WYSIWYG)
 - `auth` — registration, email verification, password reset, two-factor availability, passkeys, social login providers, login throttle, and password policy (min length, expiry, complexity rules)
-- `mail` — mailer, SMTP host/port, credentials, from address/name
+- `social_login` — Google, GitHub and Microsoft sign-in: on/off, client ID and secret per provider, and the Microsoft tenant. See [auth.md](./auth.md#social-login)
+- `mail` — mailer, SMTP host/port, credentials, from address/name, hourly send limit (`send_limit`, `0` = none)
 - `storage` — media disk selection and S3-compatible / AWS credentials
 - `file_manager` — upload size, accepted MIME list, audio/video toggles
 - `turnstile` — feature toggle, provider (`provider`: `turnstile` or `recaptcha`), site key, and secret key
@@ -36,6 +37,9 @@ Current examples:
 - `turnstile.secret_key`
 - `postman.api_key`
 - `apidog.access_token`
+- `social_login.google_client_secret`
+- `social_login.github_client_secret`
+- `social_login.microsoft_client_secret`
 
 Secret values are not exposed back to the frontend. The settings payload uses `*_is_set` booleans so the UI can show whether a value already exists without returning the raw secret string.
 
@@ -46,10 +50,11 @@ The admin module exposes routes such as:
 - `settings.index`
 - `settings.update.general`
 - `settings.update.auth` — needs the `system_admin` role to switch `two_factor` off, which erases it for every user
-- `settings.update.mail` — needs the `system_admin` role; other users with `settings.update` see the form read-only
+- `settings.update.mail` — needs the `system_admin` role; other users with `settings.update` see the form read-only. Changing or clearing the SMTP host asks for the mail password again
 - `settings.update.storage` — partial update: only submitted keys are written (an empty secret keeps the stored one). The Storage tab saves each provider's credentials separately and activates a disk with `{ media_disk }` alone; the save is judged on the resulting values (submitted fields merged over the stored ones): a cloud disk cannot be activated without a bucket, key and secret (plus the region and/or endpoint its provider needs), the active disk's bucket or key cannot be cleared, and while a storage migration run is active the bucket, endpoint, region or key of a disk it uses cannot be changed. Every key except `media_disk` needs the `system_admin` role and a recently confirmed password; other users with `settings.update` see the provider forms read-only.
 - `settings.update.fileManager`
 - `settings.update.turnstile`
+- `settings.social-login.save` — `PUT /settings/social-login`, needs `settings.update`
 - `settings.update.postman` — `PUT /settings/postman`
 - `settings.update.apidog` — `PUT /settings/apidog`
 - `settings.testMail`
@@ -57,6 +62,8 @@ The admin module exposes routes such as:
 - `settings.delete.logo` — `DELETE settings/logo`
 - `system-health.run` — `POST /system-health/run` from the **Settings → System Health** tab
 - `settings.definitions.{list,add,reorder,save,remove}` — `/settings/definitions`, the **Definitions** tab. See [definitions.md](definitions.md)
+- `settings.storage-migration.{status,start,verify}` — `/settings/storage-migration`, needs `settings.update`. See [storage-migration.md](storage-migration.md)
+- `settings.webhooks.*`, `settings.backups.*`, `settings.failed-jobs.*` — `system_admin` only. See [webhooks.md](webhooks.md) and [backups-and-failed-jobs.md](backups-and-failed-jobs.md)
 - `settings.system-banner.save` — `PUT /settings/system-banner`, the **Announcement** tab. Needs `settings.update`; override file `routes/web/system-banner-route.php`
 - `settings.maintenance.{show,enable,disable}` — `GET`, `POST` and `DELETE /settings/maintenance`, the **Maintenance Mode** tab. `system_admin` only; override file `routes/web/maintenance-route.php`. See [Maintenance mode](#maintenance-mode)
 
@@ -70,8 +77,8 @@ The admin module exposes routes such as:
 - logo upload/remove is intentionally handled as a small JSON side flow outside the main `SkForm`
 - logo upload/remove now use the standard `ApiResponse` envelope
 - disabling two-factor in the Auth tab shows a confirmation before the admin submits the change because it affects user security posture
-- the Security tab is divided into three sub-tabs: **Authentication** (registration, email verification, password reset, two-factor, login throttle), **Password Policy** (minimum length, expiry days, complexity toggles), and **Bot Protection** (Cloudflare Turnstile or Google reCAPTCHA v2)
-- `auth.login_throttle = '0'` does **not** disable the Fortify login rate limiter — no admin setting is allowed to leave web login unthrottled. It swaps the strict `login` limiter for the more generous `login-relaxed` floor (defined in `stubs/app/Providers/FortifyServiceProvider.php`); default is `'1'` (strict limiter). This key only governs the **web** (Fortify) login — the API auth routes carry a hardcoded `throttle:5,1` middleware that this setting never touches.
+- the Security tab is divided into four sub-tabs: **Authentication** (registration, email verification, password reset, two-factor, passkeys, login throttle), **Password Policy** (minimum length, expiry days, complexity toggles), **Bot Protection** (Cloudflare Turnstile or Google reCAPTCHA v2), and **Social login** (Google, GitHub, Microsoft)
+- `auth.login_throttle = '0'` does **not** disable the Fortify login rate limiter — no admin setting is allowed to leave web login unthrottled. It swaps the strict `login` limiter for the more generous `login-relaxed` floor (defined in `stubs/app/Providers/FortifyServiceProvider.php`); default is `'1'` (strict limiter). This key only governs the **web** (Fortify) login — the API auth routes have their own fixed limits that this setting never touches; see [auth.md](auth.md#runtime-rules).
 - password policy settings (`password_min_length`, `password_require_mixed_case`, `password_require_numbers`, `password_require_symbols`) are applied to every new password via `PasswordValidationRules`; existing passwords are never invalidated
 - `auth.password_expiry_days > 0` enables the `EnsurePasswordNotExpired` middleware; users whose `password_changed_at` is older than the configured number of days are redirected to a dedicated, guest-style password-expired screen (route `password.expired`) until they update their password; setting `0` disables expiry
 - password expiry exempt routes: the password-expired page (`password.expired`), logout, two-factor challenge, Fortify password endpoints — redirect loop is not possible
@@ -132,6 +139,7 @@ The `auth` group exposes the following keys. Two default values are relevant for
 | `password_reset` | boolean | `'1'` | `'1'` | Allow email-based password reset |
 | `email_verification` | boolean | `'0'` | `'1'` | Require email verification before login |
 | `two_factor` | boolean | `'0'` | `'1'` | Enable two-factor authentication |
+| `passkeys` | boolean | `'0'` | `'0'` | Allow sign-in with passkeys. The switch is shown only when your user model supports them |
 | `login_throttle` | boolean | `'1'` | `'1'` | `'1'` = strict Fortify `login` limiter; `'0'` = relaxed `login-relaxed` floor (never fully disabled) |
 | `password_min_length` | integer (string) | `'10'` | `10` | Minimum password length |
 | `password_expiry_days` | integer (string) | `'0'` | `0` | Days before a password expires; `0` = no expiry |

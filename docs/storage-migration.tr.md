@@ -28,6 +28,7 @@ Settings > Storage içinde `media_disk` değiştirmek yalnız yeni yüklemeleri 
 
 ## Gereksinimler
 
+- **İzin (yalnız arayüz).** Settings > Storage içindeki taşıma kartını `settings.update` izni olan kullanıcılar görür.
 - **Kuyruk (yalnız arayüz).** Ayarlar ekranı taşımayı kuyruğa atılan bir iş olarak çalıştırır; varsayılan kuyruk bağlantısı `sync` olmamalıdır, aksi halde ekran başlatmayı reddeder. Bir worker çalıştırın. CLI kuyruk gerektirmez.
 - **Geçici disk alanı (yerleşik kopyalama).** Nesneler kopyalama ve doğrulama sırasında geçici bir dosya üzerinden akar; en büyük dosyanız kadar boş alan bırakın.
 - **Hedef kimlik bilgileri.** Önce hedefi Settings > Storage içinde yapılandırın. Eksik bucket/anahtar ya da başarısız yazma sınaması, hiçbir şey kopyalanmadan çalışmayı durdurur.
@@ -71,7 +72,7 @@ Sunucuda [rclone](https://rclone.org/install/) kuruluysa hem Ayarlar ekranı hem
    php artisan sk:storage-purge-source --source=hetzner --target=do
    ```
 
-Temizlik yalnız CLI'dadır ve tek yıkıcı adımdır. Kaynağa işaret eden herhangi bir media satırı (çöp kutusu dahil) varken ya da son taşımadan daha yeni, tamamlanmış bir hedef `--verify` sonucu yokken çalışmayı reddeder. Nesneleri tek tek ve yalnız hedefte aynı anahtar aynı boyut ve aynı SHA-256 ile duruyorsa siler (iki kopya da `--dry-run` dahil baştan sona okunur); bir bucket'ı ya da klasörü asla toptan boşaltmaz. Her silme çalışma kilidini kendisi alır ve temizlik başladığından beri yeni bir taşıma çalışması oluşturulmadığını yeniden denetler; oluşturulduysa silmeyi hemen durdurur. `--force` ile de her zaman onay ister, bu yüzden gözetimsiz çalışmaz. `--dry-run` kaynağa bir sınama dosyası yazıp siler, bu yüzden orada yazma izni gerekir. Bayraklar için [Artisan Komutları](./artisan-commands.tr.md#skstorage-migrate) sayfasına bakın.
+Temizlik yalnız CLI'dadır ve tek yıkıcı adımdır. Kaynağa işaret eden herhangi bir media satırı (çöp kutusu dahil) varken ya da son taşımadan daha yeni, tamamlanmış bir hedef `--verify` sonucu yokken çalışmayı reddeder. Bu çalışmalardan sonra iki diskten birinin konumu, erişim anahtarı ya da public/private görünürlüğü değiştiyse ya da çalışmalar 13.11.0 öncesinde yapıldıysa da reddeder; taşımayı ve `--verify`'ı yeniden çalıştırın. Nesneleri tek tek ve yalnız hedefte aynı anahtar aynı boyut ve aynı SHA-256 ile duruyorsa siler (iki kopya da `--dry-run` dahil baştan sona okunur); bir bucket'ı ya da klasörü asla toptan boşaltmaz. Her silme çalışma kilidini kendisi alır ve temizlik başladığından beri yeni bir taşıma çalışması oluşturulmadığını yeniden denetler; oluşturulduysa silmeyi hemen durdurur. `--force` ile de her zaman onay ister, bu yüzden gözetimsiz çalışmaz. `--dry-run` kaynağa bir sınama dosyası yazıp siler, bu yüzden orada yazma izni gerekir. Bayraklar için [Artisan Komutları](./artisan-commands.tr.md#skstorage-migrate) sayfasına bakın.
 
 ### Geri alma
 

@@ -3,6 +3,7 @@
 Imports: `FB`/`DB`/`TB` from `@lvntr/components/{FormBuilder,DatatableBuilder,TabBuilder}/core`; components from `@lvntr/components/<Dir>/<Name>.vue`.
 All builders are fluent (`this`) and end with `.build()` (the `addFields/addColumns/addTabs` children are built for you).
 Label args are translation keys unless noted. `T` = row type.
+`docs/<name>.md` = `https://laravel-starter-kit.net/docs/<name>`. Wayfinder route files have a default export: `import products from '@/routes/products'`.
 
 ---
 
@@ -21,7 +22,7 @@ Initial config: `layout 'vertical'`, `cols 2`, `isCard true`.
 | `.dividers(b=true)` | Horizontal layout only: hairlines between rows, left-aligned labels |
 | `.class(css)` | CSS class on the form root |
 | `.submit({ url, method: 'post'\|'put'\|'patch', preserveScroll? })` | Internal mode: SkForm owns the Inertia form, errors, loading |
-| `.resource({ store, update, data, key, id? })` | Shorthand: `id` truthy = PUT `update` + GET `data`; falsy = POST `store`. `key` = key unwrapped from the data response |
+| `.resource({ store, update, data, key, id? })` | Shorthand: `id` truthy = PUT `update` + GET `data`; falsy = POST `store`. `update` and `data` are used as given, so build them with the id. `key` = key unwrapped from the data response |
 | `.dataUrl(url)` | GET initial data (skeleton until it arrives) |
 | `.dataKey(key)` | Key extracted from the `dataUrl` response (whole response if unset) |
 | `.reloadOnDataUrlChange(b=true)` | Refetch when `dataUrl` changes after mount (default: mount-only) |
@@ -131,11 +132,13 @@ Only type-specific methods are listed; all shared methods above also apply.
 | Slots | `title-end`; `actions-start`, `actions`, `actions-end` (action bar); `<slotName>` for each `FB.slot()` field (`{ values }`); `field-<key>` overrides one field's control (`{ field, value, onUpdate }`); `section-<key>-title-end` (`{ values }`) |
 
 ```ts
-const formConfig = computed(() =>
-  FB.form().cols(2).inDialog(props.inDialog)
-    .resource({ store: p.store.url(), update: p.update.url(), data: p.show.url(), key: 'product', id: props.id })
-    .addFields(FB.inputText().key('name'), FB.select().key('status').definitionOptions('productStatus'))
-    .build());
+const formConfig = computed(() => {
+  const form = FB.form().cols(2).inDialog(props.inDialog)
+    .submit({ url: props.id ? p.update.url(props.id) : p.store.url(), method: props.id ? 'put' : 'post' })
+    .addFields(FB.inputText().key('name'), FB.select().key('status').definitionOptions('productStatus'));
+  if (props.id) form.dataUrl(p.data.url(props.id)).dataKey('product');
+  return form.build();
+});
 ```
 
 ---
@@ -158,6 +161,7 @@ Initial config: `sortable true`, `pagination true`, `searchable true`, `isCard t
 | `.message(text, severity='info')` or `.message({ text, severity?, icon?, closable? })` | Notice band under the toolbar. Severity: `info`, `success`, `warn`, `danger`, `secondary`, `contrast`. `closable` default false |
 | `.exportable(url \| {url} \| () => {url} \| null)` | Toolbar CSV export button; `null`/`false` = off. Use `.exportable(can('products.export') ? products.export.url() : null)`; backend route ends in `DatatableQueryBuilder::export('products')`. Second argument `{ queue: 'products' }` keeps the button enabled above the direct row cap and prepares the file on the queue; the key must be registered with `DatatableExports::register(key, permission, fn (User $user) => …)` |
 | `.importable(key \| null \| false)` | Toolbar CSV import button and dialog; `key` is registered with `DatatableImports::register()`, the action extends `BaseCsvImportAction`; `null`/`false` = off. Use `.importable(can('products.import') ? 'products' : null)`; the table reloads after an import |
+| `.syncUrl(b=true)` | `false` keeps page, search, sort and filters out of the URL. Set it on every table but one when a page shows several |
 | `.columnToggle(b)` | Column visibility/order menu button (default true) |
 | `.savedViews(true \| { server: key })` | Saved-views menu (default off). `true` keeps views in `localStorage`; `{ server: 'orders' }` keeps them in the account with sharing and a default view; register the key with `DatatableViews::register('orders', 'orders.read')`; sharing needs `saved-views.share` |
 | `DB.column().editable({ type, url, options?, definitionKey?, when?, props? })` | Cell editing (`text`, `number`, `select`). Sends PATCH `url(row)` with `{ [key]: value }`, shows 422 `errors[key]`. The method answers with `to_api()` / `ApiResponse` or 204, never a redirect; `when` only hides the button. Route with a non-mapped name plus `check.permission:<resource>.update`; see `docs/datatable.md` |
@@ -232,7 +236,7 @@ Initial: `type 'select'`, `placement 'panel'`. `key` required.
 |---|---|
 | Props | `config: DataTableConfig<T>` (required), `refreshKey?: string` (registers on the refresh bus), `selection?: UseDatatableSelectionReturn` (from `useDatatableSelection()`; adds checkbox column + bulk bar) |
 | Emits | `load(rows: unknown[], total: number)` after every successful fetch |
-| Exposed | `refresh()`, `pageData`, `total` |
+| Exposed | `refresh()`, `pageData`, `total`, `filters` (active values by filter key; writing one filters the table) |
 | Slots | `toolbar`, `toolbar-start`, `toolbar-end`, `message` (replaces `.message()` for runtime content), `bulk-actions` (buttons in the floating bulk bar), `cell-<columnKey>` with `{ row, value }` (replaces that cell) |
 | Backend contract | Response must be `DataTableResponse<T>`: `{ data, total, per_page, current_page, last_page, from, to, columns? }` — produce it with `DatatableQueryBuilder`. Optional server `columns` merge over local config by key |
 
@@ -301,11 +305,12 @@ Without `.lazy()`/`.keepAlive()`: vertical mounts only the active panel, horizon
 
 ## 4. Composables
 
-Barrel: `@/composables` (`stubs/resources/js/composables/index.ts`). Direct: `@/composables/<name>` (local copy first, vendor fallback). **NOT in the barrel** are marked `no-barrel`; import those by path.
+Barrel: `@/composables` (your `resources/js/composables/index.ts`). Direct: `@/composables/<name>` (local copy first, vendor fallback). **NOT in the barrel** are marked `no-barrel`; import those by path.
 
 | Composable | Returns | Note |
 |---|---|---|
-| `useCommandPalette(opts?)` | `{ isOpen, openPalette, closePalette, togglePalette }` | `{ shortcut: true }` (AdminLayout only) installs Cmd/Ctrl+K. Palette entries are `CommandItem` (`id,label,group,icon?,href?\|action?,keywords?`) passed to `SkCommandPalette :items`. |
+| `useNotifications({ autoRefresh? })` | `{ unreadCount, items, loading, loadError, hasMore, refreshCount(force?), load(page?), loadMore(), markRead(id), markAllRead() }` | **no-barrel.** One shared state with the topbar bell, which alone passes `autoRefresh`. Same file: `connectNotifications(() => echo())` (live push, once in `app.ts`), `openNotificationUrl(url, download?)` |
+| `useCommandPalette(opts?)` | `{ isOpen, openPalette, closePalette, togglePalette }` | **no-barrel.** `{ shortcut: true }` (AdminLayout only) installs Cmd/Ctrl+K. Palette entries are `CommandItem` (`id,label,group,icon?,href?\|action?,keywords?`) passed to `SkCommandPalette :items`. |
 | `useApi({ toast?: boolean })` | `{ get<T>(url), post<T>(url, body?), put, patch, delete }` | Unwraps the `ApiEnvelope.data`; throws `ApiError` (`status`, `body`); `toast:false` silences error toasts. Types `ApiEnvelope`, `ApiError` in barrel |
 | `useCan()` | `{ can(perm), canAny(perms[]), hasRole(role) }` | From Inertia `auth.permissions` / `auth.role_names` |
 | `useConfirm()` | `{ confirmDelete(onAccept, message?, icon?), confirmAction({ message, onAccept, header?, icon?, onReject?, acceptLabel?, rejectLabel?, acceptClass? }) }` | `ConfirmDialog group="app"` is mounted in `AdminLayout` |
@@ -318,7 +323,7 @@ Barrel: `@/composables` (`stubs/resources/js/composables/index.ts`). Direct: `@/
 | `useUrlTab(tabs, queryParam='tab', { history?: 'push'\|'replace' })` | `{ tabs, activeTab (writable), activeIndex (writable), isActive(key) }` | `tabs` = array / ref / getter of `{ key, label, icon? }`. Only for custom tabs; `SkTabs` has its own state. Type `TabDefinition` |
 | `useSidebar()` | `{ isCollapsed, isMobileOpen, isMobile, toggle(), openMobile(), closeMobile() }` | `isCollapsed` persisted in localStorage |
 | `useMenuBuilder(items: MenuItem[])` | `{ items, isItemActive(item), isGroupOpen(item), currentUrl }` | Filters by `permission`/`role`, drops empty section headers |
-| `useAdminMenu()` | `{ ...useMenuBuilder result }` | **Stub-only** (`stubs/resources/js/composables/useAdminMenu.ts`, editable): the app's sidebar definition; in the barrel |
+| `useAdminMenu()` | `{ ...useMenuBuilder result }` | **App-owned** (`resources/js/composables/useAdminMenu.ts`, editable): the app's sidebar definition; in the barrel |
 | `useDarkMode()` | `{ isDark, toggleDark() }` | Toggles `.dark` on `<html>`; user choice (localStorage) beats the admin global default |
 | `useTheme()` | `{ theme, runtimeThemes, applyTheme(value) }` | Applies `data-sk-theme` (`main` = no attribute, `aura`); driven by Inertia `appearance.theme` |
 | `useAccentColor()` | `{ accent, setAccent(color), applyAccent(color, { followGlobal? }), sidebarStyle, setSidebarStyle(style), applySidebarStyle(style) }` | `accent` `'default'` = follow admin global default. Barrel also exports `ACCENT_COLORS`, `ACCENT_SWATCH`, `SIDEBAR_STYLES`, types `AccentColor`, `SidebarStyle` |
@@ -339,7 +344,7 @@ Barrel: `@/composables` (`stubs/resources/js/composables/index.ts`). Direct: `@/
 
 ## 5. Components
 
-Barrel `@lvntr/components` also re-exports all of these. Mounted globally in `AdminLayout` (never mount again): `AppDialog`, `ConfirmDialogComponent`, `ToastComponent`, `ImageLightbox`.
+Barrel `@lvntr/components` also re-exports these, except `SkIcon` (import it by path). Mounted globally in `AdminLayout` (never mount again): `AppDialog`, `ConfirmDialogComponent`, `ToastComponent`, `ImageLightbox`.
 
 | Component (path under `@lvntr/components/`) | What it is / key props |
 |---|---|
@@ -359,6 +364,11 @@ Barrel `@lvntr/components` also re-exports all of these. Mounted globally in `Ad
 | `ui/widgets/SkActivityList.vue` | Activity feed; wrap in `SkCard`. Prop `items: { icon, text, actor?, target?, time?, color?, id? }[]`; slot `text="{ item }"` |
 | `ui/widgets/SkSparkline.vue` | Small line alone. Props `values: number[]`, `color?`, `label?`. Types and the color names (`SkWidgetColor`) are in `ui/widgets/widgets.ts` |
 | `ui/SkIcon.vue` | Icon from a class string, SVG markup, URL or data URI. Props `icon`, `ariaLabel?` |
+| `ui/SkRemoteSelect.vue` | Server-searched select outside a form (inside one: `.remoteSearch()`). `v-model`; props `url` (`null` = wait), `multiple?`, `optionLabel?` (`'label'`), `optionValue?` (`'value'`), `placeholder?`; emits `picked(option \| null)` in single mode; other attributes go to the PrimeVue control. Endpoint: `RemoteOptions::from()` |
+| `ui/SkSocialLogin.vue` / `ui/SkSocialAccounts.vue` | Provider buttons for the sign-in page (renders nothing while no provider is on) / linked accounts for the profile. No props |
+| `ui/SkNotificationBell.vue` / `ui/SkNotificationPreferences.vue` | Topbar bell (in `AdminHeader`) / per-type switches (in Profile). No props |
+| `ui/SkCommandPalette.vue` | Cmd+K palette, mounted in `AdminLayout`. Prop `items: CommandItem[]` |
+| `ui/SkImpersonationBanner.vue` | Impersonation notice, mounted in `AdminLayout`. No props |
 | `ui/SkSystemBanner.vue` | Announcement from Settings → Announcement, mounted in `AdminLayout.vue`; no props, reads the shared `systemBanner` prop |
 | `ui/AvatarUpload.vue` | Avatar upload/delete card. Props `avatarUrl?`, `uploadUrl`, `deleteUrl`, `title?`, `subtitle?` (`''` hides), `initials?`, `isCard?` (true) |
 | `ui/SkImageUpload.vue` | Single-slot image box (logo/favicon). Props `previewUrl?`, `uploadUrl`, `fieldName`, `responseKey`, `accept`, `label`, `hint`, `uploadLabel`, `removeLabel`, `removeConfirm`, `variant?` (`logo-light\|logo-dark\|favicon`), `layout?` (`row\|stacked`), `reloadOnly?` |
@@ -373,4 +383,5 @@ Barrel `@lvntr/components` also re-exports all of these. Mounted globally in `Ad
 | `Skeleton/SkeletonCard.vue` | Stat-card skeleton; default slot replaces the content |
 | `Skeleton/SkeletonTable.vue` | Table skeleton. Props `rows?` (5), `columns?` (4) |
 | `Skeleton/SkeletonText.vue` | Text-line skeleton. Props `lines?` (3), `lastWidth?` (`'60%'`) |
-| `FileManager/FileManager.vue` | Full file manager UI. Props `context` (`'user'\|'global'\|string`), `contextId?`, `readonly?`, `enableTrash?` (falls back to the `fileManagerSettings` shared prop), `acceptedMimes?`, `maxSizeKb?`, `height?` (`'auto'`); emits `share(file)`. Composable `useFileManager` exported from `FileManager/` |
+| `FileManager/FileManager.vue` | Full file manager UI. Props `context` (`'user'\|'global'\|string`), `contextId?`, `readonly?`, `enableTrash?` (falls back to the `fileManagerSettings` shared prop), `acceptedMimes?`, `maxSizeKb?`, `height?` (`'auto'`); emits `share(file)`; `pickMode` + `initialFolderId?` turn a file click into `pick(file)`. Composable `useFileManager` exported from `FileManager/` |
+| `FileManager/components/FileManagerPicker.vue` | "Choose a file" body for `useDialog().open`. Props `context`, `contextId?`, `folderId?`, `accept?`, `acceptedMimes?`, `onPick(file)` (return `false` to keep it open), `onClose?`. In a form use `FB.fileUpload().fileManager()` |

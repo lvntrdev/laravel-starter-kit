@@ -41,7 +41,7 @@ class DoctorCommand extends Command
 {
     protected $signature = 'sk:doctor
         {--json : Output results as JSON (for admin UI)}
-        {--only= : Comma-separated check names to run (e.g. database,redis)}';
+        {--only= : Comma-separated check names to run (e.g. database-connection,redis-connection)}';
 
     protected $description = 'Check the Starter Kit installation: PHP extensions, DB, Redis, Passport, queue, and more.';
 

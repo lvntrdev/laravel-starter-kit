@@ -35,6 +35,8 @@ This table is the whole safety property. It is implemented by `DataEncrypterFact
 - The chain is tried in order, deduplicated, with empty entries dropped.
 - A malformed key in the chain raises a `RuntimeException` rather than being skipped silently. A silent skip would make a value look unreadable mid-rotation and tempt an operator into clearing `DATA_ENCRYPTION_PREVIOUS_KEYS` — which is permanent data loss.
 
+- One cipher serves the whole chain. It follows `app.cipher`; `DATA_ENCRYPTION_CIPHER` is only needed when `app.cipher` is not set. When both are set they must be equal, otherwise the kit refuses to encrypt or decrypt.
+
 **Doing nothing is a valid choice.** An app that never runs `encryption:key` keeps working exactly as it does today: `DATA_ENCRYPTION_KEY` stays empty, the primary key stays `APP_KEY`, and behavior is bit-for-bit unchanged. Nothing about `composer update`/`sk:update` forces adoption.
 
 ## The three commands

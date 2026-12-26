@@ -51,19 +51,21 @@ test('ensureUpdateScript adds sk-update once, keeps empty sections and never ove
             ->and($decoded['scripts']['test'])->toBe('pest')
             ->and($decoded['scripts']['sk-update'])->toBe([
                 'Composer\\Config::disableProcessTimeout',
-                '@composer update lvntr/laravel-starter-kit -W -m',
+                '@composer update lvntr/laravel-starter-kit lvntr/api-dock -W -m',
                 '@php artisan sk:update --ansi',
             ]);
 
-        // The 13.8.5–13.8.8 body is the kit's own: upgraded to `-W -m`.
-        file_put_contents($path, json_encode(['scripts' => ['sk-update' => [
-            'Composer\\Config::disableProcessTimeout',
-            '@composer update lvntr/laravel-starter-kit -W',
-            '@php artisan sk:update --ansi',
-        ]]]));
-        expect(KitDependencies::ensureUpdateScript($path))->toBeTrue()
-            ->and(json_decode((string) file_get_contents($path), true)['scripts']['sk-update'][1])
-            ->toBe('@composer update lvntr/laravel-starter-kit -W -m');
+        // Bodies earlier releases wrote are the kit's own: upgraded to the current one.
+        foreach (['-W', '-W -m'] as $flags) {
+            file_put_contents($path, json_encode(['scripts' => ['sk-update' => [
+                'Composer\\Config::disableProcessTimeout',
+                '@composer update lvntr/laravel-starter-kit '.$flags,
+                '@php artisan sk:update --ansi',
+            ]]]));
+            expect(KitDependencies::ensureUpdateScript($path))->toBeTrue()
+                ->and(json_decode((string) file_get_contents($path), true)['scripts']['sk-update'][1])
+                ->toBe('@composer update lvntr/laravel-starter-kit lvntr/api-dock -W -m');
+        }
 
         file_put_contents($path, '{"scripts": {"sk-update": "my-own"}}');
         expect(KitDependencies::ensureUpdateScript($path))->toBeFalse()

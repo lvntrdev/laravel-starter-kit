@@ -10,6 +10,7 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | [install.tr.md](./install.tr.md) | Temiz bir Laravel uygulamasından adım adım kurulum |
 | [update.tr.md](./update.tr.md) | Mevcut bir projeye stub güncellemelerini güvenle çekme |
 | [UPGRADE.tr.md](./UPGRADE.tr.md) | Kit sürümleri arasında geçiş yaparken kırıcı değişiklik notları |
+| [CHANGELOG.tr.md](./CHANGELOG.tr.md) | Her sürümde neler değişti |
 | [project-info.tr.md](./project-info.tr.md) | Proje düzeyinde meta veriler ve uyumluluk matrisi |
 
 ## Backend / DDD
@@ -24,6 +25,8 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | [api-ai-metadata.tr.md](./api-ai-metadata.tr.md) | AI odaklı API metadata attribute'ları (`AiHint`, `AiPitfall`, `AiChangelog`, `AiExample`, `AiTool`, `ApiFeature`) ve `llms.txt` / MCP dışa aktarım yüzeyi |
 | [module-routes.tr.md](./module-routes.tr.md) | Modül route kaydı — vendor route gruplarının consumer uygulamaya nasıl bağlandığı |
 | [definitions.tr.md](./definitions.tr.md) | DB tabanlı enum arama sistemi (`DefinitionService`, `definition()` helper) |
+| [timezone.tr.md](./timezone.tr.md) | UTC saklama, gösterim saat dilimi, tarih helper'ları |
+| [encryption.tr.md](./encryption.tr.md) | Hassas ayarlar, 2FA secret'ları ve webhook verisi için adanmış anahtar: benimseme, rotasyon, doğrulama |
 | [wayfinder.tr.md](./wayfinder.tr.md) | Laravel Wayfinder ile üretilen tip güvenli TypeScript route fonksiyonları |
 
 ## Frontend
@@ -61,6 +64,7 @@ Tüm dökümanlar bu `docs/` klasöründe yer alır. Her konunun İngilizce ve T
 | Döküman | Özet |
 |---|---|
 | [artisan-commands.tr.md](./artisan-commands.tr.md) | Tam komut referansı: `sk:install`, `sk:update`, `sk:eject`, `make:sk-domain` ve diğerleri |
+| [server-migration-runbook.tr.md](./server-migration-runbook.tr.md) | Çalışan bir uygulamayı başka bir sunucuya adım adım taşıma |
 | [claude-skills.tr.md](./claude-skills.tr.md) | AI asistanlara kit kurallarını öğreten üç Claude Code skill |
 | [project-documentation.tr.md](./project-documentation.tr.md) | Kurulum sonrasında kit mimarisinin üst düzey haritası |
 | [testing-e2e.tr.md](./testing-e2e.tr.md) | Playwright admin smoke testleri: neyi kapsar, yerelde nasıl çalışır, CI job'ı |

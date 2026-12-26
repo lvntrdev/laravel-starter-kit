@@ -4,6 +4,7 @@ namespace Lvntr\StarterKit\Support;
 
 use Composer\InstalledVersions;
 use Illuminate\Support\Facades\Http;
+use Lvntr\ApiDock\ApiDockServiceProvider;
 use stdClass;
 use Throwable;
 
@@ -112,6 +113,28 @@ final class KitDependencies
     }
 
     /**
+     * Whether the api-dock panel still loads its bundle from
+     * `public/vendor/api-dock`: always on 0.0.x; on 1.x, which prints the
+     * bundle inline, only when the app published the older view.
+     */
+    public static function apiDockNeedsPublishedAssets(): bool
+    {
+        // @phpstan-ignore function.alreadyNarrowedType
+        if (! method_exists(ApiDockServiceProvider::class, 'css')) {
+            return true;
+        }
+
+        // The same directories Laravel searches for a package view override.
+        foreach ((array) config('view.paths', []) as $path) {
+            if (is_file($path.'/vendor/api-dock/docs.blade.php')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The newest stable kit release on the installed major line, when Composer
      * left the app on an older one.
      *
@@ -175,14 +198,25 @@ final class KitDependencies
      * a raised dependency floor through (the app must never stay on an older
      * kit), `-m` (Composer 2.7+) keeps every package that can stay locked
      * where it is, so the app's own packages are not bumped along the way.
+     * `lvntr/api-dock` is named because `-m` would otherwise keep it locked
+     * too, and its releases reach the app only through the kit.
      */
-    public const UPDATE_ARGS = ['update', 'lvntr/laravel-starter-kit', '-W', '-m'];
+    public const UPDATE_ARGS = ['update', 'lvntr/laravel-starter-kit', 'lvntr/api-dock', '-W', '-m'];
 
-    /** The `sk-update` body 13.8.5–13.8.8 wrote; replaced by the current one. */
-    private const LEGACY_UPDATE_SCRIPT = [
-        'Composer\\Config::disableProcessTimeout',
-        '@composer update lvntr/laravel-starter-kit -W',
-        '@php artisan sk:update --ansi',
+    /** The `sk-update` bodies earlier releases wrote; replaced by the current one. */
+    private const LEGACY_UPDATE_SCRIPTS = [
+        // 13.8.5–13.8.8
+        [
+            'Composer\\Config::disableProcessTimeout',
+            '@composer update lvntr/laravel-starter-kit -W',
+            '@php artisan sk:update --ansi',
+        ],
+        // 13.8.9–13.12.1
+        [
+            'Composer\\Config::disableProcessTimeout',
+            '@composer update lvntr/laravel-starter-kit -W -m',
+            '@php artisan sk:update --ansi',
+        ],
     ];
 
     /**
@@ -212,7 +246,7 @@ final class KitDependencies
 
             if (! $root->scripts instanceof stdClass
                 || (property_exists($root->scripts, self::UPDATE_SCRIPT)
-                    && $root->scripts->{self::UPDATE_SCRIPT} !== self::LEGACY_UPDATE_SCRIPT)) {
+                    && ! in_array($root->scripts->{self::UPDATE_SCRIPT}, self::LEGACY_UPDATE_SCRIPTS, true))) {
                 return false;
             }
 

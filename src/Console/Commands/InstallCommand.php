@@ -631,20 +631,18 @@ class InstallCommand extends Command
                     return false;
                 }
 
-                // api-dock's compiled SPA → public/vendor/api-dock. NOT config:
+                // api-dock's compiled SPA → public/vendor/api-dock, only while
+                // the panel reads it from there (0.0.x, or a published older
+                // view); 1.x serves it from the package. NOT config:
                 // config/api-dock.php arrives with the stub tree in step 1 (the
-                // gated `middleware` stack lives there), but the bundle it serves
-                // is a vendor asset Composer never places.
-                //
-                // Only the FIRST install needs this call. api-dock also registers
-                // the same directory under Laravel's `laravel-assets` tag, which a
-                // stock consumer composer.json republishes with --force on every
-                // `post-autoload-dump` — so an upgrade refreshes the bundle by
-                // itself and cannot go stale against a newer package.
+                // gated `middleware` stack lives there).
                 //
                 // Always --force: an asset directory is vendor output with no user
                 // edits to protect, and a half-updated bundle is a broken panel.
-                // Unforced, a re-install would keep the previous build's files.
+                if (! KitDependencies::apiDockNeedsPublishedAssets()) {
+                    return true;
+                }
+
                 return $this->runArtisan('vendor:publish', [
                     '--tag' => 'api-dock-assets',
                     '--force' => true,

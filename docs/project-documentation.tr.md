@@ -149,6 +149,22 @@ Webhook'lar, yedekler, başarısız işler, bakım modu, bildirimler, kayıt ara
 - security headers middleware
 - definitions sistemi
 
+### Global Helper'lar
+
+Bu fonksiyonları paket yükler. Uygulamanızda kendi `app/Helpers/sk-helpers.php` dosyanız varsa önce o yüklenir ve geçerli olur.
+
+| Helper | Döndürdüğü |
+| --- | --- |
+| `to_api($data, $message, $status)` | Standart API zarfı; paginator ve resource collection'ları tanır (bkz. [API](./api.tr.md)) |
+| `definition($key, $value)` | Nesne olarak tek bir tanım kaydı veya `null` (bkz. [Tanımlar](./definitions.tr.md)) |
+| `definitionLabel($key, $value)` | O kaydın geçerli dildeki etiketi veya `null` |
+| `format_date($value, $type, $timezone)` | Gösterim metni olarak tarih (bkz. [Saat dilimleri](./timezone.tr.md#backend-tarih-helperları)) |
+| `to_api_date($value)` | Offset'li ISO-8601 tarih |
+| `resolve_display_timezone($user)` | Tarihlerin gösterildiği saat dilimi: kullanıcı, site, uygulama, sonra `UTC` |
+| `format_money($amount, $currency)` | `₺1.234,50`; para birimi varsayılan olarak Genel ayarlardan gelir. Ayırıcılar her zaman `.` ve `,` olur. `null` veya boş metin için `null` |
+| `sk_locale_keys()` | Aktif dillerin kodları, örneğin `['en', 'tr']` |
+| `sk_default_locale()` | Aktifse varsayılan dil, değilse ilk aktif dil |
+
 ### `AdminLayout` İçindeki Global Overlay'ler
 
 `AdminLayout.vue`, ortak overlay bileşenlerini bir kez render eder:

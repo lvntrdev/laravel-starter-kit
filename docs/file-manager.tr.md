@@ -42,6 +42,8 @@ import FileManager from '@lvntr/components/FileManager/FileManager.vue';
 <FileManager context="global" height="100%" />
 ```
 
+Kit'in kendi modelleri `config/file-manager.php` içinde `models` altında tanımlıdır (`folder`, `favorite`, `global_bucket`). Birini genişletmek için o anahtara kendi alt sınıfınızı yazın; `folder`, `App\Models\FileFolder` sınıfından türemelidir.
+
 ### Özel (custom) bağlam — herhangi bir Eloquent model
 
 ```vue
@@ -62,7 +64,7 @@ Buradaki `vehicle` ya bir morph-map alias'ı, ya convention gereği `App\Models\
 | `maxSizeKb`     | `number?`                      | settings   | Maksimum yükleme boyutunu override eder                                       |
 | `pickMode`      | `boolean`                      | `false`    | Seçici modu: dosyaya tıklamak önizleme yerine `pick` emit eder, `acceptedMimes` dışındaki dosyalar gizlenir, sayfa başlığı sahiplenilmez. Dialog için `FileManagerPicker` bunu sarar. |
 | `initialFolderId` | `string \| null`             | `null`     | İlk açılan klasör. |
-| `height`        | `string`                       | `'600px'`  | Shell'in CSS yüksekliği; flex parent'ı doldurmak için `100%`                  |
+| `height`        | `string`                       | `'auto'`   | Shell'in CSS yüksekliği: `auto` içeriğe uyar, `100%` flex parent'ı doldurur, `600px` gibi sabit bir uzunluk en az yüksekliktir |
 
 ## Layout
 
@@ -317,10 +319,15 @@ Bir dosyayı başka klasöre taşımak sadece DB'deki `media.folder_id`'yi günc
 
 | Anahtar                       | Varsayılan                         | Açıklama                                  |
 | ----------------------------- | ---------------------------------- | ----------------------------------------- |
-| `file_manager.max_size_kb`    | `10240`                            | Dosya başına maksimum yükleme boyutu (KB) |
+| `file_manager.max_size_mb`    | `10`                               | Dosya başına maksimum yükleme boyutu, MB (1-1024) |
+| `file_manager.storage_quota_gb` | `10`                             | Kayıtlı tüm medya için tek kota, GB (1-1024) |
 | `file_manager.accepted_mimes` | resim / pdf / word / excel / metin | İzin verilen MIME tipleri                 |
 | `file_manager.allow_video`    | `false`                            | `video/*` yüklemeleri kabul etme toggle'ı |
 | `file_manager.allow_audio`    | `false`                            | `audio/*` yüklemeleri kabul etme toggle'ı |
+| `file_manager.enable_trash`   | `true`                             | Silinen dosyalar önce çöp kutusuna gider (bkz. [Çöp kutusu davranışı](#çöp-kutusu-davranışı-enable_trash)) |
+| `file_manager.trash_retention_days` | `7`                          | `file-manager:purge-trash` çöpteki dosyaları kaç gün sonra siler (1-365) |
+
+Bu ekranda kaydedilen değer, uygulama açılırken `config('file-manager.settings.*')` değerinin yerine geçer; config dosyası yalnızca varsayılanları verir.
 
 Backend validation her upload isteğinde bu ayarları okur — frontend mime filtresini atlatmak sunucu tarafında yine reddedilir.
 
@@ -387,7 +394,7 @@ Route'larınız cache'liyse `php artisan route:clear` çalıştırın. Bu durumd
 
 ### Çöp kutusu davranışı (`enable_trash`)
 
-`config/file-manager.php` içindeki `enable_trash` anahtarı soft-delete vs hard-delete için tek yetkili kaynaktır:
+`config/file-manager.php` içindeki `enable_trash` anahtarı, ayar **Ayarlar > Dosya Yöneticisi** ekranında kaydedilene kadar soft-delete vs hard-delete davranışını belirler; kaydedildikten sonra ekrandaki değer geçerlidir:
 
 ```php
 // config/file-manager.php

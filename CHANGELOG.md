@@ -5,6 +5,21 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.12.2] - 2026-12-26
+
+### Changed
+
+- **`composer sk-update` also updates `lvntr/api-dock`.** The script, and the update `sk:update` offers, now run `composer update lvntr/laravel-starter-kit lvntr/api-dock -W -m`; `-m` alone kept api-dock at its locked version, so 0.0.10 never arrived. The next `sk:update` replaces the script an earlier kit release wrote; a script you wrote yourself is left alone. Until then, run `composer update lvntr/api-dock`.
+- **`lvntr/api-dock` 1.x is accepted (`~0.0.9 || ^1.0`).** The lower bound is unchanged, so this needs no `-W`. The kit hands its CSP nonce to the 1.x panel, whose script is inline and would otherwise be blocked while `STARTER_KIT_CSP_NONCE` is on.
+- **`sk:install` and `sk:update` no longer copy the api-dock panel to `public/vendor/api-dock` on 1.x**, which serves it from the package. An app that published `resources/views/vendor/api-dock` still gets the copy; publish that view again with `--tag=api-dock-views --force` to move to the new one (this overwrites your changes to it). Otherwise an existing `public/vendor/api-dock` folder is unused on 1.x and can be deleted; 0.0.x still needs it.
+- **The shipped `config/api-dock.php` matches api-dock 1.0.0.** It gains the `apis` and `cache.path` keys with the package defaults. `php artisan optimize` now also caches the API document.
+
+### Fixed
+
+- **Docs: gaps closed and errors corrected, in English and Turkish.** The File Manager settings table named a key that no longer exists (`max_size_kb`); it now lists `max_size_mb`, the quota and the trash settings, and says that a saved setting wins over the config file. New: the FormBuilder methods that were missing, `SkRemoteSelect` and the other exported components, the global helpers, `DATA_ENCRYPTION_CIPHER`, `STARTER_KIT_CSP_NONCE`, and the api-dock 1.x panel, cache and commands. The bulk action guide in `datatable.md` described classes that do not exist and now matches the code, and the login limits are the real ones.
+- **AI skills: brought up to date with the current code.** They now cover webhooks, backups, failed jobs, passkeys, social login, the facade registries, `SkRemoteSelect` and the newer commands, explain why a route answers 403, and no longer name helpers, paths and a git hook that do not exist. `sk:update` refreshes them unless you edited them.
+- **`sk:doctor --help` shows working check names.** The old example, `database,redis`, matched no check.
+
 ## [13.12.1] - 2026-12-26
 
 ### Changed

@@ -10,7 +10,8 @@ permissions, i18n, built-in modules). The same entity's frontend
 (form/table/Vue) → `lvntr-kit-frontend`.
 
 Exact signatures — `ActionPipeline`, `ApiResponse`, `ApiException`,
-`DatatableQueryBuilder`, global helpers, definitions, the bulk-action recipe →
+`DatatableQueryBuilder`, the kit registries (webhooks, search, notification types,
+exports, imports, saved views), global helpers, definitions, the bulk-action recipe →
 `references/api.md` (read on demand).
 
 ---
@@ -22,7 +23,7 @@ These five rules apply on every backend task. Violating any one breaks either up
 1. **Never edit `vendor/lvntr/laravel-starter-kit/`.** Patches there vanish on `composer update`. Override via `app/` (a local copy always wins), publish with `sk:publish`, or take ownership with `sk:eject`.
 3. **Never use `response()->json()` in API controllers.** Use `to_api(...)` or `ApiResponse::*`; throw `ApiException::*` for errors. The exception handler installed by the kit enforces the standard envelope.
 6. **Never put business logic in controllers.** Push it into `app/Domain/{Entity}/Actions/`. Controllers stay 5-line thin.
-7. **Run `vendor/bin/pint --dirty --format agent`** before finishing any PHP change. The pre-commit hook rejects otherwise. Do not `--amend`; create a new commit after the fix.
+7. **Run `vendor/bin/pint --dirty --format agent`** before finishing any PHP change. The kit installs no git hook that would catch it.
 8. **Never edit a committed migration.** Add a new one. Two-step destructive changes (add first, drop in a follow-up) keep production safe.
 
 *(Numbering follows the canonical hard-rule list in `lvntr-starter-kit` §1.)*
@@ -52,10 +53,11 @@ via `class_alias`, and an app copy — when you create one via `sk:eject` —
 always wins. Extend or configure kit modules; eject only when you truly need
 project-owned code (trade-off: no more upstream updates for that domain).
 
-`ApiResponse`, `ApiException`, and the `sk-helpers` (`to_api()`,
-`format_date()`, …) also run from vendor. `App\Http\Responses\ApiResponse` is
-a vendor alias — do not subclass it; `app/Http/Responses/DatatableQueryBuilder.php`
-is a thin app shim you may extend.
+`ApiResponse` and the `sk-helpers` (`to_api()`, `format_date()`, …) also run
+from vendor. `App\Http\Responses\ApiResponse` is a vendor alias — do not
+subclass it. `app/Http/Responses/DatatableQueryBuilder.php` is a thin app
+subclass you may extend. `app/Exceptions/ApiException.php` is only an import
+name: its factories (`notFound()`, …) return the vendor class.
 
 ---
 
@@ -129,8 +131,8 @@ CSV export: declare `columns([...])`, end a second chain (own route `products.ex
 
 ### Step 6 — Events + Listeners (optional)
 
-- `app/Domain/Product/Events/{Created,Updated,Deleted}.php` — `Dispatchable + SerializesModels`
-- `app/Domain/Product/Listeners/Log{…}.php` — typically `implements ShouldQueue`
+- `app/Domain/Product/Events/Product{Created,Updated,Deleted}.php` — `Dispatchable + SerializesModels`
+- `app/Domain/Product/Listeners/Log{…}.php` — `implements ShouldQueueAfterCommit`, so a rolled-back transaction sends nothing
 - **Register in `app/Providers/DomainServiceProvider::boot()`** — listeners are NOT auto-discovered. Forgetting this is the #1 mistake. (Vendor-resident kit domains wire their own listeners in the package provider — that part is not your concern.)
 
 ### Step 7 — FormRequests
@@ -157,11 +159,12 @@ CSV export: declare `columns([...])`, end a second chain (own route `products.ex
 
 ### Step 10 — Route files
 
-`routes/web/product-route.php` and `routes/api/product-route.php`
+`routes/web/products-route.php` and `routes/api/products-route.php` (the plural names `make:sk-domain` writes)
 
 - Use `Route::prefix(...)->name(...)->controller(...)->group(...)` for short lines
 - Conventional names: `dtApi` for the datatable endpoint, `data` for JSON read
-- The kit's loader auto-discovers `*-route.php` and wraps them in `auth + verified + check.permission` middleware — do not add these manually
+- Web files must end in `-route.php`; the loader wraps them in `auth`, `verified` (while e-mail verification is on), the password-expiry check and `check.permission`. API files get `/api/v1`, the `api.v1.` name prefix, `auth:api` and `check.permission`. Do not add these manually. Public endpoints go in `routes/web/public-route.php` / `routes/api/public-api.php`
+- A last name segment outside the ability map (`products.publish`) derives no permission and is denied on new installs: add `->middleware('check.permission:products.update')` to it (core skill §7)
 
 ### Step 11 — Permissions
 
@@ -296,7 +299,8 @@ The handler auto-maps: `ModelNotFoundException → 404`, `ValidationException �
 
 Optional. On `App\Http\Controllers\Api\*` classes/methods, six attributes
 add AI-facing detail to the generated OpenAPI document beyond what the
-schema already says — full merge rules in `docs/api-ai-metadata.md`.
+schema already says — full merge rules:
+https://laravel-starter-kit.net/docs/api-ai-metadata.
 
 ```php
 use Lvntr\ApiDock\Attributes\AiHint;
@@ -325,11 +329,13 @@ generated docs at `/api-dock`.
 3. **Custom datatable shape** — `<SkDatatable>` expects exactly `DataTableResponse<T>`. Always go through `DatatableQueryBuilder`.
 4. **Mocking the database in tests** — use `RefreshDatabase` + Passport's `actingAs($user)`. Kit ships factories for User and core entities; don't mock DB calls.
 5. **Editing `vendor/lvntr/laravel-starter-kit/`** — every change is lost on `composer update`. Use `sk:publish` / `sk:eject` to extract what you need.
-6. **Skipping `vendor/bin/pint --dirty --format agent`** — the pre-commit hook rejects the commit. Don't `--amend`; create a new commit after the fix.
+6. **Skipping `vendor/bin/pint --dirty --format agent`** — no git hook runs it for you.
 7. **Subclassing `ApiResponse`** — it's a vendor alias with covariance constraints; use the fluent API or `to_api()` instead.
 8. **Assuming an authenticated request means an enabled account.** `EnsureUserIsActive` (alias `sk.active`, appended to the `web` and `api` groups) terminates a session whose `status` is on `starter-kit.security.active_status_denied` (default `['inactive', 'banned']`) — 403 in the `ApiResponse` envelope for JSON, logout + redirect to `login` for web. It is deliberately fail-open on every ambiguous input (no `status` attribute, a non-string value, an unlisted status) and `security.enforce_active_status = false` disables it — and the matching `RevokeUserAccessAction` (Passport access + refresh tokens, unredeemed authorization/device codes, DB session rows) — outright.
 9. **Widening a bulk-selection query past what the table showed.** `BulkFilterSnapshot::normalize()` fails closed: an active `filter[...]` key it cannot apply 422s (`sk-bulk.unknown_filters`) rather than being dropped, and `'true'`/`'false'` are coerced to booleans exactly as Spatie's `QueryBuilderRequest` does. Search predicates and date bounds must go through `DatatableQueryBuilder::applySearchWords()` / `::applyCalendarDateRange()` — the same helpers the table's own query uses — so the two paths cannot drift.
-10. **Storing a locale wider than 35 characters in `definitions.lang`.** The column is narrowed to 35 so the `(key, value, lang)` unique index stays under InnoDB's 3072-byte key limit; `key` and `value` keep 255.
+10. **Writing by hand what the kit has a registry for** — an outgoing webhook job, a search endpoint, a queued CSV export. See "Registries" in `references/api.md`.
+11. **Lazy loading a relation.** Outside production the kit makes Eloquent strict, so it throws: eager-load with `->with([...])`, on the datatable query too.
+12. **Storing a locale wider than 35 characters in `definitions.lang`.** The column is narrowed to 35 so the `(key, value, lang)` unique index stays under InnoDB's 3072-byte key limit; `key` and `value` keep 255.
 
 ---
 

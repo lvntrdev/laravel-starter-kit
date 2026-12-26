@@ -23,6 +23,8 @@ The activity log module registers three named routes:
 - deleted records
 - actor information
 - changed fields when available
+- panel actions such as exports, imports, webhook changes and maintenance mode, in the `audit` log
+- the real operator (`properties.impersonator_id`) on rows written during [impersonation](impersonation.md)
 
 User create, update, and delete actions also dispatch dedicated domain events now. That means admin-side user management changes reliably feed the audit log flow again, including role changes and delete events, while no-op updates are skipped.
 
@@ -33,8 +35,8 @@ Personal data in these rows can be masked automatically; see [Masking personal d
 The admin panel includes:
 
 - datatable-based list view
-- detail dialog or detail screen
-- filters for event type and related entity data
+- detail dialog
+- filters for event type, model and date range
 
 ## Why It Matters
 

@@ -28,6 +28,7 @@ Changing `media_disk` in Settings > Storage only affects new uploads. Existing f
 
 ## Requirements
 
+- **Permission (UI only).** The migration card in Settings > Storage is shown to users with `settings.update`.
 - **Queue (UI only).** The Settings screen runs the migration as a queued job, so the default queue connection must not be `sync`; the screen refuses to start otherwise. Run a worker. The CLI needs no queue.
 - **Temp disk space (built-in copy).** Objects are streamed through a temporary file during copy and verification; keep free space for your largest file.
 - **Target credentials.** Configure the target in Settings > Storage first. A missing bucket or key, or a failed write probe, stops the run before anything is copied.
@@ -71,7 +72,7 @@ When [rclone](https://rclone.org/install/) is installed on the server, both the 
    php artisan sk:storage-purge-source --source=hetzner --target=do
    ```
 
-Purging is CLI-only and is the only destructive step. It refuses to run while any media row (trash included) still points at the source, or when there is no completed `--verify` of the target newer than the last migration. It deletes object by object, only when the target holds the same key with the same size and the same SHA-256 (both copies are read in full, also on `--dry-run`); it never empties a bucket or a directory. Each delete takes the run lock on its own and re-checks that no new migration run was created since the purge started; it stops deleting as soon as one was. It always asks for confirmation (also with `--force`), so it cannot run unattended. `--dry-run` writes and deletes one probe file on the source, so it needs write access there. See [Artisan Commands](./artisan-commands.md#skstorage-migrate) for the flags.
+Purging is CLI-only and is the only destructive step. It refuses to run while any media row (trash included) still points at the source, or when there is no completed `--verify` of the target newer than the last migration. It also refuses when the location, access key or public/private visibility of either disk changed after those runs, or when they were made before 13.11.0; run the migration and `--verify` again. It deletes object by object, only when the target holds the same key with the same size and the same SHA-256 (both copies are read in full, also on `--dry-run`); it never empties a bucket or a directory. Each delete takes the run lock on its own and re-checks that no new migration run was created since the purge started; it stops deleting as soon as one was. It always asks for confirmation (also with `--force`), so it cannot run unattended. `--dry-run` writes and deletes one probe file on the source, so it needs write access there. See [Artisan Commands](./artisan-commands.md#skstorage-migrate) for the flags.
 
 ### Rollback
 

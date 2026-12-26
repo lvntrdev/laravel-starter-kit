@@ -24,6 +24,7 @@ use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Contracts\Log\ContextLogProcessor;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Encryption\Encrypter;
@@ -42,6 +43,7 @@ use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Translation\FileLoader;
@@ -1102,6 +1104,7 @@ class StarterKitServiceProvider extends ServiceProvider
         $this->configurePasskeyLogin();
         $this->keepPrecognitionFromWriting();
         $this->configureScramble();
+        $this->passCspNonceToApiDock();
         $this->registerCommands();
         $this->registerEventListeners();
         $this->registerWebhookEvents();
@@ -1957,6 +1960,29 @@ class StarterKitServiceProvider extends ServiceProvider
         // on Authorizable, which every Laravel user model implements.
         Gate::define('viewApiDocs', function (Authorizable $user) {
             return $user->can('api-docs.read');
+        });
+    }
+
+    /**
+     * Hand the request's CSP nonce to the api-dock panel.
+     *
+     * api-dock 1.x prints its bundle inline, so with
+     * `starter-kit.security.csp_nonce` on, the browser drops a script without
+     * the nonce and the panel stays blank. Without a Vite nonce the value is
+     * left alone: an app with its own CSP may have handed api-dock its nonce.
+     */
+    private function passCspNonceToApiDock(): void
+    {
+        $this->callAfterResolving('view', static function (ViewFactory $view): void {
+            $view->composer('api-dock::docs', static function (): void {
+                $nonce = Vite::cspNonce();
+
+                // Absent on 0.0.x, which loads its bundle from public/ ('self').
+                // @phpstan-ignore function.alreadyNarrowedType
+                if ($nonce !== null && method_exists(ApiDockServiceProvider::class, 'cspNonce')) {
+                    ApiDockServiceProvider::cspNonce($nonce);
+                }
+            });
         });
     }
 

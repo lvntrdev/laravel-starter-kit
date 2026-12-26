@@ -20,8 +20,10 @@ Keep a list in `definitions()` when code compares its values (`$user->status ===
 
 ## Settings → Definitions
 
-Reading needs `settings.read`, changes need `settings.update`. Every content language has its own label; adding, editing or deleting an entry is written to the audit log, and every change clears the definitions cache.
+Reading needs `settings.read`, changes need `settings.update`. Every active interface language (Settings > General) has its own label; adding, editing or deleting an entry is written to the audit log, and every change clears the definitions cache.
 
+- The color is picked from a list that shows the tag it gives: `success`, `info`, `warn`, `danger`, `secondary`, `contrast`, or a color name: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`, `pink`, `rose`, `slate`.
+- The icon is picked from a searchable grid of PrimeIcons. Another icon class can only come from the seeder; the panel keeps it until you pick a new icon.
 - An inactive entry disappears from every list, and records that already use it no longer show its label.
 - An app that ejected the Settings page does not get the tab by itself. Render `DefinitionsTab` from `@lvntr/pages/Admin/Settings/components/DefinitionsTab.vue` in your copy.
 

@@ -21,7 +21,8 @@ Examples from the current project:
 - `files.update`
 - `files.delete`
 - `activity-logs.read`
-- `pulse.read`
+- `users.import`
+- `users.export`
 - `api-docs.read`
 
 Sub-resources are also supported:
@@ -80,7 +81,7 @@ The hierarchy also bounds user impersonation (opt-in, off by default): an operat
 
 ### Importing users from CSV
 
-The Users table's CSV import needs both `users.import` and `users.create`; `users.import` alone is refused. The role column accepts only roles the importing user may assign, the same list as the create form. See [datatable.md](datatable.md#import-csv).
+The Users table's CSV import needs both `users.import` and `users.create`; `users.import` alone is refused. The role column accepts only roles the importing user may assign, the same list as the create form. In the shipped config only `system_admin` has `users.import` and `users.export`; the `admin` role gets neither. Imported users have a random password, so they set their own with "Forgot password". See [datatable.md](datatable.md#import-csv).
 
 ### Sharing saved table views
 
@@ -212,9 +213,9 @@ This makes the kit Octane-safe out of the box — no `RequestReceived` listener 
 
 API login (`POST /api/v1/auth/login`) validates not only the credentials but also the user's `status`. `LoginUserAction`:
 
-1. Attempts `Auth::attempt()` with the supplied credentials.
+1. Checks the credentials with `Auth::once()`, which opens no session.
 2. On success, inspects `user.status`.
-3. Any value other than `active` (e.g. `inactive`, `banned`) triggers `Auth::logout()` and the action returns `null`.
+3. Any value other than `active` (e.g. `inactive`, `banned`) clears the user with `Auth::forgetUser()` and the action returns `null`. The user's browser sessions stay as they are.
 
 The controller responds with `401 Invalid email or password` in that case — so banned or inactive accounts cannot obtain a token even with a valid password.
 

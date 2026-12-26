@@ -70,7 +70,8 @@ const formConfig = computed(() =>
 `select`, `multiselect`, `radio`, `selectButton`, `checkbox`, `checkboxGroup`,
 `password`, `textarea`, `editor`, `toggleButton`, `toggleSwitch`,
 `fileUpload`, `colorSelector`, `title`, `section`, `slot`,
-`translatableText`, `translatableTextarea`, `translatableEditor`
+`translatableText`, `translatableTextarea`, `translatableEditor`,
+`repeater`, `keyValue`; a multi-step form is `FB.wizard()` with `FB.step()`
 
 ### Chainable methods shared by every field
 
@@ -80,7 +81,8 @@ const formConfig = computed(() =>
 `.hidden(b)`, `.groupPrefix(s)`, `.groupSuffix(s)`, `.controlPosition('left'|'right')`
 
 Fields with options: `.optionsUrl(url|fn)` (the fn form is reactive in a cascading select)
-or `.definitionOptions('key', { only?, except? })`.
+or `.definitionOptions('key', { only?, except? })`. For a large table use
+`.remoteSearch(url)` (searched on the server while typing) instead of loading every row.
 
 If `.label()` is omitted, the label resolves automatically from `validation.attributes.{key}` —
 add it to the `attributes` array in `lang/{locale}/validation.php` instead of hardcoding a string.
@@ -159,6 +161,8 @@ const tableConfig = DB.table<Product>()
 
 The backend endpoint `ProductDatatableQuery::response()` must return through the `DatatableQueryBuilder` chain.
 `SkDatatable` expects exactly the `DataTableResponse<T>` shape — no other shape works.
+
+Two tables on one page: give the second one `.syncUrl(false)`, or they read each other's page and search from the URL.
 
 CSV export button: `.exportable(can('products.export') ? products.export.url() : null)` on the `DB.table()` chain; `null` leaves it off. The backend route must end in `->export('products')` (`DatatableQueryBuilder`).
 
@@ -303,6 +307,7 @@ editable app stub.
 | `useDarkMode()` | `{ isDark, toggleDark }` — toggles `.dark` on `<html>` and persists to localStorage. |
 | `useTheme()` / `useAccentColor()` | Runtime appearance: active theme, accent color and sidebar style (`ACCENT_COLORS`, `SIDEBAR_STYLES`); pairs with `useAppearanceDefaults()`. |
 | `usePageLoading(delay = 150)` | `{ isLoading, isNavigating }` — Inertia navigation flags with an anti-flicker delay. |
+| `useNotifications()` / `useCommandPalette()` | Bell and Cmd+K state. Import by path, they are not in the `@/composables` barrel. |
 | `useUrlTab(tabs, paramName?)` | Manual URL↔tab synchronization. TabBuilder handles this internally; needed only for custom tabs. |
 
 ---
@@ -320,7 +325,7 @@ import { DB } from '@lvntr/components/DatatableBuilder/core';
 import SkDatatable from '@lvntr/components/DatatableBuilder/SkDatatable.vue';
 import { useDialog } from '@/composables/useDialog';
 import { useCan } from '@/composables/useCan';
-import { products } from '@/routes/products';
+import products from '@/routes/products';   // default export
 import ProductForm from './components/ProductForm.vue';
 
 const { can } = useCan();
@@ -351,26 +356,34 @@ const tableConfig = DB.table<Product>()
 <script setup lang="ts">
 import { FB } from '@lvntr/components/FormBuilder/core';
 import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
-import { products } from '@/routes/products';
+import products from '@/routes/products';
 
 const props = defineProps<{ id?: string; inDialog?: boolean }>();
+const emit = defineEmits<{ success: []; cancel: [] }>();
 
-const formConfig = computed(() =>
-  FB.form()
+const formConfig = computed(() => {
+  const form = FB.form()
     .cols(2)
     .inDialog(props.inDialog ?? false)
-    .resource({ store: products.store.url(), update: products.update.url(), data: products.show.url(), key: 'product', id: props.id })
+    .submit({
+      url: props.id ? products.update.url(props.id) : products.store.url(),
+      method: props.id ? 'put' : 'post',
+    })
     .addFields(
       FB.inputText().key('name'),
       FB.inputNumber().key('price').min(0).fractionDigits(2, 2).suffix('₺'),
       FB.select().key('status').definitionOptions('productStatus'),
-    )
-    .build()
-);
+    );
+
+  // Edit: the form loads its own record; `product` is the key in the `data` route's answer.
+  if (props.id) form.dataUrl(products.data.url(props.id)).dataKey('product');
+
+  return form.build();
+});
 </script>
 
 <template>
-  <SkForm :config="formConfig" @success="$emit('success')" @cancel="$emit('cancel')" />
+  <SkForm :config="formConfig" @success="emit('success')" @cancel="emit('cancel')" />
 </template>
 ```
 
@@ -380,8 +393,12 @@ const formConfig = computed(() =>
 // Opening a dialog
 dialog.open(ProductForm, { inDialog: true }, 'New Product', { refreshKey: 'products-table' });
 
-// Dialog with async data (edit flow)
-dialog.openAsync(ProductForm, products.show.url(id), 'Edit Product', { refreshKey: 'products-table' });
+// Edit: pass the id, the form loads the record itself
+dialog.open(ProductForm, { id, inDialog: true }, 'Edit Product', { refreshKey: 'products-table' });
+
+// A component that takes a ready record: fetched first, handed over as its `data` prop
+// (another prop name → `mapResponse: (response) => ({ product: response.product })`)
+dialog.openAsync(ProductDetail, products.data.url(id), 'Product');
 
 // Manual refresh (after a mutation outside the dialog)
 const bus = useRefreshBus();
@@ -397,7 +414,7 @@ bus.refresh('products-table');
 3. **Hardcoded label** — use a translation key (`'sk-product.name'`) instead of `.label('Product Name')`. A missing key resolves automatically from `validation.attributes.{key}`.
 4. **Missing `refreshKey`** — every table with a mutation dialog must set both `<SkDatatable refreshKey="...">` AND `refreshKey` in the `dialog.open()` / `openAsync()` options. If either is omitted, the table does not refresh after saving.
 5. **Skipping `wayfinder:generate --skip-actions`** — if generation does not run after adding or changing a route, Vue imports break or resolve to the old URL.
-6. **Editing `resources/css/theme/_active.css`** — it is generated by the `skTheme()` vite plugin. Theme changes go into the `resources/css/theme/{main,custom}/` slot tree (`VITE_SK_THEME` selects the active theme).
+6. **Editing `resources/css/theme/_active.css`** — it is generated by the `skTheme()` vite plugin. Theme changes go into your own `resources/css/theme/<name>/` folder, which holds only the slots it overrides.
 
 ---
 

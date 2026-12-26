@@ -26,6 +26,10 @@ return [
     'enabled' => true, // Enable the API Dock HTTP surface.
     'route_prefix' => 'api-dock', // Prefix used by all package routes.
     'scramble_api' => 'default', // Which Scramble API this package documents. 'default' is the one a bare Scramble::configure() sets up, so your route filter, servers and transformers apply here too. Name a registered API to document that one instead.
+    // Optional map (or list) of Scramble APIs exposed in the panel's API switcher and
+    // cached together during `php artisan optimize`, e.g. `['default' => 'API v1', 'v2' => 'API v2']`.
+    // Leave empty to expose only `scramble_api` above with no switcher UI.
+    'apis' => [],
     // Host middleware applied before API Dock access checks. Applies to EVERY
     // api-dock route — the panel, the spec, the try-it proxy and the
     // credential-profile endpoints all inherit this stack (routes/api-dock.php).
@@ -38,13 +42,13 @@ return [
     //           still denies, but as a bare 403 on the panel URL.
     //   gate  — CheckApiDocsAccess: denies unless Gate::allows('viewApiDocs'),
     //           which the kit defines as the seeded `api-docs.read` ability
-    //           (config/permission-resources.php grants it to `developer`).
+    //           (config/permission-resources.php gives it to `system_admin` only).
     //           Fails CLOSED: an unseeded ability denies rather than 500s.
     //
     // The package's own `gate.enabled` below stays OFF: it checks a DIFFERENT
     // ability (`viewApiDock`, no trailing s) that this kit does not define, and
     // the package registers a deny-all default for it — turning it on would lock
-    // the panel for everyone, `developer` included.
+    // the panel for everyone, `system_admin` included.
     'middleware' => ['web', 'auth', CheckApiDocsAccess::class],
     'include_generation_timestamp' => false, // Stamp the generation time into the document. Off by default: it makes every regeneration a diff.
 
@@ -85,6 +89,13 @@ return [
 
     'snapshot' => [
         'path' => storage_path('api-dock/openapi.json'), // Stored OpenAPI snapshot used by diff commands.
+    ],
+
+    'cache' => [
+        // Compiled OpenAPI document served by `/api-dock/spec` and `/api-dock/diff` when
+        // written by `php artisan api-dock:cache` (or `php artisan optimize`). Console
+        // commands always inspect live code so CI gates never read a stale cached spec.
+        'path' => base_path('bootstrap/cache/api-dock.json'),
     ],
 
     'try_it' => [

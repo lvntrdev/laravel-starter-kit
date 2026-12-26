@@ -28,7 +28,9 @@ The kit is **vendor-first** (v13.6.0+). Three things matter:
    `php artisan sk:update`.
 
 > **Online docs:** [laravel-starter-kit.net](https://laravel-starter-kit.net/) — full
-> reference, API tables, screenshots. Use this skill for the day-to-day rules.
+> reference, API tables, screenshots. A page named `docs/<name>.md` in these
+> skills is `https://laravel-starter-kit.net/docs/<name>`: the package ships only
+> `docs/UPGRADE.md` and `CHANGELOG.md` in `vendor/`.
 
 ---
 
@@ -67,7 +69,7 @@ Stop the moment any of these thoughts appears:
 | "`response()->json()` produces the same output as the envelope" | The exception handler manages the envelope only through `ApiResponse`; `response()->json()` skips trace_id, error mapping and status normalization. |
 | "Importing PrimeVue `Dialog` directly is less boilerplate" | It bypasses the single `<AppDialog />` mount in `AdminLayout.vue`; z-index, focus trap and destroy lifecycle break. |
 | "Hardcoding one URL makes no difference" | When the route name or params change you get a runtime 404 instead of a TypeScript error; it creates refactor blindness. |
-| "If I skip pint the pre-commit hook will catch it anyway" | The hook rejects the commit; fixing with `--amend` pollutes the previous commit. Run pint first. |
+| "If I skip pint something will catch it later" | The kit installs no git hook; nothing formats for you. Run pint before finishing. |
 | "I'll customize the vendor-resident class by editing vendor" | Publish or eject instead — a local copy in `app/` always wins via the alias-skip invariant. |
 
 ---
@@ -127,7 +129,7 @@ rules about *what not to touch* are kit-specific.
 6. **Never put business logic in controllers.** Push it into an Action under
    `app/Domain/{Entity}/Actions/`. Controllers stay 5-line thin.
 7. **Run `vendor/bin/pint --dirty --format agent`** before finishing any PHP
-   change. The pre-commit hook will reject otherwise.
+   change. The kit installs no git hook that would catch it.
 8. **Never edit a committed migration** — add a new one. Two-step destructive
    changes (write, then drop in a follow-up migration) keep production safe.
 9. **Never re-run `sk:install` on an installed app.** It is a first-install
@@ -161,16 +163,41 @@ reference and the Vue page recipe: **`lvntr-kit-frontend`** skill.
 ## 7. Permissions
 
 Permissions are **declarative**, not hand-rolled. You declare resources and
-abilities, and dynamic middleware resolves a route name like `admin.products.index`
-to the permission `products.read`. In **production an unmapped route is
-denied**; in non-production it warns and allows.
+abilities, and `check.permission` turns the last two segments of the route name
+into a permission: `products.index` needs `products.read`.
+
+| Last segment | Ability |
+|---|---|
+| `index`, `show`, `dtApi`, `data`, `options` | `read` |
+| `create`, `store` | `create` |
+| `edit`, `update`, `uploadAvatar`, `deleteAvatar`, `regenerateDocs`, `syncPostman`, `syncApidog` | `update` |
+| `destroy` / `import` / `export` | `delete` / `import` / `export` |
+
+Two ways a route gets a 403 even though the code is right:
+
+- **The permission is not seeded.** Denied everywhere except `APP_ENV=local`,
+  which warns and lets it through — so it works for you and fails on staging and
+  in tests. Declare it and run `sk:seed-permissions`.
+  (`STARTER_KIT_ALLOW_UNMAPPED_PERMISSIONS=true` opens other non-production
+  environments; production always denies.)
+- **No permission can be derived** (no name, one segment, or a last segment
+  outside the table such as `products.bulk`). New installs deny it
+  (`STARTER_KIT_ALLOW_UNRESOLVED_ROUTES=false` in `.env`); older apps without
+  that line let it through with a warning. Name the permission on the route,
+  `->middleware('check.permission:products.update')`, or, when the controller
+  authorizes by itself, list the exact route name in
+  `starter-kit.permissions.unrestricted_routes`. Find them all with
+  `php artisan sk:doctor --only=unresolved-routes`.
+
+`?type=student` on a mapped route checks `users:student.read` when that
+sub-resource permission is seeded; it does not filter the rows.
 
 ### Adding a new resource
 
 `make:sk-domain Product --with=permissions` does this for you. By hand:
 
 1. Edit `config/permission-resources.php` — abilities under `resources`
-   (`null` = all), grants under `role_permissions`, label under
+   (`null` = all, `import` and `export` included), grants under `role_permissions`, label under
    `display_names.resources`:
    ```php
    'resources' => [
@@ -185,6 +212,10 @@ denied**; in non-production it warns and allows.
    ```
    `--fresh` resets **every** role's permissions to match the config exactly —
    grants made from the Roles screen are lost. Don't use it as a routine step.
+
+A permission that is not resource × ability (a report, an external tool) goes in
+`custom_permissions` in the same file; the kit's own are `api-docs.read`,
+`system.health.view` and `saved-views.share`.
 
 ### Roles (already seeded)
 
@@ -213,9 +244,16 @@ The `v-can` / `v-role` directives resolve local-first from
 
 ### Backend gating
 
-The `check.permission` middleware runs automatically on routes loaded via
-`routes/web/*-route.php` and `routes/api/*-route.php`. You don't add it
-manually — adding the resource to `permission-resources.php` is enough.
+`check.permission` runs automatically on your own `routes/web/*-route.php` and
+`routes/api/*.php` files, so adding the resource to `permission-resources.php`
+is enough. These files are the exceptions — a route you add there must
+authorize itself:
+
+| File | Guard |
+|---|---|
+| `web/public-route.php`, `api/public-api.php` | none, public |
+| `web/{profile,service,file-manager,log}-route.php` | signed-in user only |
+| `api/{auth,service}-route.php` | `auth:api` only |
 
 ---
 
@@ -258,8 +296,8 @@ vendor-precompiled JSON. Only the active locale is lazy-loaded at runtime.
 
 This skill is a lean gate; heavy reference is read on demand:
 - Project file shape after `sk:install` (vendor-first layout, what is app-owned) → `references/project-shape.md`
-- Command reference (install incl. `--adopt`/first-install-only rules, update/publish/upgrade/doctor/eject, make:sk-domain incl. `--with=`, seed-permissions, purge-trash, encryption key/rekey/health, api-dock sync/diff/export/agent-guide, site:install, env:sync, wayfinder:generate) → `references/commands.md`
-- Built-in modules (file manager, activity & audit log, settings panel, definitions, OAuth/Passport, API documentation (`/api-dock`), theme system) → `references/modules.md`
+- Command reference (install incl. `--adopt`/first-install-only rules, update/publish/upgrade/doctor/eject, make:sk-domain incl. `--with=`, seed-permissions, purge-trash, encryption key/rekey/health, api-dock sync/diff/export/agent-guide, apidog/postman sync, scheduled purges, storage migration, site:install, env:sync, wayfinder:generate) → `references/commands.md`
+- Built-in modules (file manager, activity & audit log, settings panel, definitions, OAuth/Passport, API documentation (`/api-dock`), notifications, webhooks, backups, failed jobs, passkeys and social login, theme system) and how to extend or override them → `references/modules.md`
 - Safe update flow (`sk:update`, hash registry, SAFE_UPDATE vs NEVER_UPDATE vs vendor-resident) → `references/update-flow.md`
 - "Where to look" lookup table (which pattern lives in which file) → `references/lookup.md`
 

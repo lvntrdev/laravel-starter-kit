@@ -195,6 +195,27 @@ FB.inputMask().key('phone').label('Telefon').mask('(999) 999-9999').icon('mdi md
 - `FB.password().feedback()`, PrimeVue `<Password>` üzerinden render eder (güç göstergesi yolu). Bu yolda `.icon()` etkisizdir. `feedback` kapalıyken (varsayılan custom path) `.icon()` normal çalışır.
 - `.icon()`, `select`, `multiselect`, `textarea`, `editor`, `file-upload`, `color-selector` ve `date-picker` (kendi `showIcon` mekanizması vardır) tiplerinde **desteklenmez**. Bu tipler için `.labelIcon()` kullanın ya da `componentProps` ile özelleştirin.
 
+## InputNumber ve InputOtp Alan API'si
+
+`FB.inputNumber()`:
+
+- `min(number)` / `max(number)` / `step(number)`
+- `prefix(string)` / `suffix(string)`: değerin içinde gösterilen metin, örneğin `%`.
+- `showButtons(boolean)`: artırma ve azaltma düğmeleri. Argümansız çağrı düğmeleri açar.
+- `fractionDigits(min, max)`: ondalık basamak sayısı.
+- `useGrouping(boolean)`: binlik ayırıcı. `false` vermediğiniz sürece açıktır; yıl ve kod gibi değerlerde kapatın.
+
+```ts
+FB.inputNumber().key('tax_rate').min(0).max(100).fractionDigits(0, 2).suffix('%').showButtons();
+FB.inputNumber().key('founded_in').useGrouping(false);
+```
+
+`FB.inputOtp()`, `length(number)`, `mask(boolean)` ve `integerOnly(boolean)` alır. Sonuncusu yalnızca rakam kabul eder.
+
+```ts
+FB.inputOtp().key('code').length(6).integerOnly();
+```
+
 ## InputMask Alan API'si
 
 `FB.inputMask()`, telefon, kimlik numarası ve formatlı tarih gibi alanlarda kullanışlıdır.
@@ -245,6 +266,7 @@ FB.datePicker()
 
 - `toggleMask(boolean)` — göster/gizle göz toggle'ı (varsayılan `true`).
 - `feedback(boolean)` — PrimeVue `<Password>` güç göstergesine opt-in. Çağrılmadığında alan, daha hafif `<InputText>` + custom göz toggle yoluna düşer; böylece `InputGroup` içinde birebir aynı görünür. Varsayılan `false`.
+- `strengthMeter(boolean)` — input'un altında dört parçalı bir çubuk, güç etiketi ve canlı karakter sayısı gösterir. Yalnızca varsayılan input'ta çalışır; kendi göstergesi olan `feedback()` ile birlikte kullanılırsa yok sayılır. Kullanıcıya ipucudur, doğrulama kuralı değildir. Varsayılan `false`.
 - `generator(options?)` — input'un yanına crypto-safe generate butonu ekleyen opt-in metodu. Tüm seçenekler opsiyonel:
 
     ```ts
@@ -268,6 +290,9 @@ FB.password().key('password');
 
 // Üretici butonlu parola alanı
 FB.password().key('password').generator();
+
+// Input'un altında satır içi güç göstergesi
+FB.password().key('password').strengthMeter();
 
 // Güç göstergeli varyant (PrimeVue <Password>'a düşer)
 FB.password().key('password').feedback();
@@ -553,6 +578,8 @@ FB.form()
 - `.iconPosition('left' | 'right')` — ikon konumu (varsayılan `'left'`).
 - `.cols(number)` — section içindeki alanlar için grid sütun sayısı (1–12). Belirtilmezse parent form'un `cols` değerini devralır.
 - `.isCard(boolean)` — `false` olduğunda section card kabuğu olmadan render edilir (arka plan, gölge veya kenarlık yok). Varsayılan `true` (card görünür).
+- `.aside(boolean)` — ayar sayfası tarzı iki sütunlu düzen: başlık ve alt başlık solda sabit bir sütunda, alanlar sağda. Section card'sız render edilir.
+- `.asideWidth(width)` — soldaki sütunun genişliği, herhangi bir CSS uzunluğu (varsayılan `'14rem'`).
 - `.addFields(...fields)` — iç içe field tanımları. Yalnızca tek seviye iç içe geçme desteklenir.
 
 **Notlar:**
@@ -588,6 +615,30 @@ Section slot scope'una `{ values }` geçilir — mevcut form değerlerinin reakt
 
 Görsel olarak caption bloğu (title + subtitle) form içeriğinden alt çizgi ile ayrılır (`--p-surface-200` light / `--p-surface-700` dark tema değişkenleri) — böylece başlık, slot içeriği ve alt başlık form alanlarının üzerinde bütünleşik tek bir başlık bloğu olarak okunur.
 
+## Slot Alanları
+
+`FB.slot()`, formda kendi işaretlemeniz için yer açar. Slot adı alanın `key` değeridir; `slotName(name)` başka bir ad verir.
+
+```ts
+FB.slot().key('address_map').slotName('map');
+```
+
+```vue
+<SkForm :config="formConfig">
+  <template #map>
+    <AddressMap />
+  </template>
+</SkForm>
+```
+
+## Toggle Button Metinleri ve İkonları
+
+`FB.toggleButton()`, `onLabel()` ve `offLabel()` ile metin verene kadar `Yes` / `No` gösterir. Metinler verildiği gibi gösterilir; çeviriyi siz yapın. `onIcon()` ve `offIcon()` her durum için bir ikon sınıfı ekler.
+
+```ts
+FB.toggleButton().key('is_public').onLabel(trans('post.public')).offLabel(trans('post.private')).onIcon('pi pi-eye').offIcon('pi pi-eye-slash');
+```
+
 ## Select Benzeri Alanlarda Veri Kaynakları
 
 Select alanları seçenekleri şu kaynaklardan alabilir:
@@ -596,6 +647,8 @@ Select alanları seçenekleri şu kaynaklardan alabilir:
 - `definitionOptions('userStatus')` ile giriş gerektiren `/definitions` kayıtları
 - `optionsUrl(...)` ile tamamı bir kerede yüklenen uzak veri
 - `remoteSearch(...)` ile büyük tablolarda, kullanıcı yazdıkça sunucuda arama
+
+İki görünüm seçeneği: `showClear()`, `select` ve `multiselect` alanlarına temizleme düğmesi ekler; `radioLayout('vertical')`, `radio` ve `checkboxGroup` seçeneklerini alt alta dizer (varsayılan yan yana).
 
 `enumOptions(...)` geriye dönük uyumluluk için hâlâ duran, ancak yeni kodda tercih edilmemesi gereken deprecated bir alias'tır.
 

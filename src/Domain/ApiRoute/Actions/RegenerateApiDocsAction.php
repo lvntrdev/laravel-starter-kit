@@ -30,7 +30,7 @@ use Lvntr\StarterKit\StarterKitServiceProvider;
  * compare against. Writing there would mean an admin pressing "Regenerate
  * Docs" after an endpoint was removed silently rewrites the CI baseline, and
  * the next check no longer sees the breaking change. Nothing in the kit reads
- * this artifact: the panel generates live, so it exists for external consumers
+ * this artifact: the panel generates live or reads its own `api-dock:cache` file, so it exists for external consumers
  * only.
  */
 class RegenerateApiDocsAction extends BaseAction

@@ -66,8 +66,10 @@ Setting `auth.password_expiry_days` to a value greater than `0` enables the `Ens
 ## Runtime Rules
 
 - inactive users cannot start a web session; the Fortify login pipeline blocks accounts whose status is not `active`
-- login is rate-limited by IP and by email/IP combinations when `auth.login_throttle = '1'` (the default, strict limiter); setting it to `'0'` in Settings → Security swaps in a more generous `login-relaxed` floor instead of removing the limiter entirely — no admin setting can leave web login unthrottled. The API auth routes carry their own hardcoded `throttle:5,1` middleware, unaffected by this setting.
-- the two-factor challenge flow has its own limiter
+- login is rate-limited when `auth.login_throttle = '1'` (the default, strict limiter): per minute 10 attempts per IP, 5 per account and IP, and 3 per account. Setting it to `'0'` in Settings → Security swaps in the more generous `login-relaxed` limiter (30 per minute per IP) instead of removing the limit: no admin setting can leave web login unthrottled
+- the API auth routes have their own fixed limits, unaffected by this setting: login allows 5 per minute per IP and 3 per account, register and the two-factor challenge 5 per minute
+- the two-factor challenge on the web has its own limiter: 5 per minute per pending login
+- the routes that send mail on request (registration, forgot password, resending the verification mail) share an hourly limit per IP: one fifth of the hourly send limit in Settings → Mail, at least 1 and at most 10. There is no such limit while no send limit is set, and registration counts only while email verification is on. The limiter is `mail-trigger` in your `app/Providers/FortifyServiceProvider.php`
 - the two-factor challenge is **single-use** — any wrong code, empty submit, or invalid recovery code immediately invalidates the challenge id; the client must re-login to obtain a fresh one. A password change ends it too, on the web and in the API
 - the forgot-password POST route receives Turnstile middleware dynamically when the route is matched
 - **self-delete is blocked on the API.** `UserPolicy::delete` returns `false` when actor === target, so `DELETE /api/v1/users/{self}` returns 403 even for users holding `users.delete`. The only supported self-removal flow is the password-confirmed Fortify path in the Profile UI.
@@ -129,16 +131,17 @@ The login-time check above cannot reach a session that is *already open* — an 
 
 **It is deliberately fail-open.** It ships into apps whose `users.status` column the kit does not control, and a mass lockout is far worse than one extra request served to an account disabled a second ago. The request passes through whenever: no listed guard has a user; a listed guard is not declared under `auth.guards` or throws while resolving; the model carries no `status` attribute; `status` is null, a bool, or anything that does not normalise to a string; or the normalised value is simply **not** on the deny-list — unknown strings included. The middleware never infers "not active, therefore blocked"; it can only block a status that was explicitly listed.
 
-**`RevokeUserAccessAction`.** The middleware only acts on requests that pass through the `web`/`api` groups. When a user's normalised status *transitions into* a denied value, this action additionally revokes Passport access **and** refresh tokens, unredeemed authorization/device codes (which could otherwise still be exchanged for a fresh access token), and the user's database session rows. It fires on a real transition only — editing the name of a user who has been inactive for a year revokes nothing — and never throws into the caller, because the status write has already committed.
+**`RevokeUserAccessAction`.** The middleware only acts on requests that pass through the `web`/`api` groups. When a user's normalised status *transitions into* a denied value, this action additionally revokes Passport access **and** refresh tokens, unredeemed authorization/device codes (which could otherwise still be exchanged for a fresh access token), and the user's database session rows. It fires on a real transition only — editing the name of a user who has been inactive for a year revokes nothing — and never throws into the caller, because the status write has already committed. A password change, a password reset and deleting the user revoke the same access; see [Signing out other sessions](#signing-out-other-sessions).
 
 **Configuration** — `config/starter-kit.php`, `security` block:
 
 | Key | Default | What it does |
 |---|---|---|
-| `security.enforce_active_status` | `true` | Kill switch. `false` short-circuits the middleware **and** the token revocation. |
+| `security.enforce_active_status` | `true` | Kill switch. `false` short-circuits the middleware **and** the token revocation on a status change. A password change, a reset or a deletion still revokes access. |
 | `security.active_status_denied` | `['inactive', 'banned']` | The only statuses that terminate a session. Limited on purpose to the two non-active values the shipped `userStatus` definition produces. |
 | `security.active_status_guards` | `['web', 'api']` | Guards inspected on each request. |
-| `security.csp_extra_origins` | `[]` | Extra origins appended to the kit's Content-Security-Policy header. |
+| `security.csp_extra_origins` | `[]` | Extra origins allowed for images, media and connections in the kit's Content-Security-Policy header. Write full origins (`https://cdn.example.com`, `wss://…`). Your storage disks and the Reverb socket are added for you. |
+| `security.csp_nonce` | `false`; `sk:install` writes `STARTER_KIT_CSP_NONCE=true` to the `.env` of a new project | Inline scripts run only with the nonce of the current request, instead of `'unsafe-inline'`. Add `nonce="{{ Vite::cspNonce() }}"` to every inline `<script>` in your own Blade files, or the browser blocks it. Before turning it on in an older project, check that the theme script in your `resources/views/app.blade.php` has it too. The header is not sent in the `local` environment, so test it elsewhere. |
 
 > `mergeConfigFrom` merges **top-level** keys only. A `config/starter-kit.php` published before this release has no `security` key at all and inherits the vendor block whole; a file carrying a *partial* `security` array replaces the vendor one for every nested key it omits. The middleware therefore falls back to class constants (`EnsureUserIsActive::ENFORCE_DEFAULT` / `::DENIED_DEFAULT` / `::GUARDS_DEFAULT`) that reproduce the shipped literals exactly, so both populations resolve the same values.
 

@@ -45,6 +45,16 @@ Sayfanın üst kısmındaki aksiyonlar:
 - **Regenerate Docs**: api-dock OpenAPI dokümanını yeniden üretir ve `config('api-dock.ai.export_path')` altındaki `admin/` alt dizinine yazar — varsayılan olarak `storage/api-dock/admin/openapi.json`. Export köküne bilerek yazmaz: o yol aynı zamanda `api-dock:diff` / `api-dock:sync --check` komutlarının kıyasladığı varsayılan `api-dock.snapshot.path`'tir; panelden üzerine yazmak CI referansını sessizce güncellerdi.
 - **Open API Docs**: api-dock panelini yeni sekmede açar. URL sunucu tarafında `api-dock.docs` isimli route'undan çözülür, böylece özelleştirilmiş `api-dock.route_prefix` de çalışır; api-dock yoksa veya kapalıysa buton hiç render edilmez.
 
+## API Dokümantasyon Paneli
+
+`lvntr/api-dock` 1.x, panelin script, stil ve font dosyalarını paketin içinden sunar; yayınlanacak veya güncelleme sonrası yenilenecek dosya yoktur. (0.0.x bunları hâlâ `public/vendor/api-dock` klasöründen yükler; sürümü `composer show lvntr/api-dock` ile görün.) `STARTER_KIT_CSP_NONCE` açıkken kit, nonce değerini panele iletir.
+
+- **Önbellek.** `php artisan optimize` ve `php artisan api-dock:cache`, üretilen dokümanı `bootstrap/cache/api-dock.json` dosyasına yazar; panel bundan sonra bu dosyayı okur. Değişen bir route dosyayı kendiliğinden geçersiz kılar. Değişen açıklama, attribute veya doğrulama kuralı kılmaz: komutu yeniden çalıştırın; `optimize` çağıran bir deploy bunu zaten yapar. `api-dock:clear` ve `optimize:clear` dosyayı siler. Artisan komutları her zaman canlı kodu okur.
+- **Birden çok API.** Scramble API'lerinizi `config/api-dock.php` içindeki `apis` anahtarına yazın, örneğin `['default' => 'API v1', 'v2' => 'API v2']`; panel bir seçici gösterir. Boşsa yalnızca `scramble_api` gösterilir.
+- **Snapshot'tan bu yana değişenler.** Panel, geçerli dokümanı `api-dock:sync` komutunun `api-dock.snapshot.path` konumuna kaydettiği dokümanla karşılaştırır.
+
+`resources/views/vendor/api-dock` görünümünü 1.0'dan önce yayınlamış bir uygulama eski görünümle ve onun kopyalanmış dosyalarıyla çalışmaya devam eder. Yenisiyle değiştirmek için `php artisan vendor:publish --tag=api-dock-views --force` çalıştırın (görünümdeki değişiklikleriniz kaybolur); görünümü hiç değiştirmediyseniz yayınlanmış kopyayı silmeniz yeterlidir.
+
 ## Backend Yapısı
 
 - Controller: `app/Http/Controllers/Admin/ApiRouteController.php` (uygulamanıza scaffold edilir)

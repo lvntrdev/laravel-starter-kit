@@ -2,6 +2,8 @@
 
 The starter kit exposes a versioned JSON API under `/api/v1`. For a browsable, always-current view of that contract, use the api-dock panel at `/api-dock` (gated by the seeded `api-docs.read` permission) rather than reading route files by hand.
 
+The panel comes from the `lvntr/api-dock` package; from version 1.0 it needs no files under `public/`. See [API Routes](api-routes.md#api-documentation-panel) for caching and several APIs, and [AI Metadata](api-ai-metadata.md) for the exports.
+
 ## Response Standard
 
 All API responses use the shared envelope:
@@ -29,7 +31,7 @@ Do not use raw `response()->json()` for normal package-style endpoints.
 
 All API routes live under `/api/v1` with a global `throttle:api` middleware applied. Route files in `routes/api/` are loaded automatically and fall into three tiers:
 
-**Public** (`routes/api/public-api.php`) — no authentication required. Register, login, and API two-factor challenge each carry an additional `throttle:5,1` (5 requests per minute).
+**Public** (`routes/api/public-api.php`) — no authentication required. Register and the API two-factor challenge carry an additional `throttle:5,1` (5 requests per minute). Login has its own `throttle:api-login` limit: 5 per minute per IP and 3 per account.
 
 **Auth-only** (`auth-route.php`, `service-route.php`) — wrapped with `auth:api`. No permission check.
 

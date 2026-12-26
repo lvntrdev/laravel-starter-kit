@@ -48,7 +48,14 @@ From the repo root:
 E2E_BASE_URL="$(bash scripts/bootstrap-fixture-app.sh)" && export E2E_BASE_URL && npm run test:e2e
 ```
 
-`scripts/bootstrap-fixture-app.sh` provisions a throwaway Laravel skeleton, requires this checkout into it as a Composer path repository, runs the package installer non-interactively, migrates a scratch SQLite database, seeds the E2E admin users and switches two-factor authentication on (fresh installs ship with it off) and the strict login limit off (the specs sign in with one account more than three times a minute), builds frontend assets, and starts a dev server and a queue worker (the webhook, backup and failed job specs need them, and private webhook addresses are allowed there). It prints the fixture app's base URL, which `npm run test:e2e` (Playwright, `tests/e2e/`) reads via `E2E_BASE_URL`.
+`scripts/bootstrap-fixture-app.sh` does the following, in order:
+
+- creates a throwaway Laravel skeleton and requires this checkout into it as a Composer path repository;
+- runs the package installer non-interactively, migrates a scratch SQLite database and seeds the E2E admin users;
+- switches two-factor authentication on (fresh installs ship with it off) and the strict login limit off (the specs sign in with one account more than three times a minute);
+- builds the frontend assets and starts a dev server and a queue worker. The webhook, backup and failed job specs need the worker, and private webhook addresses are allowed there.
+
+It prints the fixture app's base URL, which `npm run test:e2e` (Playwright, `tests/e2e/`) reads via `E2E_BASE_URL`.
 
 The backup spec needs the `sqlite3` and `unzip` command-line tools. The bootstrap script stops early when `sqlite3` is missing; it does not check for `unzip`.
 

@@ -79,7 +79,7 @@ Temel yetenekler:
 - `savedViews(enabled = true | { server: key })` — kayıtlı görünümler menüsünü gösterir (varsayılan: kapalı); `server` görünümleri hesapta saklar — bkz. [Kayıtlı Görünümler](#kayıtlı-görünümler)
 - `exportable(url | null, { queue? })` — toolbar CSV dışa aktarma butonu (varsayılan: kapalı) — bkz. [Dışa Aktarma (CSV)](#dışa-aktarma-csv)
 - `importable(key | null)` — toolbar CSV içe aktarma butonu (varsayılan: kapalı) — aşağıdaki İçe Aktarma (CSV) bölümüne bakın
-- `syncUrl(enabled = true)`: sayfa, arama, sıralama ve filtreleri sayfa URL'sinde tutar (varsayılan: `true`); bkz. [İki tablo ve template ref](#iki-tablo-ve-template-ref)
+- `syncUrl(enabled = true)`: sayfa, arama, sıralama ve filtreleri sayfa URL'sinde tutar (varsayılan: `true`); bkz. [İki tablo ve template ref](#aynı-sayfada-iki-tablo-ve-template-ref)
 - `perPage(count)`
 - `idColumn(config | false)`
 - `addColumns(...columns)`
@@ -89,7 +89,7 @@ Temel yetenekler:
 - `menuButton(config)`
 - `create(config)`
 
-### İki tablo ve template ref
+### Aynı sayfada iki tablo ve template ref
 
 Bir sayfada URL'yi yalnızca bir tablo kullanabilir. Diğer tablolara `DB.table().syncUrl(false)` verin, yoksa birbirlerinin sayfasını ve aramasını okurlar. Durumları sayfa yenilendiğinde yine korunur.
 
@@ -283,6 +283,8 @@ DB.column<Product>()
 
 `inline()` filtreler doğrudan toolbar'da görünür; `panel` filtreler (varsayılan) funnel butonunun arkasındaki popover'da yer alır. Funnel butonu ve popover **yalnızca en az bir `panel` filtre varsa** görünür — tüm filtreler `inline()` ise funnel/popover tamamen gizlenir ve inline filtreler popover içinde tekrarlanmaz.
 
+`date` filtresi `filter[{key}]` değerini `YYYY-MM-DD` olarak gönderir. `daterange` filtresi aynı biçimde `filter[{key}_from]` ve `filter[{key}_to]` gönderir. Sunucuda ikisini `->filterable([...DatatableQueryBuilder::dateRangeFilters('created_at')])` ile ekleyin; iki gün de aralığa dahildir ve kullanıcının gösterim saat dilimine göre hesaplanır.
+
 Serbest metin arama, ayrı bir text filter type yerine tablo seviyesindeki `searchable(true)` arama kutusu ile yönetilir.
 
 ## Satır Aksiyonları
@@ -302,6 +304,7 @@ Satırın içinde doğrudan görünen butonlar için `DB.action()` kullanılır.
 - `label`
 - `tooltip`
 - `visible(fn)`
+- `disabled(fn)`: aksiyonu gösterir ama çalıştırmaz
 - `handle(fn)`
 
 Butonun erişilebilir adı `label` değeridir; etiket yoksa `tooltip` kullanılır. Yalnızca ikonlu her aksiyona bir `tooltip` verin. Üç nokta butonunun adı `sk-datatable.row_actions` metnidir.
@@ -314,6 +317,7 @@ Butonun erişilebilir adı `label` değeridir; etiket yoksa `tooltip` kullanıl�
 - `icon`
 - `separator`
 - `visible(fn)`
+- `disabled(fn)`: aksiyonu gösterir ama çalıştırmaz
 - `handle(fn)`
 
 ## Toplu Aksiyonlar (Bulk Actions)
@@ -372,92 +376,69 @@ Seçim, sayfa değişikliklerinde korunur. Backend yanıt verdikten sonra `onSuc
 
 ### Backend
 
-`BulkAction` interface'ini implemente edin:
+`App\Http\Contracts\BulkAction` interface'ini implemente edin:
 
 ```php
 interface BulkAction
 {
-    public function handle(Collection $models, array $meta): BulkActionResult;
+    public function getKey(): string;
+
+    public function authorize(Authenticatable $user, Collection $items): Collection;
+
+    public function handle(Collection $items): array;
 }
 ```
 
-`BulkActionDispatcher`, `action` anahtarından doğru action sınıfını çözer; `ids` doluysa belirtilen model kümesini, `select_all_filtered` `true` ise tüm filtrelenmiş kümeyi aktarır.
+- `getKey()`: tablonun gönderdiği `action` anahtarı.
+- `authorize()`: yalnız kullanıcının işlem yapabileceği satırları döndürür. Kalanlar atlanmış sayılır.
+- `handle()`: `['processed' => int, 'failed' => [['id' => ..., 'reason' => ...]]]` döndürür.
+
+Silme aksiyonu için `App\Http\BulkActions\BulkDeleteAction` sınıfını genişletin. Anahtarı `delete`'tir ve `handle()` metodu her satır için bir kez `deleteItem()` çağırır; hata veren satır `failed` listesine girer, diğerleri yine silinir. **`authorize()` varsayılan olarak bütün satırlara izin verir, bu yüzden onu override edin.**
+
+Satırları controller'ınız bulur: `ids` listesinden ya da `select_all_filtered` `true` ise `filter_snapshot`'tan. Ardından `BulkActionDispatcher` önce `authorize()`'ı, sonra veritabanı transaction'ı içinde `handle()`'ı çalıştırır.
 
 ### Select-all-filtered fail-closed sözleşmesi
 
 Bir query sınıfı sayfalar-arası seçimi uyguladığında (ör. `UserBulkSelectionQuery`), datatable'ın kendi filtre koşullarını — gönderilen Users tablosu için bunlar `status`, `role`, `search`, `created_at_from`, `created_at_to` — `BulkFilterSnapshot::normalize()` üzerinden yeniden uygular. İstemcinin `filter_snapshot`'ında bulunan başka herhangi bir **aktif** `filter[...]` anahtarı sessizce düşürülmez; 422 (`sk-bulk.unknown_filters`) ile reddedilir, çünkü düşürmek kullanıcının gördüğü ve filtrelediği kümeden daha geniş bir küme çözer. Yalnızca `null` değer ya da boş dizi pasif sayılır — Spatie'nin `AllowedFilter`'ının kendisinin atladığı iki şekil. Boş ya da yalnızca boşluktan oluşan bir string aktif bir değerdir ve olduğu gibi (trim edilmeden) geçirilir; tablonun kendi koşuluyla uygulanır: `status` gibi bir exact filtre tablonun gösterdiği aynı boş kümeyi verir, `search` ve tarih sınırları ise tablonun yaptığı gibi onu yok sayar — böylece boş bir değer toplu kümeyi asla genişletemez; desteklenmeyen bir anahtardaki boş değer de diğer aktif değerler gibi reddedilir. Literal bir `true` / `false` string'i uygulanmadan önce boolean'a çevrilir — Spatie'nin `QueryBuilderRequest`'inin tablo için yaptığı aynı dönüşüm — böylece iki taraf da birebir aynı PHP değerini bağlar (örneğin tablonun `search` callback'i `true` alır ve "true" kelimesini değil `1`'i arar); kelime-arama koşulunun kendisi de tablonun `search` filtresi ile toplu sorguların ortak kullandığı `DatatableQueryBuilder::applySearchWords()`'tür. `ids` sayısal dönüşüm yapılmadan opak string olarak gönderilir ve doğrulanır (`string|min:1|max:64`), böylece UUID/ULID birincil anahtarlar değişmeden geçer.
 
-`BulkActionResult` şu alanları taşır:
+Controller aksiyonu kaydeder, çalıştırır ve JSON değil Inertia flash yanıtı döner:
 
 ```php
-new BulkActionResult(
-    processed: 12,
-    skipped: 1,
-    failed: 0,
-    message: '12 kullanıcı silindi.',
-);
+$dispatcher = new BulkActionDispatcher;
+$dispatcher->register($bulkDelete);
+
+$result = $dispatcher->dispatch($request->user(), $request->validated('action'), $items);
+// ['processed' => 12, 'skipped' => 1, 'failed' => [], 'message' => '...']
+
+return back()->with('success', $result['message']);
 ```
 
-Controller, JSON response değil Inertia flash response döner:
-
-```php
-return back()->with('success', $result->message);
-// veya
-return back()->with('error', $result->message);
-```
+`dispatch()` kayıtlı olmayan bir anahtarda hata fırlatır, bu yüzden önce `$dispatcher->has($key)` ile kontrol edin. Kitin controller'ı bilinmeyen anahtara `error` flash'ı ile yanıt verir. Filtrelenmiş küme 5.000 satır sınırına (`UserBulkSelectionQuery::MAX_ITEMS`) ulaştığında ayrıca bir `warning` flash'ı ekler, çünkü sonraki satırlara dokunulmaz.
 
 ### Stub Örnekleri
 
-**BulkDeleteUserAction** — aktif kullanıcının rank'ına eşit veya üstündeki kullanıcıları atlar:
+**BulkDeleteUserAction**, kullanıcının kendi hesabını ve policy'nin silmesine izin vermediği kullanıcıları atlar:
 
 ```php
-final class BulkDeleteUserAction implements BulkAction
+class BulkDeleteUserAction extends BulkDeleteAction
 {
-    public function __construct(private readonly User $actor) {}
-
-    public function handle(Collection $models, array $meta): BulkActionResult
+    public function authorize(Authenticatable $user, Collection $items): Collection
     {
-        $processed = 0;
-        $skipped   = 0;
+        $items->loadMissing(['roles.permissions', 'permissions']);
 
-        foreach ($models as $user) {
-            if ($user->rank >= $this->actor->rank) {
-                $skipped++;
-                continue;
-            }
-            $user->delete();
-            $processed++;
-        }
+        return $items->filter(
+            fn (User $target): bool => ! $user->is($target) && $user->can('delete', $target),
+        )->values();
+    }
 
-        return new BulkActionResult($processed, $skipped, 0);
+    protected function deleteItem(Model $model): void
+    {
+        app(DeleteUserAction::class)->execute($model, ($id = Auth::id()) === null ? null : (string) $id);
     }
 }
 ```
 
-**BulkDeleteRoleAction** — sistem rollerini silme işlemine karşı korur:
-
-```php
-final class BulkDeleteRoleAction implements BulkAction
-{
-    public function handle(Collection $models, array $meta): BulkActionResult
-    {
-        $systemRoles = config('permission-resources.system_roles', []);
-        $processed   = 0;
-        $skipped     = 0;
-
-        foreach ($models as $role) {
-            if (in_array($role->name, $systemRoles, true)) {
-                $skipped++;
-                continue;
-            }
-            $role->delete();
-            $processed++;
-        }
-
-        return new BulkActionResult($processed, $skipped, 0);
-    }
-}
-```
+**BulkDeleteRoleAction** aynı şekilde çalışır. `roles.delete` ister; sistem rollerini, kullanıcının seviyesindeki ve üstündeki rolleri ve kullanıcıda olmayan bir izni taşıyan rolleri atlar.
 
 ## Özel Hücre Slot'ları
 
@@ -593,8 +574,11 @@ escape'lenerek literal olarak aranır.
 
 Çağıran tarafın `perPage()` kullanmadığı ve `?per_page=` parametresinin
 bulunmadığı durumda varsayılan sayfa büyüklüğü
-`config('starter-kit.datatable.default_per_page')` üzerinden okunur ve
-tanımlı değilse `10`'a düşer.
+`config('starter-kit.datatable.default_per_page')` (veya
+`STARTER_KIT_DATATABLE_PER_PAGE` env var'ı) üzerinden okunur ve tanımlı
+değilse `10`'a düşer. `SkDatatable` her zaman `per_page` gönderir; bu yüzden
+değer yalnız API istemcileri gibi diğer çağıranları etkiler. Bir tablonun ilk
+sayfa büyüklüğünü `DB.table().perPage(20)` ile belirleyin.
 
 `?per_page=` değerinin üst sınırı `config('starter-kit.datatable.max_per_page')`
 (veya `STARTER_KIT_DATATABLE_MAX_PER_PAGE` env var'ı) ile belirlenir; bu
@@ -646,7 +630,7 @@ DB.table<Product>()
 - Sütun `'definition' => '<key>'` taşıyabilir (ör. `['key' => 'status', 'definition' => 'userStatus']`); ham değer yerine definition etiketi yazılır.
 - Listeler `, ` ile birleştirilir; nesne listesi için `roles.*.name` gibi joker anahtar kullanın. Boolean değerler `1`/`0` olur.
 - Tarihler görüntüleme saat diliminde (`resolve_display_timezone()`) `Y-m-d H:i:s` yazılır; dosya adındaki zaman damgası da öyle.
-- Formül enjeksiyonu koruması: `=`, `+`, `-`, `@`, tab veya satır başı ile başlayan metin hücresinin başına `'` eklenir. Düz sayılar (`-5`) değişmez.
+- Formül enjeksiyonu koruması: `=`, `+`, `-`, `@`, tab, satır başı (`\r`) veya satır sonu (`\n`) ile başlayan metin hücresinin başına `'` eklenir. Düz sayılar (`-5`) değişmez.
 - Her dışa aktarma, indirme başlamadan önce `audit` activity-log kaydı yazar (event `export`, açıklama `datatable.export`; kaynak, satır sayısı, filtreler, sütunlar).
 
 Başarısız bir doğrudan dışa aktarma (403 veya satır limitini aşan 422) indirme düz bir navigasyon olduğu için tarayıcı sekmesinde JSON hata sayfası olarak açılır.
@@ -805,9 +789,13 @@ Büyük modüllerde datatable mantığını `app/Domain/*/Queries/*DatatableQuer
     "current_page": 1,
     "last_page": 1,
     "from": null,
-    "to": null
+    "to": null,
+    "export_max_rows": 10000,
+    "export_queued_max_rows": 100000
 }
 ```
+
+`export_max_rows` ve `export_queued_max_rows`, [dışa aktarma](#dışa-aktarma-csv) sınırlarıdır. Bunları `DatatableQueryBuilder::response()` ekler; kendiniz kurduğunuz payload'da olmayabilirler.
 
 Backend `columns()` tanımladığında payload ek olarak bir `columns` dizisi taşır (`[{ "key": "email", "visible": false, ... }]`).
 

@@ -149,6 +149,22 @@ Webhooks, backups, failed jobs, maintenance mode, notifications, record search, 
 - security headers middleware
 - definitions system
 
+### Global Helpers
+
+The package loads these functions. If your app has its own `app/Helpers/sk-helpers.php`, that copy is loaded first and wins.
+
+| Helper | Returns |
+| --- | --- |
+| `to_api($data, $message, $status)` | The standard API envelope; paginators and resource collections are recognized (see [API](./api.md)) |
+| `definition($key, $value)` | One definition record as an object, or `null` (see [Definitions](./definitions.md)) |
+| `definitionLabel($key, $value)` | The label of that record in the current language, or `null` |
+| `format_date($value, $type, $timezone)` | A date as display text (see [Timezones](./timezone.md#backend-date-helpers)) |
+| `to_api_date($value)` | A date as ISO-8601 with an offset |
+| `resolve_display_timezone($user)` | The timezone dates are shown in: user, site, app, then `UTC` |
+| `format_money($amount, $currency)` | `₺1.234,50`; the currency defaults to the one in General settings. The separators are always `.` and `,`. `null` for `null` or an empty string |
+| `sk_locale_keys()` | Codes of the active languages, such as `['en', 'tr']` |
+| `sk_default_locale()` | The default language while it is active, otherwise the first active one |
+
 ### Global Overlays in AdminLayout
 
 `AdminLayout.vue` renders the shared overlays once:

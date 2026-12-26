@@ -197,6 +197,27 @@ FB.inputMask().key('phone').label('Phone').mask('(999) 999-9999').icon('mdi mdi-
 - `FB.password().feedback()` renders via PrimeVue `<Password>` (strength meter path). The `.icon()` method has no effect on that path. When `feedback` is disabled (default custom path), `.icon()` works normally.
 - `.icon()` is **not supported** on `select`, `multiselect`, `textarea`, `editor`, `file-upload`, `color-selector`, or `date-picker` (which has its own `showIcon` mechanism). Use `.labelIcon()` on those types, or customize via `componentProps`.
 
+## InputNumber and InputOtp Field API
+
+`FB.inputNumber()`:
+
+- `min(number)` / `max(number)` / `step(number)`
+- `prefix(string)` / `suffix(string)`: text shown inside the value, such as `%`.
+- `showButtons(boolean)`: up and down buttons. The call without an argument turns them on.
+- `fractionDigits(min, max)`: the number of decimals.
+- `useGrouping(boolean)`: thousands separators. On unless you pass `false`, which suits years and codes.
+
+```ts
+FB.inputNumber().key('tax_rate').min(0).max(100).fractionDigits(0, 2).suffix('%').showButtons();
+FB.inputNumber().key('founded_in').useGrouping(false);
+```
+
+`FB.inputOtp()` takes `length(number)`, `mask(boolean)` and `integerOnly(boolean)`. The last one accepts digits only.
+
+```ts
+FB.inputOtp().key('code').length(6).integerOnly();
+```
+
 ## InputMask Field API
 
 `FB.inputMask()` is useful for values such as phone numbers, identity numbers, and formatted dates.
@@ -247,6 +268,7 @@ FB.datePicker()
 
 - `toggleMask(boolean)` — show a show/hide eye toggle (default `true`).
 - `feedback(boolean)` — opt in to the PrimeVue `<Password>` strength meter. When omitted, the field falls back to the lighter `<InputText>` + custom eye toggle path so it renders identically inside `InputGroup` containers. Default `false`.
+- `strengthMeter(boolean)` — show a four-segment bar, a strength label and a live character count below the input. It works on the default input only and is ignored together with `feedback()`, which has its own meter. It is a hint for the user, not a validation rule. Default `false`.
 - `generator(options?)` — opt in to a crypto-safe generate button placed next to the input. Options are optional:
 
     ```ts
@@ -270,6 +292,9 @@ FB.password().key('password');
 
 // Password with generator button
 FB.password().key('password').generator();
+
+// Inline strength meter below the input
+FB.password().key('password').strengthMeter();
 
 // Strength meter variant (falls back to PrimeVue <Password>)
 FB.password().key('password').feedback();
@@ -556,6 +581,8 @@ FB.form()
 - `.iconPosition('left' | 'right')` — icon placement (default `'left'`).
 - `.cols(number)` — grid columns for fields inside this section (1–12). Inherits the parent form's `cols` when omitted.
 - `.isCard(boolean)` — when `false`, the section renders without a card shell (no background, shadow, or border). Defaults to `true` (card visible).
+- `.aside(boolean)` — two-column layout for settings-style pages: title and subtitle in a fixed column on the left, the fields on the right. The section renders without a card.
+- `.asideWidth(width)` — width of that left column, any CSS length (default `'14rem'`).
 - `.addFields(...fields)` — nested field definitions. Only one level of nesting is supported.
 
 **Notes:**
@@ -591,6 +618,30 @@ The section slot scope exposes `{ values }` — a reactive snapshot of the curre
 
 Visually, the caption block (title + subtitle) is separated from the form content with a bottom border (themed via `--p-surface-200` light / `--p-surface-700` dark) so the title, the slot content, and the subtitle read as one cohesive header above the form fields.
 
+## Slot Fields
+
+`FB.slot()` leaves a place in the form for your own markup. The slot name is the field's `key`; `slotName(name)` sets another one.
+
+```ts
+FB.slot().key('address_map').slotName('map');
+```
+
+```vue
+<SkForm :config="formConfig">
+  <template #map>
+    <AddressMap />
+  </template>
+</SkForm>
+```
+
+## Toggle Button Texts and Icons
+
+`FB.toggleButton()` shows `Yes` / `No` until you set its texts with `onLabel()` and `offLabel()`. They are shown as given, so translate them yourself. `onIcon()` and `offIcon()` add an icon class for each state.
+
+```ts
+FB.toggleButton().key('is_public').onLabel(trans('post.public')).offLabel(trans('post.private')).onIcon('pi pi-eye').offIcon('pi pi-eye-slash');
+```
+
 ## Data Sources for Select-Like Fields
 
 Select fields can get options from:
@@ -599,6 +650,8 @@ Select fields can get options from:
 - `definitionOptions('userStatus')` for authenticated `/definitions` records
 - `optionsUrl(...)` for remote dynamic options, loaded whole
 - `remoteSearch(...)` for large tables, searched on the server while the user types
+
+Two display options: `showClear()` adds a clear button to `select` and `multiselect`, and `radioLayout('vertical')` stacks the options of `radio` and `checkboxGroup` (side by side by default).
 
 `enumOptions(...)` is still available as a deprecated alias for backwards compatibility, but new code should prefer `definitionOptions(...)`.
 

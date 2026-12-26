@@ -45,6 +45,16 @@ Page actions:
 - **Regenerate Docs**: rebuilds the api-dock OpenAPI document and writes it to an `admin/` subdirectory of `config('api-dock.ai.export_path')` — `storage/api-dock/admin/openapi.json` by default. It deliberately does not write to the export root, because that path is also the default `api-dock.snapshot.path` that `api-dock:diff` / `api-dock:sync --check` compare against; overwriting it from the panel would silently rewrite the CI baseline.
 - **Open API Docs**: opens the api-dock panel in a new tab. The URL is resolved server-side from the `api-dock.docs` named route, so a custom `api-dock.route_prefix` is honoured; when api-dock is absent or disabled the button is not rendered.
 
+## API Documentation Panel
+
+`lvntr/api-dock` 1.x serves the panel's scripts, styles and fonts from the package itself, so there is nothing to publish and nothing to refresh after an update. (0.0.x still loads them from `public/vendor/api-dock`; check with `composer show lvntr/api-dock`.) With `STARTER_KIT_CSP_NONCE` on, the kit passes its nonce to the panel.
+
+- **Cache.** `php artisan optimize` and `php artisan api-dock:cache` write the generated document to `bootstrap/cache/api-dock.json`, and the panel then reads that file. A changed route makes it invalid on its own. A changed description, attribute or validation rule does not: run the command again, which a deploy that calls `optimize` already does. `api-dock:clear` and `optimize:clear` remove it. The Artisan commands always read the live code.
+- **Several APIs.** List your Scramble APIs under `apis` in `config/api-dock.php`, such as `['default' => 'API v1', 'v2' => 'API v2']`, and the panel shows a switcher. Empty means only `scramble_api`.
+- **Changes since the snapshot.** The panel compares the current document with the one stored at `api-dock.snapshot.path` by `api-dock:sync`.
+
+An app that published `resources/views/vendor/api-dock` before 1.0 keeps that old view and its copied files. Run `php artisan vendor:publish --tag=api-dock-views --force` to replace it with the new one (your changes to the view are lost), or delete the published view if you never changed it.
+
 ## Backend Structure
 
 - Controller: `app/Http/Controllers/Admin/ApiRouteController.php` (scaffolded into your app)

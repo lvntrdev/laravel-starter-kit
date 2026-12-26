@@ -35,6 +35,8 @@ Bu tablo bütün güvenlik özelliğidir. `DataEncrypterFactory` tarafından uyg
 - Zincir sırayla denenir, tekrarlar temizlenir, boş elemanlar atılır.
 - Zincirdeki bozuk bir anahtar sessizce atlanmaz — `RuntimeException` fırlatılır. Sessiz atlama bir değeri rotasyon ortasında okunamaz gibi gösterip operatörü `DATA_ENCRYPTION_PREVIOUS_KEYS`'i boşaltmaya iter — bu ise kalıcı veri kaybıdır.
 
+- Zincirin tamamı tek bir cipher kullanır. Bu, `app.cipher` değeridir; `DATA_ENCRYPTION_CIPHER` yalnızca `app.cipher` tanımlı değilse gerekir. İkisi de doluysa aynı olmalıdır, aksi hâlde kit şifrelemeyi ve çözmeyi reddeder.
+
 **Hiçbir şey yapmamak geçerli bir tercihtir.** `encryption:key`'i hiç çalıştırmayan bir uygulama bugünküyle bit-bit aynı çalışmaya devam eder: `DATA_ENCRYPTION_KEY` boş kalır, birincil anahtar `APP_KEY` olmaya devam eder, davranış değişmez. `composer update`/`sk:update` sonrası hiçbir şey benimsemeyi zorlamaz.
 
 ## Üç komut

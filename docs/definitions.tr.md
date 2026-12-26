@@ -20,8 +20,10 @@ Kod bir listenin değerlerini karşılaştırıyorsa (`$user->status === 'active
 
 ## Ayarlar → Tanımlar
 
-Görüntülemek için `settings.read`, değişiklik için `settings.update` gerekir. Her içerik dilinin kendi etiketi vardır; kayıt ekleme, düzenleme ve silme denetim kaydına yazılır, her değişiklik definitions cache'ini temizler.
+Görüntülemek için `settings.read`, değişiklik için `settings.update` gerekir. Her aktif arayüz dilinin (Ayarlar > Genel) kendi etiketi vardır; kayıt ekleme, düzenleme ve silme denetim kaydına yazılır, her değişiklik definitions cache'ini temizler.
 
+- Renk, vereceği etiketi gösteren bir listeden seçilir: `success`, `info`, `warn`, `danger`, `secondary`, `contrast` ya da bir renk adı: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`, `pink`, `rose`, `slate`.
+- İkon, aranabilir bir PrimeIcons ızgarasından seçilir. Başka bir ikon sınıfı yalnız seeder'dan gelebilir; siz yeni bir ikon seçene kadar panel onu korur.
 - Pasif kayıt tüm listelerden kalkar; onu kullanan mevcut kayıtlar da artık etiketini göstermez.
 - Ayarlar sayfasını eject etmiş bir uygulama sekmeyi kendiliğinden almaz. Kendi kopyanızda `@lvntr/pages/Admin/Settings/components/DefinitionsTab.vue` içindeki `DefinitionsTab`'ı render edin.
 

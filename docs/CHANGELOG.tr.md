@@ -2,6 +2,19 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-26 — v13.12.2
+
+### Değişti
+
+- **`composer sk-update` API dokümantasyon panelini de günceller.** Şimdiye kadar `lvntr/api-dock` eski sürümünde kalıyordu. Bir sonraki `php artisan sk:update`, `composer.json` dosyanızdaki script'i yeniler; script'i kendiniz yazdıysanız dokunmaz. Yeni paneli daha önce almak için `composer update lvntr/api-dock` çalıştırın.
+- **api-dock 1.0 destekleniyor.** Bu sürümden itibaren `/api-dock` paneli doğrudan paketten gelir; güncellemeden sonra yeniden yayınlanacak dosya yoktur. `composer show lvntr/api-dock` 1.0 veya üstünü gösteriyorsa ve panelin görünümünü yayınlamadıysanız `public/vendor/api-dock` klasörü artık kullanılmaz, silebilirsiniz. 0.0.x sürümü bu klasöre hâlâ ihtiyaç duyar. `php artisan optimize` artık API dokümanını da önbelleğe alır. Bkz. [api-routes.tr.md](api-routes.tr.md#api-dokümantasyon-paneli).
+
+### Düzeltildi
+
+- **Rehberlerin eksikleri tamamlandı.** Yeni bölümler eksik FormBuilder metotlarını, `SkRemoteSelect` bileşenini, global helper'ları, API panelini ve bazı güvenlik ayarlarını anlatıyor. Yanlış bilgiler düzeltildi: Dosya Yöneticisi yükleme sınırı `max_size_mb`, toplu işlem rehberi gerçek sınıfları gösteriyor, API giriş sınırları doğru yazılıyor.
+- **AI skill dosyaları kit'in güncel hâlini biliyor.** Artık webhook, yedek, passkey, sosyal giriş ve yeni komutları içeriyor. Siz değiştirmediyseniz `sk:update` bunları yeniler.
+- **`php artisan sk:doctor --help` çalışan kontrol adlarını gösteriyor.**
+
 ## 2026-12-26 — v13.12.1
 
 ### Değişti
@@ -31,7 +44,7 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 - **Passkey ile giriş.** Kullanıcılar parola yerine parmak izi, yüz tanıma veya güvenlik anahtarıyla giriş yapabilir. Ayarlar > Güvenlik altından açana kadar kapalıdır ve HTTPS ister. Passkey ile girişte 2FA kodu sorulmaz. Bkz. [auth.tr.md](auth.tr.md); güncelleme yaparken [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Google, GitHub veya Microsoft ile giriş.** Kullanıcılar sağlayıcı hesabını profilinden bağlayıp onunla giriş yapar; kayıt açıkken yeni kişiler de bu hesapla kaydolabilir. Ayarlar > Güvenlik altına anahtarları girene kadar kapalıdır; kurulu bir uygulamada önce `composer require laravel/socialite` gerekir. Bkz. [auth.tr.md](auth.tr.md#sosyal-giriş); güncelleme yaparken [UPGRADE.tr.md](UPGRADE.tr.md).
 - **Webhook'lar.** Yeni kullanıcı veya ödenen sipariş gibi olayları başka sistemlere bildirin. Adresi Ayarlar > Webhook'lar altından ekleyin, her teslimatı izleyin ve yeniden gönderin. Kullanıcı olayları kullanıcılarınızın adını ve e-postasını gönderir. Kuyruk worker'ı gerekir. Bkz. [webhooks.tr.md](webhooks.tr.md).
-- **Bir sayfada iki tablo.** `DB.table().syncUrl(false)` ikinci tablonun sayfasını ve aramasını adres çubuğuna yazmaz; `SkDatatable` üzerindeki template ref artık filtreleri de ayarlayabilir. Bkz. [datatable.tr.md](datatable.tr.md#iki-tablo-ve-template-ref).
+- **Bir sayfada iki tablo.** `DB.table().syncUrl(false)` ikinci tablonun sayfasını ve aramasını adres çubuğuna yazmaz; `SkDatatable` üzerindeki template ref artık filtreleri de ayarlayabilir. Bkz. [datatable.tr.md](datatable.tr.md#aynı-sayfada-iki-tablo-ve-template-ref).
 - **Panelden yedekleme.** Ayarlar > Yedekler yedek alır, arşivleri listeler, indirmenizi veya silmenizi sağlar. Arşivde veritabanınız ve `.env` bulunduğu için indirme ve silme parolanızı yeniden sorar. `spatie/laravel-backup` ve bir kuyruk worker'ı gerekir; geri yükleme elle yapılır. Bkz. [backups-and-failed-jobs.tr.md](backups-and-failed-jobs.tr.md).
 - **Başarısız işleri görme ve yeniden deneme.** Ayarlar > Başarısız İşler kuyruğun tamamlayamadığı işleri gösterir; nedenini giderdikten sonra yeniden deneyebilir veya silebilirsiniz. Bkz. [backups-and-failed-jobs.tr.md](backups-and-failed-jobs.tr.md).
 - **Herkese duyuru.** Ayarlar > Duyuru, giriş yapmış tüm kullanıcılara üst başlığın altında bir mesaj gösterir; örneğin planlı bakımdan önce. Türünü, başlangıç ve bitiş zamanını, kullanıcıların kapatıp kapatamayacağını siz seçersiniz. Bkz. [settings.tr.md](settings.tr.md#duyuru).

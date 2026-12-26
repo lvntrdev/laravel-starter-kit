@@ -18,7 +18,7 @@ The kit tracks every published file in `storage/starter-kit/hashes.json`
 
 3. **NEVER_UPDATE paths** are installed once and never overwritten:
    - `config/permission-resources.php` (your resource matrix)
-   - `config/settings.php` (your setting groups + `sensitive_keys` whitelist)
+   - `config/settings.php` (your `sensitive_keys` list)
    - `package.json` — never copied over; it is **merged** instead.
      `dependencies`, `devDependencies` and `scripts` are unioned: your own
      entries (and their order) stay, the kit's own entries take the kit's
@@ -30,7 +30,7 @@ The kit tracks every published file in `storage/starter-kit/hashes.json`
      copy would drop those lines even with `--force`.
 
 4. **Vendor-resident paths** (domain runtimes, kit middleware, helpers,
-   `ApiException(Handler)`, FileManager HTTP layer, …) are **not copied at
+   `ApiExceptionHandler`, FileManager HTTP layer, …) are **not copied at
    all** — they run from the vendor package. If an old app copy exists it is
    only *reported* (never auto-deleted), and that app copy keeps winning via
    the alias-skip invariant. Exception: the six kit migration app copies are
@@ -38,11 +38,14 @@ The kit tracks every published file in `storage/starter-kit/hashes.json`
    table).
 
 5. **Skipped-at-install paths** (`--without-ai-skill`) are recorded with a
-   `__skipped__` sentinel and never re-added by update. `sk:update
-   --without-ai-skill` skips the AI-skill refresh for a single run.
+   `__skipped__` sentinel and never re-added by update. On `sk:update` the same
+   flag only skips regenerating the `.codex/skills` mirror; the `.claude/skills`
+   files are hash-tracked like any other.
 
 6. **Run `--dry-run` first.** Use `--force` only if your customizations are
    safe to lose — it ignores the registry and overwrites everything tracked.
+   The run also lists ejected files that differ from the package version: they
+   are never updated, so port the changes you want by hand.
 
 7. **Migrations:** `sk:update` offers `migrate` whenever a migration is
    pending — a stub migration it just copied, or a kit migration auto-loaded
@@ -62,7 +65,7 @@ The kit tracks every published file in `storage/starter-kit/hashes.json`
 ## Before `sk:update` — the Composer step
 
 ```bash
-composer sk-update        # = composer update lvntr/laravel-starter-kit -W -m, then php artisan sk:update
+composer sk-update        # = composer update lvntr/laravel-starter-kit lvntr/api-dock -W -m, then php artisan sk:update
 # or, when the app's composer.json has no sk-update script yet:
 composer update lvntr/laravel-starter-kit -W
 ```
@@ -72,15 +75,14 @@ release, run `composer why-not lvntr/laravel-starter-kit <version>` — it names
 the package holding the kit back.
 
 **Keep the `-W`.** Without it Composer leaves the kit's own dependencies at
-their locked versions; when a new kit release needs a newer one (13.8.2+
-needs `lvntr/api-dock` `~0.0.8`) it quietly installs the newest kit that
-still fits the old lock instead of failing — the app looks updated but is
-stuck on an older kit.
+their locked versions; when a new kit release needs a newer one it quietly
+installs the newest kit that still fits the old lock instead of failing — the
+app looks updated but is stuck on an older kit.
 
 **Never `composer require` a kit dependency yourself** (e.g.
-`lvntr/api-dock`) — Composer writes a `^0.0.x` constraint that pins one exact
-patch and blocks every later kit update. If the app's `composer.json` already
-lists one:
+`lvntr/api-dock`) — the kit already requires it, and a constraint of your own
+can block a later kit release that needs another version. If the app's
+`composer.json` already lists one:
 
 ```bash
 composer remove lvntr/api-dock --no-update
@@ -89,8 +91,8 @@ composer update lvntr/laravel-starter-kit -W
 
 `php artisan sk:doctor` flags both cases (missing or root-pinned kit
 dependency) under **Kit Dependencies**; `sk:update` also warns and, in an
-interactive terminal, offers to run the update (`-W -m`: other packages move
-only when the new kit release needs them).
+interactive terminal, offers to run the update (`-W -m`: packages other than
+the kit and `lvntr/api-dock` move only when the new kit release needs them).
 
 To customize something that runs from vendor: **publish it** (`sk:publish` —
 components, composables, plugins, lang, config, helpers…) or **eject the

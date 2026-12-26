@@ -82,10 +82,16 @@ Sınıf seviyesindeki `AiHint` ve `ApiFeature`, bir metot bunları geçersiz kı
 - **`--llms`** → `llms.txt`, bir LLM bağlam penceresine yapıştırılmak veya `/llms.txt` altında servis edilmek üzere API'nin düz metin özeti.
 - **`--mcp`** → `mcp-tools.json`, MCP (Model Context Protocol) tool tanımları. `config/api-dock.php` içindeki `api-dock.ai.mcp_opt_in` `true` yapıldığında yalnızca `AiTool` attribute'u taşıyan işlemler dışa aktarılır; varsayılan `false` iken her işlem uygundur.
 - **`--openapi`** → extension'lar dahil, düz üretilmiş `openapi.json`.
+- **`--typescript`** → `api-types.d.ts`, API istemcileri için TypeScript tanımları (api-dock 0.0.10 ve sonrası).
 
 Çıktılar `config('api-dock.ai.export_path')` konumuna yazılır (varsayılan `storage_path('api-dock')`).
 
 Ayrıca `php artisan api-dock:sync`, OpenAPI dokümanını yeniden üretir, `config('api-dock.snapshot.path')` konumundaki saklanan snapshot ile karşılaştırır, `breaking` / `additive` / `cosmetic` değişiklikleri raporlar (makine-okur biçim için `api-dock:diff --json`) ve snapshot'ı günceller.
+
+api-dock 0.0.10 ve sonrasında iki komut daha vardır:
+
+- `php artisan api-dock:audit`, dokümanı ve attribute'ları eksik ve tutarsızlık için denetler. Hata varsa, `--strict` ile uyarı varsa da 1 koduyla çıkar; bu yüzden CI'da çalıştırılabilir.
+- `php artisan api-dock:mcp-serve`, STDIO üzerinden canlı bir MCP sunucusu çalıştırır; bir AI istemcisi API işlemlerini tool olarak çağırabilir. Bu çağrılar gerçektir: yalnızca `GET` ve `HEAD` izni için `--read-only` ile başlatın. `--act-as=<kullanıcı id>` çağrıları o kullanıcı olarak yapar ve yalnızca local ve testing ortamlarında çalışır.
 
 **`AiChangelog` ile snapshot diff'i bilinçli olarak birbirinden farklı iki şeydir.** `AiChangelog`, dokümantasyon panelini veya `llms.txt`'i okuyan bir insan entegratöre yönelik, elle yazılan bir attribute'tur — `summary`'de ne yazarsanız onu söyler, hatırladığınız her ne sıklıkta yazarsanız o sıklıkta. Snapshot diff'i ise iki OpenAPI dokümanının alan alan karşılaştırılmasından makine tarafından üretilir — kimse yazmasa da her şema kaymasını yakalar. Diff'i bir şeyin değiştiğini *tespit etmek* için, `AiChangelog`'u ise *neden* değiştiğini ve ne yapılması gerektiğini söylemek için kullanın. Hiçbiri diğerinin yerini tutmaz.
 
@@ -93,4 +99,4 @@ Ayrıca `php artisan api-dock:sync`, OpenAPI dokümanını yeniden üretir, `con
 
 `/api-dock` panelinin içindeki try-it proxy'si **varsayılan olarak açıktır** (`config('api-dock.try_it.enabled')`), ancak `try_it.allowed_hosts` ve `try_it.self_hosts` her ikisi de **boş** gelir — boş oldukları sürece proxy yalnızca bu uygulamanın kendi host'una ulaşabilir, keyfi bir yabancı host'a değil (bir girdi eklemeden önce SSRF-yüzeyi gerekçesi için `stubs/config/api-dock.php` dosyasına bakın).
 
-`/api-dock` yüzeyinin tamamı — panel, spec, try-it proxy'si ve kimlik-bilgisi-profili uç noktaları — `['web', 'auth', CheckApiDocsAccess::class]` (`config('api-dock.middleware')`) arkasındadır ve `Gate::allows('viewApiDocs')` sağlanmadıkça reddeder. Kit bu gate'i, varsayılan olarak `developer` rolüne verilen, seed edilmiş `api-docs.read` yetki yeteneğine bağlar (`config/permission-resources.php`) ve **kapalı** tarafta hata verir: seed edilmemiş bir yetenek, izin vermek yerine reddeder.
+`/api-dock` yüzeyinin tamamı — panel, spec, try-it proxy'si ve kimlik-bilgisi-profili uç noktaları — `['web', 'auth', CheckApiDocsAccess::class]` (`config('api-dock.middleware')`) arkasındadır ve `Gate::allows('viewApiDocs')` sağlanmadıkça reddeder. Kit bu gate'i, varsayılan olarak yalnız `system_admin` rolünde bulunan (diğer rollere Roller ekranından verilir), seed edilmiş `api-docs.read` yetki yeteneğine bağlar (`config/permission-resources.php`) ve **kapalı** tarafta hata verir: seed edilmemiş bir yetenek, izin vermek yerine reddeder.

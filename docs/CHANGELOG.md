@@ -2,6 +2,19 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-26 — v13.12.2
+
+### Changed
+
+- **`composer sk-update` also updates the API documentation panel.** Until now `lvntr/api-dock` stayed at its old version. The next `php artisan sk:update` replaces the script in your `composer.json`, unless you wrote it yourself. To get the new panel before that, run `composer update lvntr/api-dock`.
+- **api-dock 1.0 is supported.** From that version on, the panel at `/api-dock` comes straight from the package, so there are no files to publish again after an update. Once `composer show lvntr/api-dock` says 1.0 or later, your `public/vendor/api-dock` folder is no longer used and can be deleted, unless you published the panel's view. Version 0.0.x still needs it. `php artisan optimize` now also caches the API document. See [api-routes.md](api-routes.md#api-documentation-panel).
+
+### Fixed
+
+- **The guides are complete again.** New sections cover the missing FormBuilder methods, `SkRemoteSelect`, the global helpers, the API panel and several security settings. Wrong facts are corrected: the File Manager upload limit is `max_size_mb`, the bulk action guide shows the real classes, and the API login limits are the real ones.
+- **The AI skill files know the current kit.** They now cover webhooks, backups, passkeys, social login and the newer commands. `sk:update` refreshes them unless you edited them.
+- **`php artisan sk:doctor --help` shows check names that work.**
+
 ## 2026-12-26 — v13.12.1
 
 ### Changed
