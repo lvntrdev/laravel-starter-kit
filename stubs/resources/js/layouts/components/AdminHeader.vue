@@ -22,9 +22,8 @@
     onMounted(() => {
         isMac.value = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
     });
-    const searchTitle = computed(
-        () => `${trans('sk-command-palette.title')} (${isMac.value ? '⌘K' : 'Ctrl K'})`,
-    );
+    const searchShortcut = computed(() => (isMac.value ? '⌘K' : 'Ctrl K'));
+    const searchTitle = computed(() => `${trans('sk-command-palette.title')} (${searchShortcut.value})`);
 
     interface Props {
         collapsed: boolean;
@@ -191,14 +190,39 @@
         <i :class="isMobile ? 'pi pi-bars' : collapsed ? 'pi pi-align-left' : 'pi pi-align-right'" />
       </button>
 
-      <span
-        v-if="isLocal"
-        class="admin-header__tag admin-header__tag--dev"
-      > Dev Mode </span>
-      <span
-        v-if="isDebug"
-        class="admin-header__tag admin-header__tag--debug"
-      > Debug Mode </span>
+      <!-- Command palette (Cmd/Ctrl+K) -->
+      <button
+        type="button"
+        class="admin-header__btn shrink-0 xl:min-w-max xl:gap-2 xl:px-3 xl:inset-ring xl:inset-ring-header-border"
+        :title="searchTitle"
+        :aria-label="searchTitle"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+K Control+K"
+        @click="openPalette"
+      >
+        <i
+          class="pi pi-search"
+          aria-hidden="true"
+        />
+        <span class="hidden text-sm font-medium xl:inline">{{ $t('sk-command-palette.title') }}</span>
+        <kbd class="ml-3 hidden rounded border border-header-border px-1.5 font-sans text-xs xl:inline">
+          {{ searchShortcut }}
+        </kbd>
+      </button>
+
+      <div
+        v-if="isLocal || isDebug"
+        class="flex gap-2 max-sm:flex-col max-sm:gap-1"
+      >
+        <span
+          v-if="isLocal"
+          class="admin-header__tag admin-header__tag--dev"
+        >Dev<span class="hidden sm:inline">&nbsp;Mode</span></span>
+        <span
+          v-if="isDebug"
+          class="admin-header__tag admin-header__tag--debug"
+        >Debug<span class="hidden sm:inline">&nbsp;Mode</span></span>
+      </div>
 
       <!-- Back-compat: a customised AdminLayout.vue still routes the aura page
            title and its back affordance through the topbar. Nothing binds these
@@ -230,19 +254,6 @@
     </div>
 
     <div class="admin-header__right">
-      <!-- Command palette (Cmd/Ctrl+K) -->
-      <button
-        type="button"
-        class="admin-header__btn"
-        :title="searchTitle"
-        :aria-label="searchTitle"
-        aria-haspopup="dialog"
-        aria-keyshortcuts="Meta+K Control+K"
-        @click="openPalette"
-      >
-        <i class="pi pi-search" />
-      </button>
-
       <!-- Appearance popover (trigger lives in the action cluster below) -->
       <Popover
         ref="appearanceRef"

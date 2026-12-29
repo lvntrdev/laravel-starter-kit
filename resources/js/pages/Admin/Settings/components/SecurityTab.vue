@@ -4,11 +4,12 @@
     import ToggleSwitch from 'primevue/toggleswitch';
     import { FB } from '@lvntr/components/FormBuilder/core';
     import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
-    import SkCard from '@lvntr/components/ui/SkCard.vue';
     import adminSettings from '@/routes/settings';
     import { useCan } from '@/composables/useCan';
     import { useConfirm } from '@/composables/useConfirm';
     import { trans } from 'laravel-vue-i18n';
+    import { securityTabs } from '../settingsTabs';
+    import SettingsSubTabs from './SettingsSubTabs.vue';
     import SocialLoginForm, { type SocialLoginSettings } from './SocialLoginForm.vue';
 
     interface Props {
@@ -38,17 +39,7 @@
 
     const props = defineProps<Props>();
 
-    /* ── Horizontal sub-tab strip (Design Reference: brand-underlined tabs) ── */
-    type SecuritySection = 'auth' | 'password' | 'turnstile' | 'social_login';
-
-    const subTabs: Array<{ key: SecuritySection; label: string; icon: string }> = [
-        { key: 'auth', label: 'sk-setting.security.subtabs.auth', icon: 'pi pi-shield' },
-        { key: 'password', label: 'sk-setting.security.subtabs.password', icon: 'pi pi-lock' },
-        { key: 'turnstile', label: 'sk-setting.security.subtabs.turnstile', icon: 'pi pi-cloud' },
-        { key: 'social_login', label: 'sk-setting.security.subtabs.social_login', icon: 'pi pi-users' },
-    ];
-
-    const activeSec = ref<SecuritySection>('auth');
+    const activeSec = defineModel<string>({ default: 'auth' });
 
     /* ── Authentication + Password Policy (single `update.auth` endpoint) ──
      *
@@ -305,34 +296,13 @@
 </script>
 
 <template>
-    <!-- Card's own title system carries the heading; tab strip + forms live in the body -->
-    <SkCard :title="$t('sk-setting.security.title')" :subtitle="$t('sk-setting.security.subtitle')">
-        <!-- Horizontal sub-tab strip at the top of the body (flush, own baseline);
-             it scrolls sideways where the tabs do not fit. -->
-        <nav class="-mx-6 -mt-6 mb-6 flex overflow-x-auto border-b border-surface-200 dark:border-surface-700" role="tablist">
-            <button
-                v-for="(tab, i) in subTabs"
-                :key="tab.key"
-                type="button"
-                role="tab"
-                :aria-selected="activeSec === tab.key"
-                class="inline-flex h-14 shrink-0 items-center gap-2 border-b-[3px] text-sm font-semibold whitespace-nowrap transition-colors focus-visible:-outline-offset-2"
-                :class="[
-                    i === 0 ? 'pl-6 pr-5' : 'px-5',
-                    activeSec === tab.key
-                        ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-                        : 'border-transparent text-surface-500 hover:text-surface-700 dark:text-surface-400 dark:hover:text-surface-200',
-                ]"
-                @click="activeSec = tab.key"
-            >
-                <i
-                    :class="[tab.icon, activeSec === tab.key ? 'text-primary-500 dark:text-primary-400' : 'text-surface-400']"
-                    class="text-base"
-                />
-                {{ $t(tab.label) }}
-            </button>
-        </nav>
-
+    <SettingsSubTabs
+        v-model="activeSec"
+        :tabs="securityTabs"
+        :title="$t('sk-setting.security.title')"
+        :subtitle="$t('sk-setting.security.subtitle')"
+        padded
+    >
         <!-- Body: auth + password share one form (single endpoint); the others have their own -->
         <SkForm v-show="activeSec === 'auth' || activeSec === 'password'" ref="authFormRef" :config="authFormConfig" />
 
@@ -381,5 +351,5 @@
                 @click="activeForm?.submit()"
             />
         </template>
-    </SkCard>
+    </SettingsSubTabs>
 </template>

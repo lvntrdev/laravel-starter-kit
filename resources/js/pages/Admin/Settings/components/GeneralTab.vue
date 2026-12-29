@@ -55,8 +55,6 @@
         FB.form()
             .layout('vertical')
             .cols(2)
-            .cardTitle('sk-setting.general.title')
-            .cardSubtitle('sk-setting.general.subtitle')
             .initialData(props.settings)
             .submit({
                 url: adminSettings.update.general.url(),

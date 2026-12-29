@@ -54,6 +54,8 @@ export interface TabItemConfig {
     key: string;
     label: string;
     icon?: string;
+    /** Additional URL keys that select this group. A click still uses its canonical key. */
+    urlAliases?: readonly string[];
     /** Secondary description shown below the label. Vertical layout only. */
     description?: string;
     /** Icon tile color preset (vertical layout only). Defaults to 'slate'. */

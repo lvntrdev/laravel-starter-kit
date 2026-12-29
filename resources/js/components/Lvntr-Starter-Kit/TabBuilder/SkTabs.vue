@@ -60,7 +60,7 @@
     // disappears after mount — or whose disabled getter flips — is picked up with no
     // list syncing on this side.
     const { activeKey: activeTab, isActive, select } = useActiveTab(
-        () => selectableTabs.value.map((tab) => ({ key: tab.key, label: tab.label, icon: tab.icon })),
+        () => selectableTabs.value,
         {
             queryParam: props.config.queryParam,
             syncUrl: props.config.syncUrl ?? true,

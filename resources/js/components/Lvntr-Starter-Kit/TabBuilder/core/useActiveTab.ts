@@ -22,6 +22,7 @@ export interface ActiveTabEntry {
     key: string;
     label: string;
     icon?: string;
+    urlAliases?: readonly string[];
 }
 
 export interface UseActiveTabOptions {
@@ -59,7 +60,8 @@ export function useActiveTab(tabs: MaybeRefOrGetter<ActiveTabEntry[]>, options: 
     function resolveFromUrl(): string {
         const list = entries();
         const param = parseUrl().searchParams.get(options.queryParam);
-        const found = list.find((tab) => tab.key === param);
+        const found = list.find((tab) => tab.key === param)
+            ?? (param ? list.find((tab) => tab.urlAliases?.includes(param)) : undefined);
         return found ? found.key : (list[0]?.key ?? '');
     }
 

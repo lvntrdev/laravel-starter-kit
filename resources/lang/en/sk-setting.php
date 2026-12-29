@@ -29,6 +29,45 @@ return [
         'upload_failed' => 'The file could not be stored. The previous one was kept.',
     ],
 
+    'groups' => [
+        'application' => 'Application',
+        'security' => 'Security',
+        'mail' => 'Mail',
+        'files' => 'File Management',
+        'definitions' => 'Definitions',
+        'integrations' => 'Integrations',
+        'system' => 'System',
+    ],
+
+    'group_headers' => [
+        'application' => [
+            'title' => 'Application Settings',
+            'subtitle' => 'General settings, appearance, announcements and content languages.',
+        ],
+        'files' => [
+            'title' => 'File Management',
+            'subtitle' => 'Storage, upload limits and file types.',
+        ],
+        'integrations' => [
+            'title' => 'Integrations',
+            'subtitle' => 'API clients, access tokens and webhooks.',
+        ],
+        'system' => [
+            'title' => 'System Settings',
+            'subtitle' => 'System health, maintenance mode, backups and failed jobs.',
+        ],
+    ],
+
+    'group_descriptions' => [
+        'application' => 'Basics, theme and languages',
+        'security' => 'Sign-in and protection',
+        'mail' => 'SMTP and sender settings',
+        'files' => 'Storage and upload rules',
+        'definitions' => 'Departments, tags and lists',
+        'integrations' => 'API access and webhooks',
+        'system' => 'Health, backups and jobs',
+    ],
+
     'tabs' => [
         'general' => 'General',
         'auth' => 'Security',

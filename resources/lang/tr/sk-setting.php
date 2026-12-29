@@ -29,6 +29,45 @@ return [
         'upload_failed' => 'Dosya kaydedilemedi. Önceki dosya korundu.',
     ],
 
+    'groups' => [
+        'application' => 'Uygulama',
+        'security' => 'Güvenlik',
+        'mail' => 'E-posta',
+        'files' => 'Dosya Yönetimi',
+        'definitions' => 'Tanımlar',
+        'integrations' => 'Entegrasyonlar',
+        'system' => 'Sistem',
+    ],
+
+    'group_headers' => [
+        'application' => [
+            'title' => 'Uygulama Ayarları',
+            'subtitle' => 'Genel bilgiler, bölgesel tercihler, görünüm, duyurular ve içerik dilleri.',
+        ],
+        'files' => [
+            'title' => 'Dosya Yönetimi',
+            'subtitle' => 'Depolama alanları, yükleme sınırları ve dosya türleri.',
+        ],
+        'integrations' => [
+            'title' => 'Entegrasyonlar',
+            'subtitle' => 'API istemcileri, erişim tokenleri ve webhook’lar.',
+        ],
+        'system' => [
+            'title' => 'Sistem Ayarları',
+            'subtitle' => 'Sistem sağlığı, bakım modu, yedekler ve başarısız işler.',
+        ],
+    ],
+
+    'group_descriptions' => [
+        'application' => 'Genel, görünüm, duyuru ve diller',
+        'security' => 'Giriş, parola ve bot koruması',
+        'mail' => 'SMTP ve gönderen ayarları',
+        'files' => 'Depolama ve yükleme kuralları',
+        'definitions' => 'Departman, etiket ve diğer listeler',
+        'integrations' => 'API erişimi ve webhook’lar',
+        'system' => 'Sağlık, bakım, yedekler ve işler',
+    ],
+
     'tabs' => [
         'general' => 'Genel',
         'auth' => 'Güvenlik Ayarları',

@@ -26,8 +26,6 @@
         FB.form()
             .layout('vertical')
             .cols(2)
-            .cardTitle('sk-setting.file_manager.title')
-            .cardSubtitle('sk-setting.file_manager.subtitle')
             .initialData({
                 max_size_mb: props.settings.max_size_mb,
                 storage_quota_gb: props.settings.storage_quota_gb,

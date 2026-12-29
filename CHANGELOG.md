@@ -5,6 +5,16 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.13.0] - 2026-12-29
+
+### Added
+
+- **Open search from the admin header.** Select the magnifying glass in either theme or press Cmd+K or Ctrl+K. Search results now include direct links to password, Turnstile and social login settings.
+
+### Changed
+
+- **Settings are organized into seven groups.** Content Languages is under Application, and Definitions opens directly. Existing `?tab=` links still open the corresponding settings. Run `npm run build` after updating.
+
 ## [13.12.2] - 2026-12-26
 
 ### Changed

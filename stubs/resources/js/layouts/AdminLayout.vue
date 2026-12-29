@@ -22,7 +22,7 @@
     import ImageLightbox from '@lvntr/components/ui/ImageLightbox.vue';
     import SkImpersonationBanner from '@lvntr/components/ui/SkImpersonationBanner.vue';
     import SkSystemBanner from '@lvntr/components/ui/SkSystemBanner.vue';
-    import { settingsTabConfig as vendorSettingsTabConfig } from '@lvntr/pages/Admin/Settings/settingsTabs';
+    import { settingsCommandConfig as vendorSettingsTabConfig } from '@lvntr/pages/Admin/Settings/settingsTabs';
     import settings from '@/routes/settings';
     import type { MenuItem } from '@/types';
     import { trans } from 'laravel-vue-i18n';
@@ -30,11 +30,12 @@
 
     // After `sk:eject Setting` the page reads its own copy of the tab list; the
     // palette must follow it (empty glob = not ejected, use the vendor list).
-    const appSettingsTabs = import.meta.glob<{ settingsTabConfig: typeof vendorSettingsTabConfig }>(
-        '../pages/Admin/Settings/settingsTabs.ts',
-        { eager: true },
-    );
-    const settingsTabConfig = Object.values(appSettingsTabs)[0]?.settingsTabConfig ?? vendorSettingsTabConfig;
+    const appSettingsTabs = import.meta.glob<{
+        settingsTabConfig: typeof vendorSettingsTabConfig;
+        settingsCommandConfig?: typeof vendorSettingsTabConfig;
+    }>('../pages/Admin/Settings/settingsTabs.ts', { eager: true });
+    const appTabs = Object.values(appSettingsTabs)[0];
+    const settingsTabConfig = appTabs?.settingsCommandConfig ?? appTabs?.settingsTabConfig ?? vendorSettingsTabConfig;
 
     // Loaded on the first Cmd/Ctrl+K (or search-button) open, never before.
     const LazyCommandPalette = defineAsyncComponent(() => import('@lvntr/components/ui/SkCommandPalette.vue'));

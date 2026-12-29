@@ -40,8 +40,6 @@
         FB.form()
             .layout('vertical')
             .cols(2)
-            .cardTitle('sk-setting.system_banner.title')
-            .cardSubtitle('sk-setting.system_banner.subtitle')
             .initialData({
                 enabled: props.settings?.enabled ?? false,
                 message: props.settings?.message ?? '',

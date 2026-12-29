@@ -433,7 +433,7 @@
 
 <template>
     <div class="space-y-6">
-        <SkCard :title="$t('sk-setting.storage.title')" :subtitle="$t('sk-setting.storage.subtitle')">
+        <SkCard>
             <!-- Mode switch: UI only — nothing is saved until an action below. -->
             <div class="flex flex-wrap items-center gap-3">
                 <span id="storage-mode-label" class="text-sm font-semibold text-surface-700 dark:text-surface-200">

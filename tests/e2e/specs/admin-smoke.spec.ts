@@ -45,6 +45,28 @@ test('login, create user, assign role, update settings, logout', async ({ page }
         await expect(page).not.toHaveURL(/\/login/);
     });
 
+    // Both runtime themes use AdminLayout's shared header. Switch only the
+    // CSS scope here, without changing the application's appearance settings.
+    for (const theme of ['main', 'aura']) {
+        await test.step(`open header search and restore focus in ${theme}`, async () => {
+            await page.goto('/users');
+            const search = page.locator('.admin-header').getByRole('button', { name: /^Search/ });
+            await expect(search).toBeVisible();
+            await page.evaluate((name) => {
+                if (name === 'main') document.documentElement.removeAttribute('data-sk-theme');
+                else document.documentElement.dataset.skTheme = name;
+            }, theme);
+
+            await expect(search.locator('.pi-search')).toBeVisible();
+            await search.click();
+            const input = page.getByRole('dialog').getByRole('combobox', { name: 'Search' });
+            await expect(input).toBeFocused();
+            await input.press('Escape');
+            await expect(input).toBeHidden();
+            await expect(search).toBeFocused();
+        });
+    }
+
     await test.step('create a uniquely-named user and confirm it lists', async () => {
         await page.goto('/users');
 

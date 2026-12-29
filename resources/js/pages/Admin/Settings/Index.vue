@@ -18,7 +18,7 @@
     import WebhooksTab from './components/WebhooksTab.vue';
     import type { SocialLoginSettings } from './components/SocialLoginForm.vue';
     import type { SystemBannerSettings } from './components/SystemBannerTab.vue';
-    import { settingsTabConfig } from './settingsTabs';
+    import SettingsNavigation from './components/SettingsNavigation.vue';
 
     interface ScopeOption {
         id: string;
@@ -144,7 +144,7 @@
 
 <template>
     <AdminLayout :title="$t('sk-setting.title')" :subtitle="$t('sk-setting.subtitle')">
-        <SkTabs :config="settingsTabConfig">
+        <SettingsNavigation>
             <template #general>
                 <GeneralTab
                     :settings="props.settings.general"
@@ -161,8 +161,10 @@
                 <SystemBannerTab :settings="props.settings.system_banner" />
             </template>
 
-            <template #auth>
+            <template #auth="{ section, select }">
                 <SecurityTab
+                    :model-value="section"
+                    @update:model-value="select"
                     :auth-settings="props.settings.auth"
                     :turnstile-settings="props.settings.turnstile"
                     :social-login-settings="props.settings.social_login"
@@ -216,6 +218,6 @@
             <template #system_health>
                 <SystemHealthTab :report="props.healthReport" />
             </template>
-        </SkTabs>
+        </SettingsNavigation>
     </AdminLayout>
 </template>

@@ -2,6 +2,16 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2026-12-29 — v13.13.0
+
+### Added
+
+- **Open search from the admin header.** Select the magnifying glass in either theme or press Cmd+K or Ctrl+K. Search results now include direct links to password, Turnstile and social login settings.
+
+### Changed
+
+- **Settings are organized into seven groups.** Content Languages is under Application, and Definitions opens directly. Existing `?tab=` links still open the corresponding settings. Run `npm run build` after updating.
+
 ## 2026-12-26 — v13.12.2
 
 ### Changed

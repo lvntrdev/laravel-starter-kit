@@ -118,18 +118,11 @@
 </script>
 
 <template>
-    <!-- Single card: header · grouped rows (label left / content right) · footer.
-         SkCard rather than a hand-rolled surface so aura can host the page header
-         in its head like every other admin screen (see `ui/pageHeader.ts`). -->
-    <SkCard
-        flush
-        :title="$t('sk-setting.appearance.title')"
-        :subtitle="$t('sk-setting.appearance.subtitle')"
-    >
+    <SkCard flush>
         <!-- Card body: settings groups, divided -->
-        <div class="divide-y divide-surface-200 px-6 dark:divide-surface-700">
+        <div class="@container divide-y divide-surface-200 px-6 dark:divide-surface-700">
             <!-- ── Logo ─────────────────────────────────────────────────── -->
-            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] md:grid-cols-[216px_1fr]">
+            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] @2xl:grid-cols-[216px_minmax(0,1fr)]">
                 <div>
                     <div class="text-sm font-bold tracking-tight text-surface-900 dark:text-surface-100">
                         {{ $t('sk-setting.appearance.logo_section_title') }}
@@ -139,7 +132,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3">
                     <SkImageUpload
                         layout="stacked"
                         variant="logo-light"
@@ -172,7 +165,7 @@
             </div>
 
             <!-- ── Favicon ──────────────────────────────────────────────── -->
-            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] md:grid-cols-[216px_1fr]">
+            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] @2xl:grid-cols-[216px_minmax(0,1fr)]">
                 <div>
                     <div class="text-sm font-bold tracking-tight text-surface-900 dark:text-surface-100">
                         {{ $t('sk-setting.appearance.favicon_section_title') }}
@@ -199,7 +192,7 @@
             </div>
 
             <!-- ── Tema ─────────────────────────────────────────────────── -->
-            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] md:grid-cols-[216px_1fr]">
+            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] @2xl:grid-cols-[216px_minmax(0,1fr)]">
                 <div>
                     <div class="text-sm font-bold tracking-tight text-surface-900 dark:text-surface-100">
                         {{ $t('sk-setting.appearance.theme_section_title') }}
@@ -261,7 +254,7 @@
             </div>
 
             <!-- ── Varsayılan Renk ──────────────────────────────────────── -->
-            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] md:grid-cols-[216px_1fr]">
+            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] @2xl:grid-cols-[216px_minmax(0,1fr)]">
                 <div>
                     <div class="text-sm font-bold tracking-tight text-surface-900 dark:text-surface-100">
                         {{ $t('sk-setting.appearance.accent_section_title') }}
@@ -330,7 +323,7 @@
             </div>
 
             <!-- ── Arayüz Varsayılanları ────────────────────────────────── -->
-            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] md:grid-cols-[216px_1fr]">
+            <div class="grid grid-cols-1 gap-x-11 gap-y-6 py-[26px] @2xl:grid-cols-[216px_minmax(0,1fr)]">
                 <div>
                     <div class="text-sm font-bold tracking-tight text-surface-900 dark:text-surface-100">
                         {{ $t('sk-setting.appearance.interface_section_title') }}

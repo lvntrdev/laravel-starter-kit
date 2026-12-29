@@ -2,6 +2,16 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-29 — v13.13.0
+
+### Eklendi
+
+- **Yönetim panelinin üst çubuğundan arama yapabilirsiniz.** Her iki temada da büyütece tıklayın veya Cmd+K ya da Ctrl+K tuşlarına basın. Arama sonuçlarından parola, Turnstile ve sosyal giriş ayarlarına doğrudan ulaşabilirsiniz.
+
+### Değişti
+
+- **Ayarlar yedi grupta toplandı.** İçerik Dilleri, Uygulama grubuna taşındı. Tanımlar doğrudan açılıyor. Mevcut `?tab=` bağlantıları ilgili ayarı açmaya devam ediyor. Güncellemeden sonra `npm run build` çalıştırın.
+
 ## 2026-12-26 — v13.12.2
 
 ### Değişti

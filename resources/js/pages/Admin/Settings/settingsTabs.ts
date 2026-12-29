@@ -1,5 +1,5 @@
 // resources/js/pages/Admin/Settings/settingsTabs.ts
-import { TB } from '@lvntr/components/TabBuilder/core';
+import { TB, type TabBuilderConfig, type TabItemConfig } from '@lvntr/components/TabBuilder/core';
 
 /**
  * The Settings page tab list, shared by the page (`Index.vue`) and the admin
@@ -119,3 +119,58 @@ export const settingsTabConfig = TB.tabs()
             .role('system_admin'),
     )
     .build();
+
+interface SettingsGroup {
+    title: string;
+    subtitle: string;
+    item: TabItemConfig;
+    tabs: TabItemConfig[];
+}
+
+function group(key: string, icon: string, color: TabItemConfig['iconColor'], tabs: TabItemConfig[]): SettingsGroup {
+    return {
+        title: 'sk-setting.group_headers.' + key + '.title',
+        subtitle: 'sk-setting.group_headers.' + key + '.subtitle',
+        item: {
+            key: tabs[0].key,
+            label: 'sk-setting.groups.' + key,
+            description: 'sk-setting.group_descriptions.' + key,
+            icon: 'pi pi-' + icon,
+            iconColor: color,
+        },
+        tabs,
+    };
+}
+
+// Group references point to the existing leaves, including their permission
+// and role gates. A renamed key must not silently remove a settings screen.
+function destination(key: string): TabItemConfig {
+    const item = settingsTabConfig.tabs.find((tab) => tab.key === key);
+    if (!item) throw new Error('Unknown settings destination: ' + key);
+    return item;
+}
+
+const auth = destination('auth');
+export const securityTabs = [
+    { ...auth, label: 'sk-setting.security.subtabs.auth', icon: 'pi pi-shield' },
+    { ...auth, key: 'password', label: 'sk-setting.security.subtabs.password', icon: 'pi pi-lock' },
+    { ...auth, key: 'turnstile', label: 'sk-setting.security.subtabs.turnstile', icon: 'pi pi-cloud' },
+    { ...auth, key: 'social_login', label: 'sk-setting.security.subtabs.social_login', icon: 'pi pi-users' },
+];
+
+export const settingsGroups: SettingsGroup[] = [
+    group('application', 'cog', 'blue', ['general', 'appearance', 'system_banner', 'content_languages'].map(destination)),
+    group('security', 'shield', 'amber', securityTabs),
+    group('mail', 'envelope', 'emerald', [destination('mail')]),
+    group('files', 'folder', 'teal', ['storage', 'file_manager'].map(destination)),
+    group('definitions', 'list', 'purple', [destination('definitions')]),
+    group('integrations', 'link', 'indigo', ['api_clients', 'api_tokens', 'webhooks'].map(destination)),
+    group('system', 'server', 'rose', ['system_health', 'maintenance', 'backups', 'failed_jobs'].map(destination)),
+];
+
+// Older flat pages have only an #auth slot. Expose extra security links to
+// the command palette separately so those pages never render empty panels.
+export const settingsCommandConfig: TabBuilderConfig = {
+    ...settingsTabConfig,
+    tabs: [...settingsTabConfig.tabs, ...securityTabs.slice(1)],
+};
