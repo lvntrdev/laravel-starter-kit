@@ -195,7 +195,6 @@
         type="button"
         class="admin-header__btn shrink-0 xl:min-w-max xl:gap-2 xl:px-3 xl:inset-ring xl:inset-ring-header-border"
         :title="searchTitle"
-        :aria-label="searchTitle"
         aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K Control+K"
         @click="openPalette"
@@ -204,7 +203,7 @@
           class="pi pi-search"
           aria-hidden="true"
         />
-        <span class="hidden text-sm font-medium xl:inline">{{ $t('sk-command-palette.title') }}</span>
+        <span class="sr-only text-sm font-medium xl:not-sr-only">{{ $t('sk-command-palette.title') }}</span>
         <kbd class="ml-3 hidden rounded border border-header-border px-1.5 font-sans text-xs xl:inline">
           {{ searchShortcut }}
         </kbd>

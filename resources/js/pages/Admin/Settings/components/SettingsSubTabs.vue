@@ -63,7 +63,7 @@
                 :class="[
                     i === 0 ? 'pl-6 pr-5' : 'px-5',
                     active === tab.key
-                        ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                        ? 'border-primary-500 text-surface-900 dark:text-surface-100'
                         : 'border-transparent text-surface-500 hover:text-surface-700 dark:text-surface-400 dark:hover:text-surface-200',
                 ]"
                 @keydown="moveFocus($event, i)"
