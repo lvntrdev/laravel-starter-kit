@@ -277,6 +277,10 @@ class CheckResourcePermission
         'settings.maintenance.enable' => 'settings.update',
         'settings.maintenance.disable' => 'settings.update',
 
+        // Developer panel overrides also retain the controller's system_admin gate.
+        'sk-developer.links' => 'settings.read',
+        'sk-developer.clear-cache' => 'settings.update',
+
         // --- Roles (stubs/routes/web/role-route.php)
         // syncPermissions rewrites the permission table from config. It is a
         // write against the roles surface; the controller additionally rejects

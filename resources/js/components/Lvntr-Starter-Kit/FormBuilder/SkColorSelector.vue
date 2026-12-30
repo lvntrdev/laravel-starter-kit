@@ -452,25 +452,10 @@
 
     const showToneSelector = computed<boolean>(() => props.format !== 'name');
 
-    const selectionLabel = computed<string>(() => {
-        if (!selectedColor.value) {
-            return '';
-        }
-        if (props.format === 'hex') {
-            return COLOR_PALETTE[selectedColor.value]?.[selectedTone.value] ?? '';
-        }
-        return `${selectedColor.value}-${selectedTone.value}`;
-    });
+    const selectionLabel = computed(computeEmitValue);
 
     function getToneStyle(color: string, tone: number): Record<string, string> {
-        const hex = COLOR_PALETTE[color]?.[tone] ?? 'transparent';
-        // Pure white would blend into the light background — give it a visible ring.
-        const outline = hex.toLowerCase() === '#ffffff' ? '#cbd5e1' : hex;
-        return { backgroundColor: hex, outlineColor: outline };
-    }
-
-    function isToneActive(color: string, tone: number): boolean {
-        return selectedColor.value === color && selectedTone.value === tone;
+        return { backgroundColor: COLOR_PALETTE[color]?.[tone] ?? 'transparent' };
     }
 </script>
 
@@ -483,17 +468,18 @@
             :invalid="invalid"
             filter
             filter-placeholder="Search color"
+            overlay-class="sk-fb-overlay"
             class="w-full"
             @update:model-value="updateColor"
         >
             <template #option="slotProps">
                 <div class="flex items-center gap-3 w-full">
                     <span class="flex-1 capitalize">{{ slotProps.option }}</span>
-                    <ul class="flex gap-1">
+                    <ul class="sk-fb__ramp flex min-w-0 basis-[56%] gap-0.5 overflow-hidden rounded-md" aria-hidden="true">
                         <li
                             v-for="tone in tones"
                             :key="`option-${String(slotProps.option)}-${tone}`"
-                            class="size-4 rounded-full border-2 border-white outline-1 dark:border-surface-800"
+                            class="h-4 min-w-0 flex-1"
                             :style="getToneStyle(String(slotProps.option), tone)"
                         />
                     </ul>
@@ -502,11 +488,11 @@
             <template #value="slotProps">
                 <div v-if="slotProps.value" class="flex items-center gap-3 w-full">
                     <span class="flex-1 capitalize">{{ slotProps.value }}</span>
-                    <ul class="flex gap-1">
+                    <ul class="sk-fb__ramp flex min-w-0 basis-[56%] gap-0.5 overflow-hidden rounded-md" aria-hidden="true">
                         <li
                             v-for="tone in tones"
                             :key="`value-${String(slotProps.value)}-${tone}`"
-                            class="size-4 rounded-full border-2 border-white outline-1 dark:border-surface-800"
+                            class="h-4 min-w-0 flex-1"
                             :style="getToneStyle(String(slotProps.value), tone)"
                         />
                     </ul>
@@ -515,31 +501,28 @@
             </template>
         </Select>
 
-        <div
-            v-if="showToneSelector && selectedColor"
-            class="flex items-center gap-2 flex-wrap mt-2 border border-slate-300 rounded p-3 dark:border-surface-700"
-        >
-            <span class="text-sm font-bold text-surface-500 dark:text-surface-400 shrink-0">
-                Tone:
-                <span v-if="selectionLabel" class="ml-1 font-normal text-surface-700 dark:text-surface-300">{{ selectionLabel }}</span>
-            </span>
-            <ul class="flex gap-1 flex-wrap">
-                <li v-for="tone in tones" :key="`tone-${tone}`">
-                    <button
-                        type="button"
-                        class="size-5 rounded-full border-2 outline-1 transition"
-                        :class="
-                            isToneActive(selectedColor, tone)
-                                ? 'border-surface-900 dark:border-surface-0 scale-110'
-                                : 'border-white dark:border-surface-800'
-                        "
-                        :style="getToneStyle(selectedColor, tone)"
-                        :title="`${selectedColor}-${tone}`"
-                        :disabled="disabled"
-                        @click="updateTone(tone)"
-                    />
-                </li>
-            </ul>
+        <div v-if="showToneSelector && selectedColor" class="sk-fb__tones flex flex-wrap gap-1.5">
+            <button
+                v-for="tone in tones"
+                :key="tone"
+                type="button"
+                class="grow basis-[1.6rem] text-xs tabular-nums aria-pressed:font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                :aria-pressed="selectedTone === tone"
+                :aria-label="`${selectedColor}-${tone}`"
+                :disabled="disabled"
+                @click="updateTone(tone)"
+            >
+                <span
+                    class="my-1 block h-8 rounded-md ring-1 ring-inset ring-black/10"
+                    :class="{ 'outline-2 outline-offset-1': selectedTone === tone }"
+                    :style="getToneStyle(selectedColor, tone)"
+                />
+                {{ tone }}
+            </button>
         </div>
+        <output v-if="selectionLabel" class="inline-flex items-center gap-2 self-end font-mono text-sm">
+            <span class="size-3.5 rounded-sm ring-1 ring-inset ring-black/10" :style="getToneStyle(selectedColor, selectedTone)" />
+            {{ selectionLabel }}
+        </output>
     </div>
 </template>

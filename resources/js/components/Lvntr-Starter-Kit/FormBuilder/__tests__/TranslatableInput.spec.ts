@@ -146,16 +146,18 @@ describe('TranslatableInput — multiple locales (tabs)', () => {
         expect(wrapper.findAll('button[role="tab"]')).toHaveLength(2);
     });
 
-    it('renders locale badge text TR and EN as tab headers', () => {
-        const field = makeTextField();
+    it.each([
+        [undefined, ['Türkçe', 'English']],
+        ['name', ['Türkçe', 'English']],
+        ['badge', ['TR', 'EN']],
+        ['flag', ['🇹🇷', '🇬🇧']],
+    ] as const)('renders independent locale tabs with style %s', (localeLabelStyle, labels) => {
+        const field = makeTextField({ localeLabelStyle });
         const wrapper = mount(TranslatableInput, {
             props: { field, modelValue: { tr: '', en: '' } },
             global: globalConfig,
         });
-
-        const tabTexts = wrapper.findAll('button[role="tab"]').map((t) => t.text());
-        expect(tabTexts.some((t) => t.includes('TR'))).toBe(true);
-        expect(tabTexts.some((t) => t.includes('EN'))).toBe(true);
+        expect(wrapper.findAll('button[role="tab"]').map((tab) => tab.text())).toEqual(labels);
     });
 
     it('shows the first locale panel as active initially', () => {
@@ -449,13 +451,10 @@ describe('SkForm and TranslatableInput resolve the SAME locale set from identica
             props: { field, modelValue: {} },
             global: globalConfig,
         });
-        const tabTexts = inputWrapper.findAll('button[role="tab"]').map((t) => t.text().toUpperCase());
+        const tabCodes = inputWrapper.findAll('button[role="tab"]').map((tab) => tab.attributes('lang')).sort();
 
         expect(defaultKeys).toEqual(['en', 'tr']);
-        expect(tabTexts).toHaveLength(defaultKeys.length);
-        for (const key of defaultKeys) {
-            expect(tabTexts.some((t) => t.includes(key.toUpperCase()))).toBe(true);
-        }
+        expect(tabCodes).toEqual(defaultKeys);
     });
 });
 

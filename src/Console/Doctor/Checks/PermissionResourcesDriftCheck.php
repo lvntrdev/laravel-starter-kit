@@ -88,7 +88,7 @@ class PermissionResourcesDriftCheck implements DoctorCheck
         $actual = config('permission-resources');
 
         if (! is_array($actual) || $actual === []) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.permission_resources_drift.app_matrix_missing'),
                 (string) __('sk-doctor.permission_resources_drift.app_matrix_missing_hint')
@@ -113,7 +113,7 @@ class PermissionResourcesDriftCheck implements DoctorCheck
             ? ' (+'.(count($missing) - self::MAX_REPORTED).' more)'
             : '';
 
-        return DoctorReport::warn(
+        return DoctorReport::criticalWarning(
             $this->name(),
             (string) __('sk-doctor.permission_resources_drift.missing', [
                 'count' => count($missing),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import '@lvntr/components/ui/search-field.css';
     import { useConfirm } from '@/composables/useConfirm';
     import { useDialog } from '@/composables/useDialog';
     import { useImageLightbox } from '@/composables/useImageLightbox';
@@ -1358,13 +1359,13 @@
                     <div class="ml-auto flex flex-wrap items-center gap-2">
                         <!-- Arama -->
                         <div
-                            class="flex h-9 w-full max-w-xs items-center gap-2 rounded-[5px] border border-surface-200 bg-surface-0 px-3 text-surface-400 transition-all focus-within:border-primary-500 focus-within:ring-[3px] focus-within:ring-primary-500/15 dark:border-surface-700 dark:bg-surface-900 sm:w-[220px]"
+                            class="sk-search-field flex h-9 w-full max-w-xs sm:w-[220px]"
                         >
-                            <i class="pi pi-search" style="font-size: 0.78rem" />
+                            <i class="pi pi-search" aria-hidden="true" />
                             <input
                                 v-model="searchQuery"
                                 type="text"
-                                class="min-w-0 flex-1 border-none bg-transparent text-[13px] text-surface-900 outline-none placeholder:text-surface-400 dark:text-surface-100"
+                                :aria-label="trans('sk-file-manager.labels.search_placeholder')"
                                 :placeholder="trans('sk-file-manager.labels.search_placeholder')"
                             >
                         </div>

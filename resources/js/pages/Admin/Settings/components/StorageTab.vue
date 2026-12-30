@@ -439,19 +439,22 @@
                 <span id="storage-mode-label" class="text-sm font-semibold text-surface-700 dark:text-surface-200">
                     {{ $t('sk-setting.storage.mode_label') }}
                 </span>
-                <SelectButton
-                    v-model="mode"
-                    :options="modeOptions"
-                    option-label="label"
-                    option-value="value"
-                    :allow-empty="false"
-                    aria-labelledby="storage-mode-label"
-                >
-                    <template #option="{ option }">
-                        <i :class="option.icon" aria-hidden="true" />
-                        <span>{{ option.label }}</span>
-                    </template>
-                </SelectButton>
+                <div class="sk-fb w-full max-w-md">
+                    <SelectButton
+                        v-model="mode"
+                        class="sk-fb__choices"
+                        :options="modeOptions"
+                        option-label="label"
+                        option-value="value"
+                        :allow-empty="false"
+                        aria-labelledby="storage-mode-label"
+                    >
+                        <template #option="{ option }">
+                            <i :class="option.icon" aria-hidden="true" />
+                            <span class="p-togglebutton-label">{{ option.label }}</span>
+                        </template>
+                    </SelectButton>
+                </div>
             </div>
 
             <!-- ── Local ── -->

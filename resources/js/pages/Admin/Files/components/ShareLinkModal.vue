@@ -5,6 +5,7 @@
     import Button from 'primevue/button';
     import Dialog from 'primevue/dialog';
     import InputNumber from 'primevue/inputnumber';
+    import InputText from 'primevue/inputtext';
     import Select from 'primevue/select';
     import { useToast } from 'primevue/usetoast';
     import { computed, ref, watch } from 'vue';
@@ -216,13 +217,13 @@
             >
                 <!-- URL satırı -->
                 <div class="flex items-start gap-2">
-                    <input
-                        :value="generatedLink.url"
+                    <InputText
+                        :model-value="generatedLink.url"
                         readonly
-                        class="min-w-0 flex-1 rounded border border-surface-200 bg-surface-0 px-3 py-2 font-mono text-base text-surface-700 focus:outline-none dark:border-surface-600 dark:bg-surface-900 dark:text-surface-200"
+                        class="min-w-0 flex-1 font-mono"
                         :aria-label="trans('sk-file-manager.share.link_aria_label')"
                         @focus="($event.target as HTMLInputElement).select()"
-                    >
+                    />
                     <Button
                         :icon="copied ? 'pi pi-check' : 'pi pi-copy'"
                         :severity="copied ? 'success' : 'secondary'"

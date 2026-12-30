@@ -64,6 +64,44 @@ const SkCardStub = defineComponent({
     },
 });
 
+describe('SkFormInput — choice controls', () => {
+    it('keeps the original option value when selecting a labelled icon', async () => {
+        const options = [
+            { label: 'List', value: 1, icon: 'pi pi-list' },
+            { label: 'Table', value: 2 },
+        ];
+        const field = FB.selectButton().key('view').label('View').options(options).build();
+        const wrapper = mount(SkFormInput, { props: { field, options, value: 2 }, ...globalOpts });
+        const choices = wrapper.findAll('button');
+        expect(choices.map((button) => button.text())).toEqual(['List', 'Table']);
+        expect(choices[0].get('.pi-list').attributes('aria-hidden')).toBe('true');
+        await choices[0].trigger('click');
+        expect(wrapper.emitted('update')).toEqual([[1]]);
+    });
+
+    it.each([
+        ['name', 'blue', 'blue'],
+        ['name-tone', 'blue-500', 'blue-600'],
+        ['hex', '#3b82f6', '#2563eb'],
+    ] as const)('preserves %s output and configured tones', async (format, value, expected) => {
+        const field = FB.colorSelector().key('accent').format(format).tones([500, 600]).build();
+        const wrapper = mount(SkFormInput, { props: { field, value }, ...globalOpts });
+        expect(wrapper.get('output').text()).toBe(value);
+        const tones = wrapper.findAll('button[aria-pressed]');
+        if (format === 'name') {
+            expect(tones).toHaveLength(0);
+            return;
+        }
+        expect(tones).toHaveLength(2);
+        expect(tones[0].attributes('aria-pressed')).toBe('true');
+        await tones[1].trigger('click');
+        expect(wrapper.emitted('update')).toEqual([[expected]]);
+        expect(wrapper.get('output').text()).toBe(expected);
+        await wrapper.setProps({ disabled: true });
+        expect(tones.every((tone) => tone.attributes('disabled') !== undefined)).toBe(true);
+    });
+});
+
 describe('SkFormInput — forcedDisabled contract', () => {
     it('componentProps.disabled: false cannot unlock a field the `disabled` prop forces off', () => {
         const field = FB.inputNumber().key('qty').label('Qty').props({ disabled: false }).build();

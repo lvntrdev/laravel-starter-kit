@@ -156,6 +156,12 @@
             description: opt.description ? trans(opt.description) : undefined,
         })),
     );
+    // Keep PrimeVue's own label resolver for custom optionLabel paths and functions.
+    const showOptionIcons = computed(() =>
+        !props.field.componentProps?.optionLabel &&
+        (!asSelect.value.optionLabel || asSelect.value.optionLabel === 'label') &&
+        translatedOptions.value.some((option) => option.icon),
+    );
     const controlPosition = computed(() => props.field.controlPosition ?? 'left');
 
     const formCtx = inject(SK_FORM_RENDER_CTX, null);
@@ -915,6 +921,7 @@
             :option-value="asSelect.optionValue"
             :placeholder="asSelect.placeholder ? $t(asSelect.placeholder) : $t('sk-common.select')"
             :show-clear="asSelect.showClear"
+            overlay-class="sk-fb-overlay"
             class="w-full"
             :input-id="controlId(field)"
             :pt="field.type === 'multiselect' ? { hiddenInput: controlAria } : { label: controlAria }"
@@ -941,6 +948,7 @@
             :show-clear="asSelect.showClear"
             :filter="asSelect.filter"
             :loading="loading"
+            overlay-class="sk-fb-overlay"
             class="w-full"
             :input-id="controlId(field)"
             :pt="{ label: controlAria }"
@@ -967,6 +975,7 @@
             "
             :filter="asSelect.filter"
             :loading="loading"
+            overlay-class="sk-fb-overlay"
             class="w-full"
             :input-id="controlId(field)"
             :pt="{ hiddenInput: controlAria }"
@@ -1125,7 +1134,13 @@
             v-bind="extraProps"
             :disabled="forcedDisabled || loading"
             :invalid="forcedInvalid"
-        />
+            class="sk-fb__choices"
+        >
+            <template v-if="showOptionIcons" #option="{ option }">
+                <i v-if="option.icon" :class="option.icon" aria-hidden="true" />
+                <span class="p-togglebutton-label">{{ option.label }}</span>
+            </template>
+        </SelectButton>
 
         <!-- Textarea -->
         <Textarea

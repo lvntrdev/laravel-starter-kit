@@ -95,12 +95,11 @@ class UpgradeCommand extends Command
         });
 
         // 7. Clear cached bootstrap artefacts so new service bindings pick up.
-        // Best-effort: a cache store that is momentarily unreachable (Redis down)
-        // must not abort an upgrade whose file work already landed.
+        // Never call cache:clear here. Redis flushes the entire database across site prefixes.
         $this->step('Clearing framework caches', function () {
             $cleared = true;
 
-            foreach (['config:clear', 'route:clear', 'view:clear', 'cache:clear'] as $command) {
+            foreach (['config:clear', 'route:clear', 'view:clear', 'event:clear'] as $command) {
                 $cleared = $this->runArtisan($command) && $cleared;
             }
 

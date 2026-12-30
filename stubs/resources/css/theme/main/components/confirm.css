@@ -1,35 +1,64 @@
 .confirm-dialog-container {
-    @apply flex flex-col items-center rounded bg-white px-8 py-6 text-center dark:bg-slate-800;
-    min-width: 360px;
-    max-width: 420px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    width: min(30rem, calc(95vw - 2px));
+    min-height: 0;
+    overflow: auto;
+    background: var(--sk-dialog-bg, var(--p-content-background));
 }
 
 .confirm-dialog-icon-wrapper {
-    @apply mb-4 flex h-16 w-16 items-center justify-center rounded-full;
+    display: grid;
+    place-items: center;
+    margin-inline-start: var(--sk-dialog-gutter, 1.5rem);
+    margin-inline-end: -0.5rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--p-border-radius-sm, 5px);
 }
 
 .confirm-dialog-icon-wrapper i {
-    @apply text-4xl;
+    font-size: 1.125rem;
 }
 
 .confirm-dialog-header {
-    @apply mb-2 text-lg font-bold text-slate-800 dark:text-slate-100;
+    grid-column: 2;
+    font-size: var(--sk-dialog-title-size, 1.25rem);
+    line-height: 1.3;
+    font-weight: 600;
+    color: var(--p-text-color);
+    overflow-wrap: anywhere;
+    padding: 1.5rem var(--sk-dialog-gutter, 1.5rem);
 }
 
 .confirm-dialog-message {
-    @apply mb-6  leading-relaxed text-slate-500 dark:text-slate-400;
+    grid-column: 1 / -1;
+    padding: var(--sk-dialog-gutter, 1.5rem);
+    border-top: 1px solid var(--sk-dialog-border, var(--p-content-border-color));
+    color: var(--p-text-color);
+    overflow-wrap: anywhere;
+    line-height: 1.6;
 }
 
 .confirm-dialog-actions {
-    @apply flex w-full gap-3;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.625rem;
+    padding: var(--sk-dialog-action-padding, 1.125rem) var(--sk-dialog-gutter, 1.5rem);
+    border-top: 1px solid var(--sk-dialog-border, var(--p-content-border-color));
+    background: var(--sk-dialog-bg, var(--p-content-background));
 }
 
 .confirm-dialog-btn {
-    @apply flex-1 cursor-pointer rounded px-5 py-2.5  font-semibold transition-all duration-200;
+    @apply cursor-pointer px-4 py-2.5 font-medium transition-colors;
+    border-radius: var(--p-border-radius-sm, 5px);
 }
 
 .confirm-dialog-btn.confirm-dialog-btn--cancel {
-    @apply border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600;
+    @apply border border-surface-300 text-surface-700 hover:bg-surface-50 dark:border-surface-600 dark:text-surface-200 dark:hover:bg-surface-800;
 }
 
 /* Danger and info fill with the 600 step: white on 500 is under WCAG AA's 4.5:1. */
@@ -51,7 +80,7 @@
 }
 
 .confirm-dialog--warn .confirm-dialog-btn--accept {
-    @apply bg-orange-500 text-white hover:bg-orange-600;
+    @apply bg-orange-700 text-white hover:bg-orange-800;
 }
 
 /* ── Info ──────────────────────────────────────────────────────────────────── */
@@ -71,5 +100,5 @@
 }
 
 .confirm-dialog--success .confirm-dialog-btn--accept {
-    @apply bg-green-500 text-white hover:bg-green-600;
+    @apply bg-green-700 text-white hover:bg-green-800;
 }

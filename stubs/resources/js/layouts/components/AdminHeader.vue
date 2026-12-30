@@ -7,13 +7,13 @@
     import type { AccentColor, SidebarStyle } from '@/composables/useAccentColor';
     import { trans } from 'laravel-vue-i18n';
     import locale from '@/routes/locale';
-    import apiRoutes from '@/routes/api-routes';
+    import { useDialog } from '@/composables/useDialog';
     import { useCan } from '@/composables/useCan';
     import { withBasePath } from '@/composables/useBasePath';
     import SkNotificationBell from '@lvntr/components/ui/SkNotificationBell.vue';
     import { useCommandPalette } from '@/composables/useCommandPalette';
 
-    const { can, hasRole } = useCan();
+    const { hasRole } = useCan();
     const { openPalette } = useCommandPalette();
 
     // Platform-specific shortcut hint. Resolved after mount: `navigator` does not
@@ -159,17 +159,15 @@
         emit('setSidebarStyle', style);
     }
 
-    // ── Developer popover ──
-    const developerRef = ref();
-    const developerOpen = ref(false);
+    const dialog = useDialog();
+    const DeveloperSettings = defineAsyncComponent(() => import('@lvntr/components/ui/SkDeveloperSettings.vue'));
 
-    function toggleDeveloper(event: Event): void {
-        developerRef.value?.toggle(event);
-    }
-
-    function openApiRoutes(): void {
-        developerRef.value?.hide();
-        router.visit(apiRoutes.index.url());
+    function openDeveloper(): void {
+        dialog.open(DeveloperSettings, {}, trans('sk-developer.title'), {
+            subtitle: trans('sk-developer.subtitle'),
+            icon: 'pi pi-wrench',
+            width: '600px',
+        });
     }
 </script>
 
@@ -381,79 +379,22 @@
         </div>
       </Popover>
 
-      <!-- Developer (system admins only; inner items gated per permission) -->
+      <!-- Developer -->
       <button
         v-if="hasRole('system_admin')"
+        type="button"
         class="admin-header__btn"
-        :class="{ 'admin-header__btn--active': developerOpen }"
+        :class="{ 'admin-header__btn--active': dialog.state.visible && dialog.state.component === DeveloperSettings }"
         :title="$t('sk-layout.developer')"
-        @click="toggleDeveloper"
+        :aria-label="$t('sk-layout.developer')"
+        aria-haspopup="dialog"
+        @click="openDeveloper"
       >
-        <i class="pi pi-code" />
+        <i
+          class="pi pi-code"
+          aria-hidden="true"
+        />
       </button>
-      <Popover
-        ref="developerRef"
-        class="sk-flush-popover"
-        @show="developerOpen = true"
-        @hide="developerOpen = false"
-      >
-        <div class="w-[340px] max-w-[92vw]">
-          <div class="flex items-center gap-2 px-4 py-3">
-            <i class="pi pi-code text-xs text-surface-400" />
-            <span class="text-sm font-semibold text-surface-800 dark:text-surface-0">
-              {{ $t('sk-layout.developer') }}
-            </span>
-          </div>
-          <hr class="border-surface-200 dark:border-surface-700">
-          <div>
-            <button
-              v-if="can('api-routes.read')"
-              type="button"
-              class="flex w-full items-center gap-3 border-b border-surface-100 px-4 py-3 text-left transition-colors hover:bg-surface-50 dark:border-surface-800 dark:hover:bg-surface-800"
-              @click="openApiRoutes"
-            >
-              <span class="flex size-10 shrink-0 items-center justify-center rounded-[5px] bg-primary-50 text-primary-600 dark:bg-primary-500/15 dark:text-primary-300">
-                <i class="pi pi-sitemap" />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-semibold text-surface-800 dark:text-surface-100">{{ $t('sk-menu.api_routes') }}</span>
-                <span class="block truncate text-xs text-surface-500">{{ $t('sk-layout.api_routes_hint') }}</span>
-              </span>
-              <i class="pi pi-chevron-right text-xs text-surface-400" />
-            </button>
-            <a
-              href="https://laravel.com/docs"
-              target="_blank"
-              rel="noopener"
-              class="flex w-full items-center gap-3 border-b border-surface-100 px-4 py-3 text-left no-underline transition-colors hover:bg-surface-50 dark:border-surface-800 dark:hover:bg-surface-800"
-            >
-              <span class="flex size-10 shrink-0 items-center justify-center rounded-[5px] bg-primary-50 text-primary-600 dark:bg-primary-500/15 dark:text-primary-300">
-                <i class="pi pi-book" />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-semibold text-surface-800 dark:text-surface-100">{{ $t('sk-menu.laravel_docs') }}</span>
-                <span class="block truncate text-xs text-surface-500">laravel.com/docs</span>
-              </span>
-              <i class="pi pi-external-link text-xs text-surface-400" />
-            </a>
-            <a
-              href="https://laravel-starter-kit.net"
-              target="_blank"
-              rel="noopener"
-              class="flex w-full items-center gap-3 px-4 py-3 text-left no-underline transition-colors hover:bg-surface-50 dark:hover:bg-surface-800"
-            >
-              <span class="flex size-10 shrink-0 items-center justify-center rounded-[5px] bg-primary-50 text-primary-600 dark:bg-primary-500/15 dark:text-primary-300">
-                <i class="pi pi-box" />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-semibold text-surface-800 dark:text-surface-100">{{ $t('sk-menu.kits_docs') }}</span>
-                <span class="block truncate text-xs text-surface-500">laravel-starter-kit.net</span>
-              </span>
-              <i class="pi pi-external-link text-xs text-surface-400" />
-            </a>
-          </div>
-        </div>
-      </Popover>
 
       <!-- Help -->
       <a

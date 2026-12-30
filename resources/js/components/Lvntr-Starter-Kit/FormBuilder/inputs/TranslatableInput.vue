@@ -138,9 +138,9 @@
     }
 
     function formatLocaleLabel(loc: { code: string; name: string }): string {
-        if (props.field.localeLabelStyle === 'name') return loc.name;
+        if (props.field.localeLabelStyle === 'badge') return loc.code.toUpperCase();
         if (props.field.localeLabelStyle === 'flag') return getFlagEmoji(loc.code);
-        return loc.code.toUpperCase();
+        return loc.name || loc.code.toUpperCase();
     }
 
     function errorFor(locale: string): string | undefined {
@@ -254,13 +254,14 @@
 
         <!-- Çok dil: label satırında dil seçici, altında yalnız aktif dilin girişi -->
         <template v-else>
-            <div class="mb-2 flex items-center gap-3">
+            <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <label v-if="showLabel" :id="labelId" :for="labelFor" class="sk-fb__label mb-0!">
                     {{ displayFieldLabel }}
                     <span v-if="field.required" class="sk-fb__required" aria-hidden="true">*</span><span v-if="requiredControl" class="sr-only">{{ trans('sk-common.required') }}</span>
                 </label>
                 <div
-                    class="inline-flex items-center gap-0.5 rounded-lg bg-surface-100 p-0.5 dark:bg-surface-800"
+                    class="sk-translatable-field__languages ms-auto inline-flex flex-wrap justify-end gap-1"
+                    :aria-label="displayFieldLabel"
                     role="tablist"
                 >
                     <button
@@ -268,13 +269,9 @@
                         :key="loc.code"
                         type="button"
                         role="tab"
+                        :lang="loc.code"
                         :aria-selected="activeTab === loc.code"
-                        class="inline-flex cursor-pointer items-center gap-1 rounded-md border-none px-2.5 py-0.5 text-xs font-semibold transition-colors"
-                        :class="
-                            activeTab === loc.code
-                                ? 'bg-white text-primary shadow-sm dark:bg-surface-700'
-                                : 'bg-transparent text-surface-600 hover:text-surface-800 dark:text-surface-400 dark:hover:text-surface-200'
-                        "
+                        class="inline-flex max-w-full items-center gap-1 rounded-md px-2.5 py-1 text-sm font-medium wrap-anywhere transition-colors aria-selected:bg-surface-100 aria-selected:font-semibold dark:aria-selected:bg-surface-700"
                         @click="activeTab = loc.code"
                     >
                         {{ formatLocaleLabel(loc) }}

@@ -226,11 +226,11 @@ return [
         'async_unverifiable_hint' => 'Bir worker\'ın çalıştığından emin olun: php artisan queue:work (production\'da Supervisor veya Horizon).',
         'horizon_unreadable' => 'Horizon kurulu ama durumu okunamadı: :error',
         'horizon_unreadable_hint' => 'Horizon\'ın kullandığı Redis bağlantısını doğrulayın, ardından php artisan horizon:status komutunu çalıştırın.',
-        'horizon_no_master' => 'Horizon kurulu ama çalışan bir master supervisor yok — kuyruğa alınan işler işlenmiyor.',
+        'horizon_no_master' => 'Horizon çalışmıyor. Etkin bir master supervisor bulunamadı.',
         'horizon_no_master_hint' => 'Horizon\'ı başlatın: php artisan horizon (production\'da Supervisor veya bir systemd birimi).',
-        'horizon_paused' => 'Horizon çalışıyor ama her master supervisor duraklatılmış — hiçbir iş işlenmiyor.',
+        'horizon_paused' => 'Horizon duraklatıldı. Tüm master supervisor süreçleri beklemede.',
         'horizon_paused_hint' => 'İşlemeyi devam ettirin: php artisan horizon:continue.',
-        'horizon_running' => 'Horizon çalışıyor (:count master supervisor) — kuyruk işleniyor.',
+        'horizon_running' => 'Horizon çalışıyor. Etkin master supervisor sayısı: :count.',
         'database_table_missing' => 'Kuyruk tablosu ":table" mevcut değil — işler kalıcı hale getirilemez.',
         'database_table_missing_hint' => '`php artisan queue:table && php artisan migrate` komutunu çalıştırın.',
         'database_empty' => 'Bekleyen iş yok — worker sağlıklı görünüyor (veya kuyruk boş).',
@@ -242,6 +242,27 @@ return [
     ],
 
     // RedisConnectionCheck
+    'ssr' => [
+        'name' => 'Inertia SSR',
+        'disabled' => 'SSR kapalı. Ayrı bir sunucu gerekmez.',
+        'hot' => 'Geliştirme modunda SSR isteklerini Vite karşılar. Üretim portu kontrol edilmedi.',
+        'ready' => 'SSR sağlık kontrolü :port portunda başarılı.',
+        'invalid' => 'SSR adresi veya portu geçersiz. Port 1 ile 65535 arasında olmalıdır.',
+        'shared' => 'SSR varsayılan 13714 portunda yanıt verdi. Aynı sunucudaki başka bir site de bu portu kullanabilir.',
+        'missing' => 'SSR açık ancak sunucu derlemesi bulunamadı.',
+        'mismatch' => 'SSR derlemesindeki port, Laravel ayarındaki :port portuyla eşleşmiyor.',
+        'unexpected' => ':port portundaki servis beklenen Inertia SSR yanıtını vermedi.',
+        'offline' => ':port portundaki SSR sunucusuna ulaşılamadı.',
+        'hint' => 'Siteye özel boş bir INERTIA_SSR_PORT seçin. INERTIA_SSR_URL önceliklidir. Ayarı değiştirdiyseniz yapılandırma önbelleğini yenileyin, npm run build çalıştırın ve SSR sürecini yeniden başlatın. SSR kullanmıyorsanız INERTIA_SSR_ENABLED=false ayarlayın.',
+    ],
+
+    'isolation' => [
+        'name' => 'Siteler arası veri ayrımı',
+        'ok' => 'Etkin ayarlarda bilinen bir ad veya Redis veritabanı çakışma riski bulunmadı. Diğer siteler taranmadı.',
+        'risk' => 'Varsayılan veya ortak ayarlar veri karışmasına yol açabilir. Kontrol edin → :keys',
+        'hint' => 'Her site için ayrı önek ve oturum çerezi kullanın. Redis önbelleğini kuyruk ve oturumlardan ayrı bir veritabanında tutun. cache:clear önekleri dikkate almaz. Mevcut adları değiştirmeden önce kuyrukları ve oturumları taşıyın.',
+    ],
+
     'redis_connection' => [
         'name' => 'Redis Bağlantısı',
         'not_used' => 'Cache veya session Redis kullanmıyor (cache=:cache, session=:session).',
@@ -258,7 +279,7 @@ return [
         'no_tasks_hint' => 'Görevleri routes/console.php veya App\Console\Kernel içinde tanımlayın.',
         'never_run' => ':count zamanlanmış görev tanımlı, ancak schedule:run hiç kaydedilmemiş.',
         'never_run_hint' => 'Sistem cron girdisi eksik olabilir. Ekleyin: * * * * * php artisan schedule:run >> /dev/null 2>&1',
-        'stale' => ':count zamanlanmış görev tanımlı, ancak son schedule:run :diff önceydi.',
+        'stale' => ':count zamanlanmış görev tanımlı, ancak schedule:run en son :diff çalıştı.',
         'stale_hint' => 'Cron durmuş olabilir. Crontab girdisinin schedule:run\'ı her dakika çalıştırdığını doğrulayın.',
         'healthy' => ':count zamanlanmış görev tanımlı. Son çalışma: :diff.',
         'error' => 'Zamanlama durumu kontrol edilemedi: :error',

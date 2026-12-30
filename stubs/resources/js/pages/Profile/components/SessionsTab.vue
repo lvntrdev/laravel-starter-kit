@@ -270,11 +270,12 @@
           </small>
         </div>
 
-        <div class="mt-4 flex justify-end gap-2">
+        <div class="sk-dlg__form-actions mt-4 flex justify-end gap-2">
           <Button
             type="button"
             :label="$t('sk-button.cancel')"
             severity="secondary"
+            outlined
             @click="showLogoutDialog = false"
           />
           <Button

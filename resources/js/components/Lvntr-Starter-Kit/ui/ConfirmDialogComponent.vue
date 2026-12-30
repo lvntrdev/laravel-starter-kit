@@ -1,4 +1,9 @@
 <script setup lang="ts">
+    import { useId } from 'vue';
+
+    const titleId = useId();
+    const messageId = useId();
+
     const severityMap: Record<string, string> = {
         danger: 'danger',
         trash: 'danger',
@@ -19,18 +24,18 @@
 </script>
 
 <template>
-    <ConfirmDialog group="app">
+    <ConfirmDialog group="app" :pt="{ root: { 'aria-labelledby': titleId, 'aria-describedby': messageId } }">
         <template #container="{ message, acceptCallback, rejectCallback }">
             <div class="confirm-dialog-container" :class="`confirm-dialog--${getSeverity(message.icon)}`">
                 <div v-if="message.icon" class="confirm-dialog-icon-wrapper">
-                    <i :class="message.icon" />
+                    <i :class="message.icon" aria-hidden="true" />
                 </div>
 
-                <h3 class="confirm-dialog-header">
+                <h3 :id="titleId" class="confirm-dialog-header">
                     {{ message.header }}
                 </h3>
 
-                <p class="confirm-dialog-message">
+                <p :id="messageId" class="confirm-dialog-message">
                     {{ message.message }}
                 </p>
 

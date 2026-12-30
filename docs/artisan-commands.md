@@ -43,6 +43,7 @@ php artisan sk:doctor
 php artisan sk:doctor --json
 php artisan sk:doctor --only=database-connection,redis-connection
 php artisan sk:doctor --only=timezone-storage
+php artisan sk:doctor --only=inertia-ssr,site-isolation
 ```
 
 - `--json` outputs machine-readable JSON instead of a table
@@ -56,6 +57,8 @@ Checks (name → `--only` selector):
 | Node Version           | `node-version`           |
 | Database Connection    | `database-connection`    |
 | Redis Connection       | `redis-connection`       |
+| Inertia SSR            | `inertia-ssr`            |
+| Site data isolation    | `site-isolation`         |
 | Passport Keys          | `passport-keys`          |
 | Storage Symlink        | `storage-symlink`        |
 | Writable Directories   | `writable-directories`   |
@@ -106,6 +109,16 @@ Exit codes:
 | `0`  | All checks passed                |
 | `1`  | At least one check returned WARN |
 | `2`  | At least one check returned FAIL |
+
+### Multiple sites on one host
+
+A fresh `sk:install` disables SSR (`INERTIA_SSR_ENABLED=false`) and picks an available local `INERTIA_SSR_PORT`. The installer does not reserve the port permanently. Assign a distinct port to each site running SSR on this host. An explicit `INERTIA_SSR_URL` takes precedence. If you maintain a custom `config/inertia.php` or `vite.config.ts`, check that Laravel and Node use the same port.
+
+After a port change, refresh cached configuration and run `npm run build` with the deployment environment. Verify the port before running `php artisan inertia:start-ssr --no-stop-before-start` to avoid stopping another site’s renderer. The `inertia-ssr` check compares the local bundle port marker and checks the running server’s `/health` response. It skips the production server during Vite development. A healthy response cannot establish which site owns the process.
+
+The installer generates site-specific `CACHE_PREFIX`, `REDIS_PREFIX`, `HORIZON_PREFIX` and `SESSION_COOKIE` names. Keep them consistent across deployments and replicas of the same site. `env:sync` excludes these names and the renderer address from the shared template. The `site-isolation` check flags default or repeated names in effective settings and detects Redis cache databases shared with sessions, queues or the default connection. It does not scan other projects. Plan for existing sessions and pending jobs before changing names on an installed site.
+
+**Redis prefixes cannot prevent database-wide deletion.** `cache:clear` and commands that invoke it, including `optimize:clear`, can affect other sites in the same Redis database. Use a separate cache database or server. `sk:upgrade` leaves application cache data in place.
 
 ## `sk:install`
 

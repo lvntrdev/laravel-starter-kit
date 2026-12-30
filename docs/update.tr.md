@@ -45,6 +45,8 @@ composer update lvntr/laravel-starter-kit -W
 php artisan sk:update --dry-run
 ```
 
+**Tema dosyaları ayrı ayrı kontrol edilir.** Normal `sk:update`, kayıtlı önceki sürümle aynı olan `resources/css/theme/main/components/formbuilder.css` dosyasını yeniler. Başka bir dosyada, örneğin `button.css` içinde yapılan değişiklik bunu engellemez. Form dosyasının kendisini düzenlediyseniz dosya bütünüyle korunur ve `skipped` listesinde görünür. Yeni kuralları almak için yerel değişikliklerinizi paket sürümüyle karşılaştırıp birleştirin. Sonraki güncellemeleri kolaylaştırmak için projeye özel kuralları tema girişinden sonra yüklenen ayrı bir CSS dosyasında tutun. `sk:update --force` yerel düzenlemelerin üzerine yazabilir.
+
 Projede özelleştirilmiş controller, route, sayfa veya config kararları varsa gerçek güncellemeden önce `--dry-run` kullanın.
 
 Özeti JSON olarak da almak için `--report=<path>` ekleyin (`--dry-run` ile ya da onsuz): `updated`, `added`, `removed`, `skipped`, `safe_path_conflicts`, `untracked` (yalnızca dry run), `preserved_deprecated` ve `failed_steps`. Değiştirdiğiniz için güncellemenin dokunmadığı her dosya, geldiği stub'la birlikte listelenir; yeni sürümün o dosyada neyi değiştirdiğini görebilirsiniz:

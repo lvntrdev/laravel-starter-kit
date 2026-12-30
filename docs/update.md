@@ -45,6 +45,8 @@ composer update lvntr/laravel-starter-kit -W
 php artisan sk:update --dry-run
 ```
 
+**Theme files are checked individually.** A normal `sk:update` refreshes `resources/css/theme/main/components/formbuilder.css` when it matches the previously recorded version. Edits to another file such as `button.css` do not block this update. If you edited the form stylesheet itself, the whole file is preserved and listed under `skipped`. Compare it with the package version and merge your changes to get the new styles. Keep project overrides in a separate stylesheet loaded after the theme entry to simplify future updates. `sk:update --force` can overwrite local changes.
+
 Use `--dry-run` before real updates when the project has custom controllers, routes, pages, or config decisions.
 
 Add `--report=<path>` (with or without `--dry-run`) to also write the summary as JSON — `updated`, `added`, `removed`, `skipped`, `safe_path_conflicts`, `untracked` (dry run only), `preserved_deprecated` and `failed_steps`. Every file the update left alone because you changed it is listed with the stub it came from, so you can see what the new release changed in it:

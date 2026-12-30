@@ -81,9 +81,9 @@
         { label: 'Push bildirim', value: 'push' },
     ];
     const viewOptions = [
-        { label: 'Kart', value: 'card' },
-        { label: 'Liste', value: 'list' },
-        { label: 'Tablo', value: 'table' },
+        { label: 'Kart', value: 'card', icon: 'pi pi-th-large' },
+        { label: 'Liste', value: 'list', icon: 'pi pi-list' },
+        { label: 'Tablo', value: 'table', icon: 'pi pi-table' },
     ];
     const localeOptions = [
         { label: 'Türkçe (TR)', value: 'tr' },

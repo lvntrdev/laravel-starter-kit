@@ -124,7 +124,7 @@ FB.inputText().key('user_id').default(currentUserId).hidden();
 - `FB.select()`
 - `FB.multiselect()`
 - `FB.radio()`
-- `FB.selectButton()`
+- `FB.selectButton()` — seçeneklerde isteğe bağlı ikon sınıfı, `{ label: 'List', value: 'list', icon: 'pi pi-list' }`
 - `FB.checkbox()`
 - `FB.checkboxGroup()` — `select`/`multiselect`/`radio`/`selectButton` ile aynı şekilde `optionsUrl` destekler (bkz. [API'den Dinamik Seçenekler](#apiden-dinamik-seçenekler-bağımlı-selectler))
 - `FB.password()`
@@ -405,7 +405,7 @@ Ortak metotlar:
 - `onlyLocales(['tr', 'en'])` — yalnız bu locale kodlarını render eder.
 - `exceptLocales(['en'])` — bu locale kodlarını gizler.
 - Çok dilli alanlar her zaman tab'lı locale panelleri olarak render edilir (kit'in tek çok dilli giriş tasarımı).
-- `localeLabelStyle('badge' | 'name' | 'flag')` — locale label görünümü.
+- `localeLabelStyle('badge' | 'name' | 'flag')` — dil etiketi görünümü. Varsayılan `name`.
 
 ```ts
 FB.form().addFields(

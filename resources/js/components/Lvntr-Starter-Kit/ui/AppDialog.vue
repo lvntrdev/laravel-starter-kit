@@ -1,16 +1,16 @@
 <!-- resources/js/components/AppDialog.vue -->
 <!-- Global dialog — registered once in AdminLayout.                         -->
-<!-- Material Flat shell: gradient icon lozenge + title/subtitle + body +    -->
-<!-- optional slate-100 footer with cancel/confirm actions.                  -->
 <!-- Renders whatever component is passed via useDialog().open().            -->
 <script setup lang="ts">
     import { useDialog } from '@/composables/useDialog';
     import { trans } from 'laravel-vue-i18n';
     import Button from 'primevue/button';
-    import { useId } from 'vue';
+    import { provide, useId, useTemplateRef } from 'vue';
 
     const { state, close } = useDialog();
     const titleId = useId();
+    // Dialog content can attach controls beside the accessible title, outside the scrolling body.
+    provide('sk-dialog-title-group', useTemplateRef<HTMLElement>('titleGroup'));
 
     const confirmBusy = ref(false);
 
@@ -40,7 +40,7 @@
 
     const cancelLabel = computed(() => state.footer?.cancelLabel ?? trans('sk-button.cancel'));
     const confirmLabel = computed(() => state.footer?.confirmLabel ?? trans('sk-button.confirm'));
-    const confirmIcon = computed(() => state.footer?.confirmIcon ?? 'pi pi-check');
+    const confirmIcon = computed(() => state.footer?.confirmIcon);
     const confirmSeverity = computed(() => state.footer?.severity);
 
     async function handleConfirm(): Promise<void> {
@@ -77,7 +77,7 @@
             <div class="sk-dlg__shell">
                 <!-- Header -->
                 <header class="sk-dlg__head">
-                    <div class="sk-dlg__title-group">
+                    <div ref="titleGroup" class="sk-dlg__title-group">
                         <div v-if="state.icon" class="sk-dlg__lead" aria-hidden="true">
                             <i :class="state.icon" />
                         </div>
@@ -149,7 +149,7 @@
                             v-if="!state.footer.hideCancel"
                             :label="cancelLabel"
                             severity="secondary"
-                            text
+                            outlined
                             @click="closeCallback"
                         />
                         <Button

@@ -13,6 +13,7 @@ use Lvntr\StarterKit\Console\Doctor\Checks\DataEncryptionKeyCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\DefinitionSeederCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\FailedJobsCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\FileManagerDiskCheck;
+use Lvntr\StarterKit\Console\Doctor\Checks\InertiaSsrCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\LogChannelCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\LogStackCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\MailDriverCheck;
@@ -26,6 +27,7 @@ use Lvntr\StarterKit\Console\Doctor\Checks\QueueDriverCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\QueueWorkerCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\RedisConnectionCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\ScheduleConfiguredCheck;
+use Lvntr\StarterKit\Console\Doctor\Checks\SiteIsolationCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\StorageSymlinkCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\ThemeManifestCheck;
 use Lvntr\StarterKit\Console\Doctor\Checks\TimezoneStorageCheck;
@@ -97,6 +99,8 @@ class DoctorCommand extends Command
             new NodeVersionCheck,
             new DatabaseConnectionCheck,
             new RedisConnectionCheck,
+            new SiteIsolationCheck,
+            new InertiaSsrCheck,
             new PassportKeysCheck,
             new StorageSymlinkCheck,
             new WritableDirectoriesCheck,

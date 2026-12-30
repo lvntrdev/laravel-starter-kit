@@ -72,7 +72,7 @@ class ThemeManifestCheck implements DoctorCheck
 
         // Tema dizininden çıkan import (traversal) — bağımsız güvenlik ağı.
         if (preg_match('#@import\s+[\'"][^\'"]*\.\./#', $contents) === 1) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.theme_manifest.traversal'),
                 (string) __('sk-doctor.theme_manifest.traversal_hint')

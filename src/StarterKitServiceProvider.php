@@ -1818,12 +1818,18 @@ class StarterKitServiceProvider extends ServiceProvider
         }
 
         // inertia: SSR is opt-in (enable via INERTIA_SSR_ENABLED=true).
-        // Skipped when the configuration is cached: config:cache boots the app
-        // and captures this very override into the cache while .env is still
-        // loaded — re-running it on a cached boot would read env() as null and
-        // stomp an enabled SSR flag back to false on every request.
+        // config:cache captures the effective URL and enabled flag on the uncached boot.
         if (! $this->app->configurationIsCached() && ! file_exists($configPath('inertia.php'))) {
-            config(['inertia.ssr.enabled' => (bool) env('INERTIA_SSR_ENABLED', false)]);
+            config(['inertia.ssr.enabled' => config('starter-kit.inertia_ssr.enabled', false)]);
+            $port = config('starter-kit.inertia_ssr.port');
+            if (filled($port)) {
+                if (! preg_match('/^[1-9][0-9]{0,4}$/D', (string) $port) || (int) $port > 65535) {
+                    // Do not silently send a page to the default port of another app.
+                    config(['inertia.ssr.enabled' => false, 'inertia.ssr.invalid_port' => true]);
+                } else {
+                    config(['inertia.ssr.url' => 'http://127.0.0.1:'.$port]);
+                }
+            }
         }
     }
 
@@ -2584,6 +2590,14 @@ class StarterKitServiceProvider extends ServiceProvider
                 'middleware' => $panelMiddleware,
                 'loader' => static function (): void {
                     FileManagerFacade::routes();
+                },
+            ],
+            [
+                'name' => 'sk-developer',
+                'overrideStubs' => [base_path('routes/web/sk-developer-route.php')],
+                'middleware' => $panelMiddleware,
+                'loader' => static function (): void {
+                    require __DIR__.'/routes/sk-developer.php';
                 },
             ],
             [

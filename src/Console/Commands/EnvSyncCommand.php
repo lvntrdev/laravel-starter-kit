@@ -58,7 +58,10 @@ class EnvSyncCommand extends Command
         $exampleKeys = $this->parseKeys($examplePath);
         $exampleContent = file_get_contents($examplePath);
 
-        $missingKeys = array_diff(array_keys($envKeys), array_keys($exampleKeys));
+        // Never copy an installation's namespaces or renderer address into a template.
+        $missingKeys = array_diff(array_keys($envKeys), array_keys($exampleKeys), [
+            'CACHE_PREFIX', 'REDIS_PREFIX', 'HORIZON_PREFIX', 'SESSION_COOKIE', 'INERTIA_SSR_PORT', 'INERTIA_SSR_URL',
+        ]);
 
         if (empty($missingKeys)) {
             $this->info('✅ .env.example is up to date — no missing keys.');
@@ -76,6 +79,9 @@ class EnvSyncCommand extends Command
 
         foreach ($missingKeys as $key) {
             $value = $this->isSensitive($key) || $this->carriesCredentials($envKeys[$key]) ? '' : $envKeys[$key];
+            if ($key === 'INERTIA_SSR_ENABLED') {
+                $value = 'false';
+            }
             $newLines .= "{$key}={$value}\n";
             $this->line("  <fg=green>+</> {$key}");
         }

@@ -46,7 +46,7 @@ class ScheduleConfiguredCheck implements DoctorCheck
             $lastRunFile = storage_path('framework/.schedule-last-run');
 
             if (! file_exists($lastRunFile)) {
-                return DoctorReport::warn(
+                return DoctorReport::criticalWarning(
                     $this->name(),
                     (string) __('sk-doctor.schedule_configured.never_run', ['count' => $count]),
                     (string) __('sk-doctor.schedule_configured.never_run_hint')
@@ -55,10 +55,10 @@ class ScheduleConfiguredCheck implements DoctorCheck
 
             $timestamp = (int) file_get_contents($lastRunFile);
             $secondsAgo = now()->getTimestamp() - $timestamp;
-            $diff = now()->diffForHumans(Carbon::createFromTimestamp($timestamp));
+            $diff = Carbon::createFromTimestamp($timestamp)->diffForHumans();
 
             if ($secondsAgo >= self::STALE_THRESHOLD) {
-                return DoctorReport::warn(
+                return DoctorReport::criticalWarning(
                     $this->name(),
                     (string) __('sk-doctor.schedule_configured.stale', ['count' => $count, 'diff' => $diff]),
                     (string) __('sk-doctor.schedule_configured.stale_hint')
@@ -70,7 +70,7 @@ class ScheduleConfiguredCheck implements DoctorCheck
                 (string) __('sk-doctor.schedule_configured.healthy', ['count' => $count, 'diff' => $diff])
             );
         } catch (Throwable $e) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.schedule_configured.error', ['error' => $e->getMessage()]),
                 (string) __('sk-doctor.schedule_configured.error_hint')

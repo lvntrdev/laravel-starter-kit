@@ -177,6 +177,13 @@ class InstallCommand extends Command
      * @var list<string>
      */
     private const FIRST_INSTALL_ONLY_ENV_KEYS = [
+        'INERTIA_SSR_ENABLED',
+        'INERTIA_SSR_PORT',
+        'INERTIA_SSR_URL',
+        'CACHE_PREFIX',
+        'REDIS_PREFIX',
+        'HORIZON_PREFIX',
+        'SESSION_COOKIE',
         'STARTER_KIT_ALLOW_UNRESOLVED_ROUTES',
         'STARTER_KIT_CSP_NONCE',
         'STARTER_KIT_LOG_MASKING',

@@ -30,6 +30,8 @@ export type FieldType =
     | 'repeater';
 
 export interface SelectOption {
+    /** Optional icon class for FB.selectButton(), e.g. "pi pi-list". */
+    icon?: string;
     label: string;
     value: string | number | boolean | null;
     /**
@@ -421,7 +423,7 @@ interface TranslatableBaseConfig extends BaseFieldConfig {
     onlyLocales?: string[];
     /** Field bazında dil filtresi: bu listedeki diller render edilmez. */
     exceptLocales?: string[];
-    /** Dil etiketinin görünüş şekli. Default: 'badge' (uppercase iki harf). */
+    /** Dil etiketinin görünüş şekli. Default: 'name' (tam dil adı). */
     localeLabelStyle?: 'badge' | 'name' | 'flag';
 }
 

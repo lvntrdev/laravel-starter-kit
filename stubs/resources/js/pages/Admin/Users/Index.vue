@@ -51,11 +51,7 @@
             UserForm,
             { inDialog: true, roleOptions: props.roleOptions, timezones: props.timezones },
             trans('sk-user.create'),
-            {
-                icon: 'pi pi-user-plus',
-                subtitle: trans('sk-user.create_subtitle'),
-                refreshKey: REFRESH_KEY,
-            },
+            { refreshKey: REFRESH_KEY },
         );
     }
 
@@ -66,11 +62,7 @@
             UserForm,
             { userId, inDialog: true, roleOptions: props.roleOptions, timezones: props.timezones },
             trans('sk-user.edit'),
-            {
-                icon: 'pi pi-user-edit',
-                subtitle: trans('sk-user.edit_subtitle'),
-                refreshKey: REFRESH_KEY,
-            },
+            { refreshKey: REFRESH_KEY },
         );
     }
 

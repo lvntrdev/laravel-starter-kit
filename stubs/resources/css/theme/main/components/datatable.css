@@ -95,26 +95,9 @@
     color: var(--p-surface-400);
 }
 
-/* Compact gray search box — 38px, surface-2 background (design: .dt-search) */
+/* Keep toolbar sizing separate from the shared search field skin. */
 .sk-dt-search {
-    @apply items-center gap-2 h-[38px] w-[230px] max-w-[42vw] shrink-0 rounded-md px-3 transition-colors duration-150;
-    @apply bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:border-slate-700;
-
-    & > .pi-search {
-        @apply shrink-0 text-sm text-slate-400 dark:text-slate-500;
-    }
-
-    & input {
-        @apply min-w-0 flex-1 border-0 bg-transparent outline-none text-[14px] text-slate-900 dark:text-slate-100;
-
-        &::placeholder {
-            @apply text-slate-400 dark:text-slate-500;
-        }
-    }
-
-    &:focus-within {
-        border-color: color-mix(in srgb, var(--p-primary-color) 45%, transparent);
-    }
+    @apply h-[38px] w-[230px] max-w-[42vw] shrink-0;
 }
 
 .sk-dt-search__clear {

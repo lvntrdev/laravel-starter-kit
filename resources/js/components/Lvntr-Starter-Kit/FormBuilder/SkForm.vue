@@ -1246,7 +1246,7 @@
                                         ? $t('sk-button.update')
                                         : $t('sk-button.save')
                             "
-                            :icon="config.actionLabels?.submitIcon ?? (isEditMode ? 'pi pi-check' : 'pi pi-plus')"
+                            :icon="config.actionLabels?.submitIcon ?? (isDialogMode ? undefined : isEditMode ? 'pi pi-check' : 'pi pi-plus')"
                             type="submit"
                             :loading="internalForm.processing"
                             :disabled="!internalForm.isDirty"
@@ -1344,8 +1344,7 @@
                             :label="cancelLabel"
                             :icon="cancelIcon"
                             severity="secondary"
-                            :outlined="!isDialogMode"
-                            :text="isDialogMode"
+                            outlined
                             type="button"
                             @click="handleCancel"
                         />
@@ -1384,7 +1383,7 @@
                                         ? $t('sk-button.update')
                                         : $t('sk-button.save')
                             "
-                            :icon="config.actionLabels?.submitIcon ?? (isEditMode ? 'pi pi-save' : 'pi pi-save')"
+                            :icon="config.actionLabels?.submitIcon ?? (isDialogMode ? undefined : 'pi pi-save')"
                             type="submit"
                             severity="primary"
                             :loading="internalForm.processing"

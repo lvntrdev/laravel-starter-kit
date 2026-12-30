@@ -4,7 +4,7 @@ FormBuilder'ın çevrilebilir alan tipleri, çok dilli metinleri tek bir JSON ve
 
 ## Ne Sağlar?
 
-- Aktif her dil için ayrı input render eder ve bunları locale rozetiyle (`TR`, `EN`, ...) gruplar.
+- Her alan kendi dil seçimini korur. Etiket satırının sağında varsayılan olarak tam dil adları gösterilir. Kısa kodlar için `.localeLabelStyle('badge')` kullanın.
 - Değerleri `spatie/laravel-translatable` üzerinden `{"tr": "...", "en": "..."}` şeklinde JSON olarak saklar.
 - Tek bir FormRequest trait çağrısından locale bazlı Laravel validation kuralları üretir.
 - Datatable yanıtları için locale-aware arama, sıralama ve resource yardımcıları sağlar.

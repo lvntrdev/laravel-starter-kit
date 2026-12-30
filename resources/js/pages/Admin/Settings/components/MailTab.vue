@@ -74,7 +74,7 @@
                     .cols(2)
                     .addFields(
                         FB.inputText().key('from_name').required().icon('pi pi-briefcase'),
-                        FB.inputText().key('from_address').required().inputType('email').icon('pi pi-envelope').placeholder('noreply@example.com'),
+                        FB.inputText().key('from_address').required().inputType('email').icon('pi pi-envelope').placeholder('no-reply@example.com'),
                         FB.inputText().key('reply_to').optional().inputType('email').icon('pi pi-reply').placeholder('destek@example.com').colSpan(2),
                     ),
                 FB.section(trans('sk-setting.mail.smtp_title'))

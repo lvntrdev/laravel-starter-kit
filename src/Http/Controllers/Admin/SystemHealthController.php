@@ -26,33 +26,22 @@ class SystemHealthController extends Controller
         $failCount = $summary['fail'] ?? 0;
         $warnCount = $summary['warn'] ?? 0;
 
+        $criticalCount = count(array_filter($report['checks'] ?? [], static fn (array $check): bool => $check['critical'] ?? false));
+
+        [$type, $message] = match (true) {
+            $criticalCount > 0 => ['error', __('sk-system-health.run_critical', ['count' => $criticalCount + $failCount])],
+            $failCount > 0 => ['error', __('sk-system-health.run_fail', ['count' => $failCount])],
+            $warnCount > 0 => ['warning', __('sk-system-health.run_warn', ['count' => $warnCount])],
+            default => ['success', __('sk-system-health.run_ok')],
+        };
+
         if (request()->wantsJson()) {
-            $type = match (true) {
-                $failCount > 0 => 'error',
-                $warnCount > 0 => 'warning',
-                default => 'success',
-            };
-
-            $message = match ($type) {
-                'error' => __('sk-system-health.run_fail', ['count' => $failCount]),
-                'warning' => __('sk-system-health.run_warn', ['count' => $warnCount]),
-                default => __('sk-system-health.run_ok'),
-            };
-
             return to_api(['report' => $report, 'type' => $type, 'message' => $message], $message);
         }
 
         session()->flash('doctor_report', $report);
 
-        if ($failCount > 0) {
-            return redirect()->route('settings.index')->with('error', __('sk-system-health.run_fail', ['count' => $failCount]));
-        }
-
-        if ($warnCount > 0) {
-            return redirect()->route('settings.index')->with('warning', __('sk-system-health.run_warn', ['count' => $warnCount]));
-        }
-
-        return redirect()->route('settings.index')->with('success', __('sk-system-health.run_ok'));
+        return redirect()->route('settings.index')->with($type, $message);
     }
 
     /**

@@ -43,6 +43,7 @@ php artisan sk:doctor
 php artisan sk:doctor --json
 php artisan sk:doctor --only=database-connection,redis-connection
 php artisan sk:doctor --only=timezone-storage
+php artisan sk:doctor --only=inertia-ssr,site-isolation
 ```
 
 - `--json` tablo yerine makine okunabilir JSON çıktı üretir
@@ -56,6 +57,8 @@ Kontroller (ad → `--only` seçicisi):
 | Node Version           | `node-version`           |
 | Database Connection    | `database-connection`    |
 | Redis Connection       | `redis-connection`       |
+| Inertia SSR            | `inertia-ssr`            |
+| Site data isolation    | `site-isolation`         |
 | Passport Keys          | `passport-keys`          |
 | Storage Symlink        | `storage-symlink`        |
 | Writable Directories   | `writable-directories`   |
@@ -106,6 +109,16 @@ Kontrol, tam temizlik geçişi değil **sınırlı ve salt-okunur bir sondadır*
 | `0` | Tüm kontroller başarılı                 |
 | `1` | En az bir kontrol WARN döndürdü         |
 | `2` | En az bir kontrol FAIL döndürdü         |
+
+### Aynı sunucudaki siteler
+
+Yeni bir `sk:install` kurulumunda SSR kapalıdır (`INERTIA_SSR_ENABLED=false`). Kurulum, o anda boş bir yerel `INERTIA_SSR_PORT` seçer. Port sürekli rezerve edilmez. Aynı makinede SSR kullanan her siteye farklı bir port verin. Özel `INERTIA_SSR_URL` önceliklidir. Kendi `config/inertia.php` veya `vite.config.ts` dosyanızı koruduysanız Laravel ve Node tarafındaki portu birlikte kontrol edin.
+
+Port değişince yapılandırma önbelleğini yenileyin ve doğru ortam değerleriyle `npm run build` çalıştırın. Başka bir siteye ait olabilecek bir süreci durdurmamak için portu doğruladıktan sonra `php artisan inertia:start-ssr --no-stop-before-start` kullanın. `inertia-ssr` yerel derlemenin port kaydını ve çalışan sunucunun `/health` yanıtını denetler. Vite geliştirme modunda üretim sunucusunu sorgulamaz. Başarılı yanıt sürecin hangi siteye ait olduğunu kanıtlamaz.
+
+Kurulum `CACHE_PREFIX`, `REDIS_PREFIX`, `HORIZON_PREFIX` ve `SESSION_COOKIE` için siteye özel adlar üretir. Aynı sitenin tüm sunucularında bu değerleri koruyun. `env:sync` kurulumun adlarını ve SSR adresini şablona taşımaz. `site-isolation` etkin yapılandırmada varsayılan veya tekrarlanan adları ve Redis önbelleğinin oturum, kuyruk veya varsayılan bağlantıyla aynı veritabanını paylaşmasını denetler. Başka siteleri taramaz. Mevcut sitelerde adları değiştirmeden önce oturum ve bekleyen işler için geçiş planı yapın.
+
+**Redis'te önekler toplu silmeyi engellemez.** `cache:clear` ve bunu çağıran `optimize:clear` aynı Redis veritabanındaki diğer siteleri de etkileyebilir. Önbelleği ayrı bir Redis veritabanında veya sunucusunda tutun. `sk:upgrade` uygulama önbelleğini topluca silmez.
 
 ## `sk:install`
 

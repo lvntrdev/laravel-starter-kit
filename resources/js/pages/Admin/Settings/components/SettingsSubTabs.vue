@@ -42,6 +42,9 @@
 
 <template>
     <SkCard flush :title="title" :subtitle="subtitle">
+        <template v-if="$slots['title-end']" #title-end>
+            <slot name="title-end" />
+        </template>
         <nav
             v-if="tabs.length > 1"
             ref="nav"

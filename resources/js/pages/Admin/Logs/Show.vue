@@ -3,7 +3,7 @@
     import { Head } from '@inertiajs/vue3';
     import { formatDateTime, formatTime } from '@lvntr/components/utils/datetime';
     import { trans } from 'laravel-vue-i18n';
-    import { Button } from 'primevue';
+    import { Button, IconField, InputIcon, InputText, Select } from 'primevue';
     import { useToast } from 'primevue/usetoast';
     import AdminLayout from '@/layouts/AdminLayout.vue';
     import { useApi } from '@/composables/useApi';
@@ -43,6 +43,11 @@
     const api = useApi({ toast: false });
     const toast = useToast();
     const LEVEL_OPTIONS = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'];
+
+    const levelOptions = computed(() => [
+        { label: trans('sk-log.all_levels'), value: 'all' },
+        ...LEVEL_OPTIONS.map((level) => ({ label: level, value: level })),
+    ]);
 
     // Severity → Tailwind class sets. Full strings so Tailwind's JIT picks them up.
     interface LevelMeta {
@@ -278,62 +283,48 @@
                 class="overflow-hidden rounded border border-surface-200 bg-surface-0 dark:border-surface-700 dark:bg-surface-900"
             >
                 <div class="flex flex-col gap-4 p-[18px] md:flex-row md:items-end">
-                    <div class="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <!-- level -->
-                        <div>
-                            <label class="mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400">
+                    <div class="grid min-w-0 flex-1 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                        <div class="min-w-0">
+                            <label for="log-level" class="mb-1.5 block text-sm font-medium text-surface-700 dark:text-surface-200">
                                 {{ $t('sk-log.level') }}
                             </label>
-                            <div class="relative">
-                                <select
-                                    v-model="filter.level"
-                                    class="h-10 w-full cursor-pointer appearance-none rounded-md border border-surface-200 bg-surface-0 pr-9 pl-3 text-[13.5px] text-surface-900 outline-none focus:border-[var(--p-primary-color)] dark:border-surface-700 dark:bg-surface-900 dark:text-surface-0"
-                                >
-                                    <option value="all">{{ $t('sk-log.all_levels') }}</option>
-                                    <option v-for="l in LEVEL_OPTIONS" :key="l" :value="l">{{ l }}</option>
-                                </select>
-                                <i class="pi pi-chevron-down pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[11px] text-surface-400" />
-                            </div>
+                            <Select
+                                v-model="filter.level"
+                                input-id="log-level"
+                                :options="levelOptions"
+                                option-label="label"
+                                option-value="value"
+                                class="w-full"
+                                size="small"
+                            />
                         </div>
-                        <!-- start time -->
-                        <div>
-                            <label class="mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400">
+                        <div class="min-w-0">
+                            <label for="log-start" class="mb-1.5 block text-sm font-medium text-surface-700 dark:text-surface-200">
                                 {{ $t('sk-log.from') }}
                             </label>
-                            <input
-                                v-model="filter.start"
-                                type="time"
-                                step="1"
-                                class="h-10 w-full rounded-md border border-surface-200 bg-surface-0 px-3 text-[13.5px] text-surface-900 outline-none focus:border-[var(--p-primary-color)] dark:border-surface-700 dark:bg-surface-900 dark:text-surface-0"
-                            />
+                            <InputText id="log-start" v-model="filter.start" type="time" step="1" size="small" class="w-full" />
                         </div>
-                        <!-- end time -->
-                        <div>
-                            <label class="mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400">
+                        <div class="min-w-0">
+                            <label for="log-end" class="mb-1.5 block text-sm font-medium text-surface-700 dark:text-surface-200">
                                 {{ $t('sk-log.to') }}
                             </label>
-                            <input
-                                v-model="filter.end"
-                                type="time"
-                                step="1"
-                                class="h-10 w-full rounded-md border border-surface-200 bg-surface-0 px-3 text-[13.5px] text-surface-900 outline-none focus:border-[var(--p-primary-color)] dark:border-surface-700 dark:bg-surface-900 dark:text-surface-0"
-                            />
+                            <InputText id="log-end" v-model="filter.end" type="time" step="1" size="small" class="w-full" />
                         </div>
-                        <!-- keyword -->
-                        <div>
-                            <label class="mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-surface-500 uppercase dark:text-surface-400">
+                        <div class="min-w-0">
+                            <label for="log-keyword" class="mb-1.5 block text-sm font-medium text-surface-700 dark:text-surface-200">
                                 {{ $t('sk-log.search_messages') }}
                             </label>
-                            <div class="relative">
-                                <i class="pi pi-search pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[13px] text-surface-400" />
-                                <input
+                            <IconField>
+                                <InputIcon class="pi pi-search" aria-hidden="true" />
+                                <InputText
+                                    id="log-keyword"
                                     v-model="filter.keyword"
-                                    type="text"
                                     :placeholder="$t('sk-log.keyword_placeholder')"
-                                    class="h-10 w-full rounded-md border border-surface-200 bg-surface-0 pr-3 pl-9 text-[13.5px] text-surface-900 outline-none placeholder:text-surface-400 focus:border-[var(--p-primary-color)] dark:border-surface-700 dark:bg-surface-900 dark:text-surface-0"
+                                    size="small"
+                                    class="w-full"
                                     @keyup.enter="applyFilters"
                                 />
-                            </div>
+                            </IconField>
                         </div>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">

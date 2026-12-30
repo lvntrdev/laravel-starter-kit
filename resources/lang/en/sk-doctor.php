@@ -228,11 +228,11 @@ return [
         'async_unverifiable_hint' => 'Ensure a worker is running: php artisan queue:work (Supervisor or Horizon in production).',
         'horizon_unreadable' => 'Horizon is installed but its status could not be read: :error',
         'horizon_unreadable_hint' => 'Verify the Redis connection Horizon uses, then run php artisan horizon:status.',
-        'horizon_no_master' => 'Horizon is installed but no master supervisor is running — queued jobs are not being processed.',
+        'horizon_no_master' => 'Horizon is not running. No active master supervisor was found.',
         'horizon_no_master_hint' => 'Start Horizon: php artisan horizon (Supervisor or a systemd unit in production).',
-        'horizon_paused' => 'Horizon is running but every master supervisor is paused — no jobs are being processed.',
+        'horizon_paused' => 'Horizon is paused. All master supervisors are paused.',
         'horizon_paused_hint' => 'Resume processing: php artisan horizon:continue.',
-        'horizon_running' => 'Horizon is running (:count master supervisor(s)) — the queue is being processed.',
+        'horizon_running' => 'Horizon is running. Active master supervisors: :count.',
         'database_table_missing' => 'Queue table ":table" does not exist — jobs cannot be persisted.',
         'database_table_missing_hint' => 'Run php artisan queue:table && php artisan migrate.',
         'database_empty' => 'No pending jobs are waiting — the worker appears healthy (or the queue is empty).',
@@ -244,6 +244,27 @@ return [
     ],
 
     // RedisConnectionCheck
+    'ssr' => [
+        'name' => 'Inertia SSR',
+        'disabled' => 'SSR is disabled. A separate server is not required.',
+        'hot' => 'Vite handles development SSR. The production port was not checked.',
+        'ready' => 'The SSR health check passed on port :port.',
+        'invalid' => 'Invalid SSR address or port. Choose a port from 1 to 65535.',
+        'shared' => 'SSR answered on the default port 13714. Another site on this host may use the same port.',
+        'missing' => 'SSR is enabled but the server bundle is missing.',
+        'mismatch' => 'The port in the SSR bundle differs from the Laravel port :port.',
+        'unexpected' => 'The service on port :port did not return the expected Inertia SSR response.',
+        'offline' => 'The SSR server on port :port could not be reached.',
+        'hint' => 'Choose a free INERTIA_SSR_PORT per site. INERTIA_SSR_URL takes precedence. After changes, refresh cached configuration, run npm run build and restart the SSR process. Set INERTIA_SSR_ENABLED=false if unused.',
+    ],
+
+    'isolation' => [
+        'name' => 'Site data isolation',
+        'ok' => 'No known name or Redis database conflicts in active settings. Other sites were not scanned.',
+        'risk' => 'Default or shared settings may mix site data. Review :keys.',
+        'hint' => 'Use separate prefixes and session cookies for each site. Keep Redis cache in a separate database from queues and sessions. cache:clear ignores prefixes. Plan the migration of queues and sessions before changing existing names.',
+    ],
+
     'redis_connection' => [
         'name' => 'Redis Connection',
         'not_used' => 'Cache or session is not using Redis (cache=:cache, session=:session).',

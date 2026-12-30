@@ -60,7 +60,7 @@ export interface DialogFooter {
     cancelLabel?: string;
     /** Confirm button label. When omitted, falls back to translation `sk-button.confirm`. */
     confirmLabel?: string;
-    /** Confirm button icon class. Default `pi pi-check`. */
+    /** Optional confirm button icon class. */
     confirmIcon?: string;
     /** Confirm button severity. Default `primary`. */
     severity?: DialogFooterSeverity;
@@ -102,10 +102,10 @@ interface OpenOptions {
     width?: string;
     /** Short descriptor rendered under the header title. */
     subtitle?: string;
-    /** Icon class (PrimeIcons) shown inside the gradient lozenge at the start of the header. */
+    /** Icon class (PrimeIcons) shown beside the header title. */
     icon?: string;
     /**
-     * Opt-in slate-100 footer with action buttons. When provided, AppDialog renders
+     * Opt-in footer with action buttons. When provided, AppDialog renders
      * the footer below the body. Components inside should NOT render their own footer
      * in that case to avoid duplication.
      */

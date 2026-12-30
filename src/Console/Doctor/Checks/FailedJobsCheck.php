@@ -38,7 +38,7 @@ class FailedJobsCheck implements DoctorCheck
             $model = new FailedJob;
 
             if (! Schema::connection($model->getConnectionName())->hasTable($model->getTable())) {
-                return DoctorReport::warn(
+                return DoctorReport::criticalWarning(
                     $this->name(),
                     (string) __('sk-doctor.failed_jobs.table_missing', ['table' => $model->getTable()]),
                     (string) __('sk-doctor.failed_jobs.table_missing_hint')
@@ -52,7 +52,7 @@ class FailedJobsCheck implements DoctorCheck
                 throw $e;
             }
 
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.failed_jobs.error', ['error' => $e->getMessage()]),
                 (string) __('sk-doctor.failed_jobs.error_hint')
@@ -60,7 +60,7 @@ class FailedJobsCheck implements DoctorCheck
         }
 
         if ($recent > 0) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.failed_jobs.recent', ['recent' => $recent, 'total' => $total]),
                 (string) __('sk-doctor.failed_jobs.recent_hint')

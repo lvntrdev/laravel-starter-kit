@@ -10,6 +10,7 @@
     interface DoctorCheck {
         name: string;
         status: 'ok' | 'warn' | 'fail';
+        critical?: boolean;
         message: string;
         hint: string;
     }
@@ -53,55 +54,37 @@
             badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400',
             icon: 'pi pi-check-circle text-emerald-500',
             row: '',
-            banner: 'bg-red-600',
+            banner: '',
         },
         warn: {
-            badge: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',
-            icon: 'pi pi-exclamation-triangle text-amber-500',
+            badge: 'bg-amber-100 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200',
+            icon: 'pi pi-exclamation-triangle text-amber-700 dark:text-amber-300',
             row: 'bg-amber-50/50 dark:bg-amber-500/5',
-            banner: 'bg-amber-500',
+            banner: 'border-amber-200 bg-amber-50 dark:border-amber-400/30 dark:bg-amber-400/10',
         },
         fail: {
-            badge: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400',
-            icon: 'pi pi-times-circle text-red-500',
+            badge: 'bg-red-100 text-red-900 dark:bg-red-500/10 dark:text-red-200',
+            icon: 'pi pi-times-circle text-red-700 dark:text-red-300',
             row: 'bg-red-50/50 dark:bg-red-500/5',
-            banner: 'bg-red-600',
+            banner: 'border-red-200 bg-red-50 dark:border-red-400/30 dark:bg-red-400/10',
         },
     } as const;
 
-    function badgeClass(status: DoctorCheck['status']): string {
-        return statusConfig[status].badge;
-    }
+    const checks = computed(() => (localReport.value?.checks ?? []).map((check) => {
+        const urgent = check.status === 'fail' || check.critical === true;
 
-    function iconClass(status: DoctorCheck['status']): string {
-        return statusConfig[status].icon;
-    }
+        return {
+            ...check,
+            urgent,
+            style: statusConfig[urgent ? 'fail' : check.status],
+            label: trans('sk-system-health.status_' + (check.critical ? 'critical' : check.status)),
+        };
+    }));
 
-    function rowClass(status: DoctorCheck['status']): string {
-        return statusConfig[status].row;
-    }
-
-    function statusLabel(status: DoctorCheck['status']): string {
-        return trans(`sk-system-health.status_${status}`);
-    }
-
-    const problemChecks = computed<DoctorCheck[]>(() =>
-        (localReport.value?.checks ?? []).filter((c) => c.status !== 'ok'),
+    const problemChecks = computed(() => checks.value
+        .filter((check) => check.status !== 'ok')
+        .sort((a, b) => Number(b.urgent) - Number(a.urgent)),
     );
-
-    function bannerClass(status: DoctorCheck['status']): string {
-        return statusConfig[status].banner;
-    }
-
-    function bannerIcon(status: DoctorCheck['status']): string {
-        return status === 'warn' ? 'pi pi-exclamation-triangle' : 'pi pi-times-circle';
-    }
-
-    function bannerTitle(check: DoctorCheck): string {
-        return trans(`sk-system-health.banner_${check.status === 'warn' ? 'warn' : 'fail'}_title`, {
-            name: check.name,
-        });
-    }
 
     onMounted(() => {
         if (!localReport.value) {
@@ -169,26 +152,30 @@
             </div>
 
             <div v-else class="flex flex-col">
-                <section v-if="problemChecks.length" class="flex flex-col gap-2.5 px-6 pt-5 pb-4">
+                <section v-if="problemChecks.length" class="flex flex-col gap-3 px-3 py-4 sm:px-6 sm:py-5">
                     <div
                         v-for="check in problemChecks"
                         :key="'banner-' + check.name"
-                        class="flex items-center gap-3 rounded-md px-4 py-3 text-white"
-                        :class="bannerClass(check.status)"
+                        class="flex items-start gap-3 rounded-md border px-4 py-3"
+                        :class="check.style.banner"
                     >
-                        <span class="grid h-9 w-9 flex-none place-items-center rounded-full bg-white/20 text-[15px]">
-                            <i :class="bannerIcon(check.status)" />
-                        </span>
-                        <div class="min-w-0 flex-1">
-                            <p class="text-base font-semibold leading-tight">
-                                {{ bannerTitle(check) }}
-                            </p>
-                            <p class="mt-0.5 text-[13px] leading-relaxed text-white/90">
-                                {{ check.message }}
-                                <template v-if="check.hint">
-                                    &nbsp;{{ $t('sk-system-health.banner_hint_prefix') }}:
-                                    <code class="rounded bg-white/20 px-1.5 py-px font-mono text-xs">{{ check.hint }}</code>
-                                </template>
+                        <i :class="check.style.icon" class="mt-1 shrink-0 text-base" aria-hidden="true" />
+                        <div class="min-w-0 flex-1 text-base leading-relaxed [overflow-wrap:anywhere]">
+                            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                <h3
+                                    class="font-semibold"
+                                    :class="check.urgent ? 'text-red-900 dark:text-red-200' : 'text-surface-950 dark:text-surface-0'"
+                                >
+                                    {{ check.name }}
+                                </h3>
+                                <span class="rounded px-2 py-0.5 text-xs font-semibold" :class="check.style.badge">
+                                    {{ check.label }}
+                                </span>
+                            </div>
+                            <p class="mt-1 text-surface-800 dark:text-surface-100">{{ check.message }}</p>
+                            <p v-if="check.hint" class="mt-1 text-surface-700 dark:text-surface-200">
+                                <strong class="font-semibold">{{ $t('sk-system-health.banner_hint_prefix') }}:</strong>
+                                {{ check.hint }}
                             </p>
                         </div>
                     </div>
@@ -198,7 +185,7 @@
                     :class="problemChecks.length ? 'border-t border-surface-200 dark:border-surface-700' : ''"
                 >
                     <div
-                        v-if="!localReport?.checks || localReport.checks.length === 0"
+                        v-if="!checks.length"
                         class="flex flex-col items-center gap-3 px-6 py-16 text-surface-400 dark:text-surface-500"
                     >
                         <i class="pi pi-info-circle text-4xl" />
@@ -228,14 +215,14 @@
 
                             <tbody class="divide-y divide-surface-200 dark:divide-surface-700">
                                 <tr
-                                    v-for="check in localReport.checks"
+                                    v-for="check in checks"
                                     :key="check.name"
                                     class="transition-colors hover:bg-surface-50 dark:hover:bg-surface-800/50"
-                                    :class="rowClass(check.status)"
+                                    :class="check.style.row"
                                 >
                                     <td class="px-6 py-3.5 whitespace-nowrap">
                                         <div class="flex items-center gap-2.5">
-                                            <i :class="iconClass(check.status)" class="text-[15px]" />
+                                            <i :class="check.style.icon" class="text-[15px]" />
                                             <span class="text-base font-semibold text-surface-900 dark:text-surface-0">
                                                 {{ check.name }}
                                             </span>
@@ -244,17 +231,17 @@
                                     <td class="px-6 py-3.5">
                                         <span
                                             class="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold"
-                                            :class="badgeClass(check.status)"
+                                            :class="check.style.badge"
                                         >
                                             <span class="h-1.5 w-1.5 rounded-full bg-current" />
-                                            {{ statusLabel(check.status) }}
+                                            {{ check.label }}
                                         </span>
                                     </td>
                                     <td class="px-6 py-3.5 text-[13px] leading-relaxed text-surface-600 dark:text-surface-300">
                                         {{ check.message }}
                                     </td>
-                                    <td class="px-6 py-3.5 text-[13px] text-surface-500 dark:text-surface-400">
-                                        <code v-if="check.hint" class="font-mono text-xs">{{ check.hint }}</code>
+                                    <td class="px-6 py-3.5 text-[13px] leading-relaxed text-surface-700 dark:text-surface-200">
+                                        <span v-if="check.hint">{{ check.hint }}</span>
                                         <span v-else class="text-surface-300 dark:text-surface-600">&mdash;</span>
                                     </td>
                                 </tr>

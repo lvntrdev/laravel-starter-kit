@@ -5,6 +5,25 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.14.0] - 2026-12-31
+
+### Added
+
+- **Developer settings.** System administrators can open API Dock, the component showcase, documentation and available monitoring dashboards from the header. Maintenance actions sync permissions, clear Laravel's configuration, route, view and event caches, or reset local table preferences while keeping saved views.
+- **Site isolation and SSR checks.** New installations default to `INERTIA_SSR_ENABLED=false` and receive a local SSR port and site-specific cache, Redis, Horizon and session names. `sk:doctor` checks the renderer configuration and flags potential data overlap. Existing names stay unchanged.
+
+### Changed
+
+- **Forms and dialogs.** Main and Aura share selection cards, dropdowns and dialog styling. Language selectors remain independent per field. The role editor uses horizontal tabs, and the user editor groups the profile photo and password controls with the account details.
+- **System Health.** Urgent warnings appear in red above routine advisories. This includes missing or stale scheduler records, backup problems and data isolation risks. These warnings keep their CLI exit status. With Redis and Horizon installed, no active master or all masters paused now returns a failure (exit code 2).
+- **Upgrade and defaults.** `sk:upgrade` clears the event cache and leaves application cache data intact. New forms show full language names by default. Avatar selection matches the server's JPEG, PNG and WebP formats. Dialog confirmation buttons omit the default icon. New mail settings use `no-reply@example.com` for the sample sender and preserve stored addresses.
+
+### Fixed
+
+- Contained hidden required-field labels to prevent extra scrolling below the admin footer.
+
+Run `composer sk-update` and `npm run build`. Review any skipped custom theme files before merging the new styles. If you change `INERTIA_SSR_PORT`, rebuild the SSR bundle and restart the renderer.
+
 ## [13.13.0] - 2026-12-29
 
 ### Added

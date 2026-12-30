@@ -67,6 +67,44 @@ test('login, create user, assign role, update settings, logout', async ({ page }
         });
     }
 
+    await test.step('long forms scroll inside the panel without extra space below the footer', async () => {
+        await page.goto('/sk-components?tab=forms');
+        const content = page.locator('.admin-content');
+        await expect(content.locator('.sk-fb__label .sr-only').last()).toBeAttached();
+
+        for (const theme of ['main', 'aura']) {
+            const overflow = await content.evaluate((panel, name) => {
+                const root = document.documentElement;
+                if (name === 'main') root.removeAttribute('data-sk-theme');
+                else root.dataset.skTheme = name;
+
+                // Measure at the top, before scrolling brings the last required label into view.
+                panel.scrollTop = 0;
+                return {
+                    panel: panel.scrollHeight - panel.clientHeight,
+                    document: root.scrollHeight - root.clientHeight,
+                };
+            }, theme);
+            expect(overflow.panel, theme).toBeGreaterThan(0);
+            expect(overflow.document, theme).toBeLessThanOrEqual(1);
+
+            const picker = content.locator('.p-datepicker:visible').first();
+            const date = picker.locator('.p-datepicker-input');
+            const icon = picker.locator('.p-datepicker-input-icon-container');
+            await expect(icon).toBeVisible();
+            await expect(date).toHaveCSS('border-top-width', '1px');
+            const radius = await content.locator('input.p-inputtext:visible').first().evaluate((el) => getComputedStyle(el).borderTopRightRadius);
+            await expect(date).toHaveCSS('border-top-right-radius', radius);
+            const inset = await picker.evaluate((el) => {
+                const input = el.querySelector('.p-datepicker-input')!.getBoundingClientRect();
+                const icon = el.querySelector('.p-datepicker-input-icon-container')!.getBoundingClientRect();
+                return input.right - icon.right;
+            });
+            expect(inset, theme).toBeGreaterThanOrEqual(0);
+            expect(inset, theme).toBeLessThan(32);
+        }
+    });
+
     await test.step('create a uniquely-named user and confirm it lists', async () => {
         await page.goto('/users');
 
@@ -77,6 +115,12 @@ test('login, create user, assign role, update settings, logout', async ({ page }
 
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('heading', { name: 'Create User' })).toBeVisible();
+        await expect(dialog.locator('.sk-dlg__lead, .sk-dlg__subtitle, .sk-avatar-trigger')).toHaveCount(0);
+        await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveClass(/p-button-outlined/);
+        const background = await dialog.evaluate((element) => getComputedStyle(element).backgroundColor);
+        await expect(dialog.locator('.sk-dlg__head')).toHaveCSS('background-color', background);
+        await expect(dialog.locator('.sk-fb__actions')).toHaveCSS('background-color', background);
         await expectNoA11yViolations(page, '[role="dialog"]');
 
         await dialog.getByLabel('First Name').fill(newUserFirstName);
@@ -120,11 +164,26 @@ test('login, create user, assign role, update settings, logout', async ({ page }
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
 
+        const header = dialog.locator('.sk-dlg__head');
+        await expect(header.getByRole('heading', { name: 'Edit User' })).toBeVisible();
+        await expect(header.locator('.sk-avatar-trigger')).toHaveText('SU');
+        const passwordToggle = dialog.getByRole('button', { name: 'Change password' });
+        await expect(passwordToggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(dialog.locator('#password')).toHaveCount(0);
+        await passwordToggle.click();
+        await dialog.locator('#password').fill('Discarded1!');
+        await dialog.locator('#password_confirmation').fill('Discarded1!');
+        await passwordToggle.click();
+        await passwordToggle.click();
+        await expect(dialog.locator('#password')).toHaveValue('');
+        await expect(dialog.locator('#password_confirmation')).toHaveValue('');
+        await passwordToggle.click();
+
         // See the create-user step above for why `getByLabel('Role')` doesn't work here.
         await dialog.locator('#role__control').click();
         await page.getByRole('option', { name: 'User', exact: true }).click();
 
-        await dialog.getByRole('button', { name: 'Update' }).click();
+        await dialog.getByRole('button', { name: 'Save changes' }).click();
 
         await expect(page.getByText('User updated successfully.')).toBeVisible();
         await expect(dialog).toBeHidden();

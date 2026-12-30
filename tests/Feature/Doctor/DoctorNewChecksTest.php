@@ -77,6 +77,37 @@ test('QueueWorkerCheck async (redis) driver için warn döner', function () {
     config()->set('queue.default', 'sync');
 });
 
+test('QueueWorkerCheck Horizon durumunu sağlık raporuna ve çıkış koduna yansıtır', function (?array $statuses, string $status, int $exit, string $message) {
+    config()->set('queue.default', 'redis');
+    app()->instance('Laravel\Horizon\Contracts\MasterSupervisorRepository', new class($statuses)
+    {
+        public function __construct(private ?array $statuses) {}
+
+        public function all(): array
+        {
+            if ($this->statuses === null) {
+                throw new RuntimeException('unavailable');
+            }
+
+            return array_map(fn (string $status) => (object) ['status' => $status], $this->statuses);
+        }
+    });
+
+    $code = Artisan::call('sk:doctor', ['--json' => true, '--only' => 'queue-worker']);
+    $report = json_decode(Artisan::output(), true);
+
+    expect($code)->toBe($exit)
+        ->and($report['checks'])->toHaveCount(1)
+        ->and($report['checks'][0]['status'])->toBe($status)
+        ->and($report['checks'][0]['message'])->toBe(__('sk-doctor.queue_worker.'.$message, ['count' => 1, 'error' => 'unavailable']))
+        ->and($report['summary'][$status])->toBe(1);
+})->with([
+    'çalışan süreç yok' => [[], 'fail', 2, 'horizon_no_master'],
+    'tümü duraklatılmış' => [['paused', 'paused'], 'fail', 2, 'horizon_paused'],
+    'bir süreç çalışıyor' => [['paused', 'running'], 'ok', 0, 'horizon_running'],
+    'durum okunamadı' => [null, 'warn', 1, 'horizon_unreadable'],
+]);
+
 test('QueueWorkerCheck database driver jobs tablosu yoksa warn döner', function () {
     config()->set('queue.default', 'database');
     config()->set('queue.connections.database.connection', config('database.default'));
@@ -123,6 +154,7 @@ test('ScheduleConfiguredCheck görev yoksa warn döner', function () {
     $report = (new ScheduleConfiguredCheck)->run();
 
     expect($report->isWarn())->toBeTrue()
+        ->and($report->critical)->toBeFalse()
         ->and($report->message)->toContain('No scheduled tasks');
 });
 
@@ -133,8 +165,21 @@ test('ScheduleConfiguredCheck görev var ama heartbeat dosyası yoksa cron uyar�
     $report = (new ScheduleConfiguredCheck)->run();
 
     expect($report->isWarn())->toBeTrue()
+        ->and($report->critical)->toBeTrue()
         ->and($report->message)->toContain('never been recorded')
         ->and($report->hint)->toContain('schedule:run');
+});
+
+test('schedule-configured marks missing heartbeat as critical without changing CLI status', function () {
+    skClearScheduleLastRun();
+    skDefineOneScheduledTask();
+
+    $exit = Artisan::call('sk:doctor', ['--json' => true, '--only' => 'schedule-configured']);
+    $report = json_decode(Artisan::output(), true);
+
+    expect($exit)->toBe(1)
+        ->and($report['checks'][0])->toMatchArray(['status' => 'warn', 'critical' => true])
+        ->and($report['summary']['warn'])->toBe(1);
 });
 
 test('ScheduleConfiguredCheck heartbeat tazeyse OK döner', function () {
@@ -153,12 +198,12 @@ test('ScheduleConfiguredCheck heartbeat tazeyse OK döner', function () {
 test('ScheduleConfiguredCheck heartbeat bayatsa stale uyarısı verir', function () {
     skClearScheduleLastRun();
     skDefineOneScheduledTask();
-    // 10 dakika önce → 300sn eşiğini aşar.
-    file_put_contents(skScheduleLastRunPath(), (string) (time() - 600));
+    file_put_contents(skScheduleLastRunPath(), (string) (now()->timestamp - 300));
 
     $report = (new ScheduleConfiguredCheck)->run();
 
     expect($report->isWarn())->toBeTrue()
+        ->and($report->critical)->toBeTrue()
         ->and($report->message)->toContain('last schedule:run was');
 
     skClearScheduleLastRun();

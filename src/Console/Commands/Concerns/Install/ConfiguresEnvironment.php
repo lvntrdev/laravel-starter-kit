@@ -213,7 +213,8 @@ trait ConfiguresEnvironment
             return true;
         }
 
-        if ($this->files->exists($envPath)) {
+        $newFile = ! $this->files->exists($envPath);
+        if (! $newFile) {
             $this->mergeMissingEnvKeys($envPath, $examplePath, $isFirstInstall);
 
             if ($isFirstInstall) {
@@ -238,7 +239,9 @@ trait ConfiguresEnvironment
             return false;
         }
 
-        $this->ensureCachePrefix($envPath);
+        if ($newFile || $isFirstInstall) {
+            $this->ensureSiteDefaults($envPath);
+        }
 
         return true;
     }
@@ -396,39 +399,56 @@ trait ConfiguresEnvironment
         return $content;
     }
 
-    /**
-     * Give this install a unique CACHE_PREFIX so two kit apps that share one
-     * Redis never collide on cache keys.
-     *
-     * The kit ships an identical default APP_NAME and a commented CACHE_PREFIX.
-     * Laravel derives the redis cache prefix from APP_NAME when CACHE_PREFIX is
-     * blank, so two installs left at the defaults produce the SAME prefix and
-     * stomp each other's cached `settings`, definitions, sessions, etc. We seed
-     * a per-install prefix (only when the user has not set one) to break that.
-     */
-    private function ensureCachePrefix(string $envPath): void
+    /** Never rotate namespaces on an existing site: workers and sessions still use them. */
+    private function ensureSiteDefaults(string $envPath): void
     {
-        $content = $this->files->get($envPath);
-
-        // An uncommented, non-empty CACHE_PREFIX is already set — respect it.
-        if (preg_match('/^CACHE_PREFIX=.+$/m', $content)) {
-            return;
-        }
-
+        $content = $original = $this->files->get($envPath);
         $slug = Str::slug(basename(base_path()), '_') ?: 'app';
-        $prefix = 'sk_'.$slug.'_'.Str::lower(Str::random(6)).'_cache';
+        $site = 'sk_'.$slug.'_'.bin2hex(random_bytes(6));
+        $defaults = [
+            'CACHE_PREFIX' => $site.'_cache_',
+            'REDIS_PREFIX' => $site.'_redis_',
+            'HORIZON_PREFIX' => $site.'_horizon:',
+            'SESSION_COOKIE' => $site.'_session',
+        ];
 
-        // Replace the commented placeholder from .env.example if present,
-        // otherwise an empty key, otherwise append.
-        if (preg_match('/^#\s*CACHE_PREFIX=.*$/m', $content)) {
-            $content = preg_replace('/^#\s*CACHE_PREFIX=.*$/m', "CACHE_PREFIX={$prefix}", $content, 1);
-        } elseif (preg_match('/^CACHE_PREFIX=.*$/m', $content)) {
-            $content = preg_replace('/^CACHE_PREFIX=.*$/m', "CACHE_PREFIX={$prefix}", $content, 1);
-        } else {
-            $content = rtrim($content, "\n")."\nCACHE_PREFIX={$prefix}\n";
+        // An explicit URL can point at a remote renderer. Don't shadow it.
+        if (! preg_match($this->envAssignmentPattern('INERTIA_SSR_URL'), $content)) {
+            $defaults['INERTIA_SSR_PORT'] = null;
         }
 
-        $this->putEnvAtomically($envPath, $content);
+        foreach ($defaults as $key => $value) {
+            // Preserve operator values, including references interpolated on the next boot.
+            if (preg_match($this->envAssignmentPattern($key), $content, $match)
+                && ! in_array(trim($match[1]), ['', '""', "''"], true)) {
+                continue;
+            }
+
+            $value ??= $this->availableSsrPort();
+            $content = $this->replaceOrAppendEnvLine($content, $key, $key.'='.$value);
+        }
+
+        if ($content !== $original) {
+            $this->putEnvAtomically($envPath, $content);
+        }
+    }
+
+    private function availableSsrPort(): string
+    {
+        // Check availability without contacting or stopping a running renderer.
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $port = random_int(14000, 29999);
+            $socket = @stream_socket_server("tcp://127.0.0.1:{$port}");
+            if ($socket !== false) {
+                fclose($socket);
+
+                return (string) $port;
+            }
+        }
+
+        $this->components->warn('Could not verify an available SSR port. Check INERTIA_SSR_PORT before enabling SSR.');
+
+        return (string) random_int(14000, 29999);
     }
 
     /**

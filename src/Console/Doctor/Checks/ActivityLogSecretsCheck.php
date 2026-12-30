@@ -50,7 +50,7 @@ class ActivityLogSecretsCheck implements DoctorCheck
         try {
             $stats = RedactActivityLogSecretsCommand::probe();
         } catch (Throwable $e) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.activity_log_secrets.probe_failed', ['error' => $e->getMessage()]),
                 (string) __('sk-doctor.activity_log_secrets.probe_failed_hint')
@@ -91,7 +91,7 @@ class ActivityLogSecretsCheck implements DoctorCheck
         }
 
         if ($stats['invalid'] > 0) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.activity_log_secrets.invalid_json', [
                     'count' => $stats['invalid'],

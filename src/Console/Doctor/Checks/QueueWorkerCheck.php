@@ -58,8 +58,8 @@ class QueueWorkerCheck implements DoctorCheck
 
     /**
      * Horizon kuruluysa canlılık doğrudan okunabilir: master supervisor kaydı
-     * Redis'te tutulur. Horizon yoksa / okunamıyorsa null döner ve genel
-     * async uyarısına düşülür.
+     * Redis'te tutulur. Horizon yoksa genel async uyarısına dönülür.
+     * Kayıt okunamıyorsa uyarı, çalışan süreç yoksa hata verilir.
      */
     private function checkHorizon(): ?DoctorReport
     {
@@ -67,7 +67,7 @@ class QueueWorkerCheck implements DoctorCheck
         // kurulu olmadığı projelerde statik analiz de derleme de patlamasın.
         $repository = 'Laravel\Horizon\Contracts\MasterSupervisorRepository';
 
-        if (! interface_exists($repository)) {
+        if (! app()->bound($repository) && ! interface_exists($repository)) {
             return null;
         }
 
@@ -83,7 +83,7 @@ class QueueWorkerCheck implements DoctorCheck
         }
 
         if ($masters === []) {
-            return DoctorReport::warn(
+            return DoctorReport::fail(
                 $this->name(),
                 (string) __('sk-doctor.queue_worker.horizon_no_master'),
                 (string) __('sk-doctor.queue_worker.horizon_no_master_hint')
@@ -93,7 +93,7 @@ class QueueWorkerCheck implements DoctorCheck
         $paused = array_filter($masters, fn ($master) => ($master->status ?? null) === 'paused');
 
         if (count($paused) === count($masters)) {
-            return DoctorReport::warn(
+            return DoctorReport::fail(
                 $this->name(),
                 (string) __('sk-doctor.queue_worker.horizon_paused'),
                 (string) __('sk-doctor.queue_worker.horizon_paused_hint')
@@ -102,7 +102,7 @@ class QueueWorkerCheck implements DoctorCheck
 
         return DoctorReport::ok(
             $this->name(),
-            (string) __('sk-doctor.queue_worker.horizon_running', ['count' => count($masters)])
+            (string) __('sk-doctor.queue_worker.horizon_running', ['count' => count($masters) - count($paused)])
         );
     }
 
@@ -116,7 +116,7 @@ class QueueWorkerCheck implements DoctorCheck
             $schema = DB::connection($connection)->getSchemaBuilder();
 
             if (! $schema->hasTable($table)) {
-                return DoctorReport::warn(
+                return DoctorReport::criticalWarning(
                     $this->name(),
                     (string) __('sk-doctor.queue_worker.database_table_missing', ['table' => $table]),
                     (string) __('sk-doctor.queue_worker.database_table_missing_hint')
@@ -146,7 +146,7 @@ class QueueWorkerCheck implements DoctorCheck
                     ->where('available_at', '<=', $now)
                     ->count();
 
-                return DoctorReport::warn(
+                return DoctorReport::criticalWarning(
                     $this->name(),
                     (string) __('sk-doctor.queue_worker.database_stale', [
                         'count' => $pending,
@@ -161,7 +161,7 @@ class QueueWorkerCheck implements DoctorCheck
                 (string) __('sk-doctor.queue_worker.database_healthy', ['waited' => $this->humanize($waitedFor)])
             );
         } catch (Throwable $e) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.queue_worker.database_error', ['error' => $e->getMessage()]),
                 (string) __('sk-doctor.queue_worker.database_error_hint')

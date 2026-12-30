@@ -24,6 +24,13 @@ return [
 
     'run_migrations' => true,
 
+    // A published config/inertia.php owns its settings. Otherwise the local
+    // renderer uses the port embedded by Vite, unless an explicit URL wins.
+    'inertia_ssr' => [
+        'enabled' => (bool) env('INERTIA_SSR_ENABLED', false),
+        'port' => filled(env('INERTIA_SSR_URL')) ? null : env('INERTIA_SSR_PORT'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Stub Manifest Version

@@ -4,10 +4,10 @@
     import { useForm } from '@inertiajs/vue3';
     import { trans } from 'laravel-vue-i18n';
     import { Button, Checkbox, Message } from 'primevue';
-    import SkCard from '@lvntr/components/ui/SkCard.vue';
+    import SettingsSubTabs from '@lvntr/pages/Admin/Settings/components/SettingsSubTabs.vue';
     import SkForm from '@lvntr/components/FormBuilder/SkForm.vue';
     import { FB } from '@lvntr/components/FormBuilder/core';
-    import { TB } from '@lvntr/components/TabBuilder/core';
+    import { useActiveTab } from '@lvntr/components/TabBuilder/core/useActiveTab';
 
     interface PermissionGroup {
         label: string;
@@ -90,26 +90,16 @@
         )
         .build();
 
-    // İzinler ilk, temel bilgiler ikinci sekme.
-    const activeTab = ref('permissions');
-
-    const tabConfig = TB.tabs()
-        .vertical()
-        .addTabs(
-            TB.item()
-                .key('permissions')
-                .label('sk-role.permissions')
-                .description('sk-role.permissions_description')
-                .icon('pi pi-shield')
-                .iconColor('indigo'),
-            TB.item()
-                .key('basic_info')
-                .label('sk-role.basic_info')
-                .description('sk-role.basic_info_description')
-                .icon('pi pi-id-card')
-                .iconColor('blue'),
-        )
-        .build();
+    const tabs = [
+        { key: 'permissions', label: 'sk-role.permissions', icon: 'pi pi-shield' },
+        { key: 'basic_info', label: 'sk-role.basic_info', icon: 'pi pi-id-card' },
+    ];
+    const { activeKey: activeTab } = useActiveTab(tabs, {
+        queryParam: 'tab',
+        syncUrl: true,
+        history: 'replace',
+        urlMode: 'client',
+    });
 
     // Flatten all permissions across all groups for global operations
     const allPermissionsFlat = computed(() => {
@@ -133,8 +123,7 @@
         return map;
     });
 
-    // Vertical SkTabs mounts only the active panel — a validation error on the
-    // inactive tab's fields would otherwise render nowhere and fail silently.
+    // Reveal the panel containing the validation error.
     function focusErroredTab(errors: Record<string, string>) {
         const hasBasicInfoError = Object.keys(errors).some(
             (key) => key === 'name' || key === 'color' || key.startsWith('display_name'),
@@ -313,226 +302,209 @@
 </script>
 
 <template>
-  <form
-    class="space-y-6"
-    @submit.prevent="submit"
-  >
-    <SkTabs
+  <form @submit.prevent="submit">
+    <SettingsSubTabs
       v-model="activeTab"
-      :config="tabConfig"
+      :tabs="tabs"
+      :title="trans('sk-role.subtitle')"
+      :subtitle="trans(activeTab === 'permissions' ? 'sk-role.permissions_description' : 'sk-role.basic_info_description')"
+      :padded="activeTab === 'basic_info'"
     >
-      <template #permissions>
-        <SkCard
-          :title="trans('sk-role.permissions')"
-          :subtitle="trans('sk-role.permissions_description')"
-          flush
-        >
-          <template #title-end>
-            <span class="text-xs font-medium text-surface-400 dark:text-surface-500 whitespace-nowrap">
-              {{
-                trans('sk-role.permission_count', {
-                  selected: String(form.permissions.length),
-                  total: String(allPermissionsFlat.length),
-                })
-              }}
-            </span>
-          </template>
-          <template #content>
-            <!-- Permissions Table -->
-            <div v-if="hasPermissions">
-              <div class="overflow-x-auto">
-                <table class="w-full">
-                  <thead>
-                    <tr class="bg-surface-50 dark:bg-surface-800/60">
-                      <th
-                        class="px-4 py-3 text-left align-bottom text-xs font-semibold uppercase tracking-wider text-surface-400 dark:text-surface-500 min-w-40"
+      <template #title-end>
+        <span class="whitespace-nowrap text-xs font-medium text-surface-500 dark:text-surface-400">
+          {{
+            trans('sk-role.permission_count', {
+              selected: String(form.permissions.length),
+              total: String(allPermissionsFlat.length),
+            })
+          }}
+        </span>
+      </template>
+
+      <template v-if="activeTab === 'permissions'">
+        <div v-if="hasPermissions">
+          <div class="overflow-x-auto">
+            <table class="w-full">
+              <thead>
+                <tr class="bg-surface-50 dark:bg-surface-800/60">
+                  <th
+                    class="px-4 py-3 text-left align-bottom text-xs font-semibold uppercase tracking-wider text-surface-400 dark:text-surface-500 min-w-40"
+                  >
+                    {{ trans('sk-role.resource') }}
+                  </th>
+                  <th class="px-2 py-3 text-center min-w-15">
+                    <div class="flex flex-col items-center gap-1.5">
+                      <span
+                        class="text-xs font-semibold uppercase tracking-wider text-surface-400 dark:text-surface-500"
                       >
-                        {{ trans('sk-role.resource') }}
-                      </th>
-                      <th class="px-2 py-3 text-center min-w-15">
-                        <div class="flex flex-col items-center gap-1.5">
-                          <span
-                            class="text-xs font-semibold uppercase tracking-wider text-surface-400 dark:text-surface-500"
-                          >
-                            {{ trans('sk-common.all') }}
-                          </span>
-                          <Checkbox
-                            :model-value="
-                              form.permissions.length === allPermissionsFlat.length &&
-                                allPermissionsFlat.length > 0
-                            "
-                            :binary="true"
-                            :indeterminate="
-                              form.permissions.length > 0 &&
-                                form.permissions.length < allPermissionsFlat.length
-                            "
-                            :disabled="!canGrantAll && allPermissionsFlat.every((p) => !canGrant(p))"
-                            @update:model-value="
-                              () => {
-                                const grantable = allPermissionsFlat.filter(canGrant);
-                                const allChecked = grantable.every((p) =>
-                                  form.permissions.includes(p),
-                                );
-                                if (allChecked) {
-                                  form.permissions = form.permissions.filter(
-                                    (p) => !grantable.includes(p),
-                                  );
-                                } else {
-                                  const toAdd = grantable.filter(
-                                    (p) => !form.permissions.includes(p),
-                                  );
-                                  form.permissions.push(...toAdd);
-                                }
-                              }
-                            "
-                          />
-                        </div>
-                      </th>
-                      <th
-                        v-for="ability in allAbilities"
-                        :key="ability"
-                        class="px-2 py-3 text-center min-w-20"
+                        {{ trans('sk-common.all') }}
+                      </span>
+                      <Checkbox
+                        :model-value="
+                          form.permissions.length === allPermissionsFlat.length &&
+                            allPermissionsFlat.length > 0
+                        "
+                        :binary="true"
+                        :indeterminate="
+                          form.permissions.length > 0 &&
+                            form.permissions.length < allPermissionsFlat.length
+                        "
+                        :disabled="!canGrantAll && allPermissionsFlat.every((p) => !canGrant(p))"
+                        @update:model-value="
+                          () => {
+                            const grantable = allPermissionsFlat.filter(canGrant);
+                            const allChecked = grantable.every((p) =>
+                              form.permissions.includes(p),
+                            );
+                            if (allChecked) {
+                              form.permissions = form.permissions.filter(
+                                (p) => !grantable.includes(p),
+                              );
+                            } else {
+                              const toAdd = grantable.filter(
+                                (p) => !form.permissions.includes(p),
+                              );
+                              form.permissions.push(...toAdd);
+                            }
+                          }
+                        "
+                      />
+                    </div>
+                  </th>
+                  <th
+                    v-for="ability in allAbilities"
+                    :key="ability"
+                    class="px-2 py-3 text-center min-w-20"
+                  >
+                    <div class="flex flex-col items-center gap-1.5">
+                      <span
+                        class="text-xs font-semibold uppercase tracking-wider text-surface-400 dark:text-surface-500"
                       >
-                        <div class="flex flex-col items-center gap-1.5">
-                          <span
-                            class="text-xs font-semibold uppercase tracking-wider text-surface-400 dark:text-surface-500"
-                          >
-                            {{ translateAbility(ability) }}
-                          </span>
-                          <Checkbox
-                            :model-value="isAbilityColumnAllChecked(ability)"
-                            :binary="true"
-                            :indeterminate="isAbilityColumnPartiallyChecked(ability)"
-                            :disabled="
-                              !canGrantAll &&
-                                Object.keys(allResourcePermissions)
-                                  .filter((r) => hasPermission(r, ability))
-                                  .every((r) => !canGrant(`${r}.${ability}`))
-                            "
-                            @update:model-value="toggleAbilityColumn(ability)"
-                          />
-                        </div>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <template
-                      v-for="(group, groupKey) in permissionsByGroup"
-                      :key="groupKey"
+                        {{ translateAbility(ability) }}
+                      </span>
+                      <Checkbox
+                        :model-value="isAbilityColumnAllChecked(ability)"
+                        :binary="true"
+                        :indeterminate="isAbilityColumnPartiallyChecked(ability)"
+                        :disabled="
+                          !canGrantAll &&
+                            Object.keys(allResourcePermissions)
+                              .filter((r) => hasPermission(r, ability))
+                              .every((r) => !canGrant(`${r}.${ability}`))
+                        "
+                        @update:model-value="toggleAbilityColumn(ability)"
+                      />
+                    </div>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <template
+                  v-for="(group, groupKey) in permissionsByGroup"
+                  :key="groupKey"
+                >
+                  <!-- Group Header Row -->
+                  <tr class="border-t border-surface-200 dark:border-surface-700 bg-surface-50/60 dark:bg-surface-800/40">
+                    <td
+                      class="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-surface-500 dark:text-surface-400"
                     >
-                      <!-- Group Header Row -->
-                      <tr class="border-t border-surface-200 dark:border-surface-700 bg-surface-50/60 dark:bg-surface-800/40">
-                        <td
-                          class="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-surface-500 dark:text-surface-400"
-                        >
-                          {{ group.label }}
-                        </td>
-                        <td class="px-2 py-2 text-center">
-                          <Checkbox
-                            :model-value="isGroupAllChecked(groupKey)"
-                            :binary="true"
-                            :indeterminate="isGroupPartiallyChecked(groupKey)"
-                            :disabled="
-                              !canGrantAll &&
-                                Object.values(group.resources)
-                                  .flat()
-                                  .every((p) => !canGrant(p))
-                            "
-                            @update:model-value="toggleGroup(groupKey)"
-                          />
-                        </td>
-                        <td
-                          v-for="ability in allAbilities"
-                          :key="ability"
-                        />
-                      </tr>
-                      <!-- Resource Rows -->
-                      <tr
-                        v-for="(permissions, resource) in group.resources"
-                        :key="resource"
-                        class="border-t border-surface-200 dark:border-surface-700 hover:bg-surface-50/50 dark:hover:bg-surface-800/30"
-                      >
-                        <td class="px-4 py-2.5 pl-8 font-medium text-surface-800 dark:text-surface-200">
-                          {{ translateResource(resource) }}
-                        </td>
-                        <td class="px-2 py-2.5 text-center">
-                          <Checkbox
-                            :model-value="isResourceAllChecked(resource)"
-                            :binary="true"
-                            :indeterminate="isResourcePartiallyChecked(resource)"
-                            :disabled="
-                              !canGrantAll && permissions.every((p: string) => !canGrant(p))
-                            "
-                            @update:model-value="toggleResource(resource)"
-                          />
-                        </td>
-                        <td
-                          v-for="ability in allAbilities"
-                          :key="ability"
-                          class="px-2 py-2.5 text-center"
-                        >
-                          <Checkbox
-                            v-if="hasPermission(resource, ability)"
-                            :model-value="isChecked(`${resource}.${ability}`)"
-                            :binary="true"
-                            :disabled="!canGrant(`${resource}.${ability}`)"
-                            @update:model-value="togglePermission(`${resource}.${ability}`)"
-                          />
-                          <span
-                            v-else
-                            class="text-surface-300 dark:text-surface-700"
-                          >—</span>
-                        </td>
-                      </tr>
-                    </template>
-                  </tbody>
-                </table>
-              </div>
+                      {{ group.label }}
+                    </td>
+                    <td class="px-2 py-2 text-center">
+                      <Checkbox
+                        :model-value="isGroupAllChecked(groupKey)"
+                        :binary="true"
+                        :indeterminate="isGroupPartiallyChecked(groupKey)"
+                        :disabled="
+                          !canGrantAll &&
+                            Object.values(group.resources)
+                              .flat()
+                              .every((p) => !canGrant(p))
+                        "
+                        @update:model-value="toggleGroup(groupKey)"
+                      />
+                    </td>
+                    <td
+                      v-for="ability in allAbilities"
+                      :key="ability"
+                    />
+                  </tr>
+                  <!-- Resource Rows -->
+                  <tr
+                    v-for="(permissions, resource) in group.resources"
+                    :key="resource"
+                    class="border-t border-surface-200 dark:border-surface-700 hover:bg-surface-50/50 dark:hover:bg-surface-800/30"
+                  >
+                    <td class="px-4 py-2.5 pl-8 font-medium text-surface-800 dark:text-surface-200">
+                      {{ translateResource(resource) }}
+                    </td>
+                    <td class="px-2 py-2.5 text-center">
+                      <Checkbox
+                        :model-value="isResourceAllChecked(resource)"
+                        :binary="true"
+                        :indeterminate="isResourcePartiallyChecked(resource)"
+                        :disabled="
+                          !canGrantAll && permissions.every((p: string) => !canGrant(p))
+                        "
+                        @update:model-value="toggleResource(resource)"
+                      />
+                    </td>
+                    <td
+                      v-for="ability in allAbilities"
+                      :key="ability"
+                      class="px-2 py-2.5 text-center"
+                    >
+                      <Checkbox
+                        v-if="hasPermission(resource, ability)"
+                        :model-value="isChecked(`${resource}.${ability}`)"
+                        :binary="true"
+                        :disabled="!canGrant(`${resource}.${ability}`)"
+                        @update:model-value="togglePermission(`${resource}.${ability}`)"
+                      />
+                      <span
+                        v-else
+                        class="text-surface-300 dark:text-surface-700"
+                      >—</span>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
 
-              <small
-                v-if="form.errors.permissions"
-                class="text-red-600 dark:text-red-400 mt-1 block px-6 pb-2"
-              >
-                {{ form.errors.permissions }}
-              </small>
-            </div>
+          <small
+            v-if="form.errors.permissions"
+            class="text-red-600 dark:text-red-400 mt-1 block px-6 pb-2"
+          >
+            {{ form.errors.permissions }}
+          </small>
+        </div>
 
-            <Message
-              v-else
-              severity="info"
-              :closable="false"
-              class="m-6"
-            >
-              {{ trans('sk-role.no_permissions_available') }}
-            </Message>
-          </template>
-        </SkCard>
-      </template>
-
-      <template #basic_info>
-        <SkCard
-          :title="trans('sk-role.basic_info')"
-          :subtitle="trans('sk-role.basic_info_description')"
+        <Message
+          v-else
+          severity="info"
+          :closable="false"
+          class="m-6"
         >
-          <template #content>
-            <SkForm
-              v-model="basics"
-              :config="basicsConfig"
-              :errors="form.errors as Record<string, string>"
-            />
-          </template>
-        </SkCard>
+          {{ trans('sk-role.no_permissions_available') }}
+        </Message>
       </template>
-    </SkTabs>
-
-    <!-- İki sekmenin de tek ortak kaydet aksiyonu — sekme değişse de sabit kalır. -->
-    <div class="flex justify-end">
-      <Button
-        type="submit"
-        :label="isEdit ? trans('sk-button.update') : trans('sk-button.save')"
-        icon="pi pi-save"
-        :loading="form.processing"
+      <SkForm
+        v-else
+        v-model="basics"
+        :config="basicsConfig"
+        :errors="form.errors as Record<string, string>"
       />
-    </div>
+
+      <template #footer>
+        <Button
+          class="ml-auto"
+          type="submit"
+          :label="isEdit ? trans('sk-button.update') : trans('sk-button.save')"
+          icon="pi pi-save"
+          :loading="form.processing"
+        />
+      </template>
+    </SettingsSubTabs>
   </form>
 </template>

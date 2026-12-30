@@ -71,40 +71,29 @@
     @apply -mx-6 -mb-[22px] px-6 py-[14px];
 }
 
-/* Dialog mode — Material Flat shell integration.
-   The body scrolls (its scrollbar is hidden in `_dialog.scss` via
-   `scrollbar-width: none` so the bar's `-mx-8` extension reaches the
-   dialog's outer edges with no gap). The form keeps its natural layout;
-   `.sk-fb__actions--bottom` sticks to the body's bottom edge. The bar's
-   `-mx-8 px-8` cancels the body's 2 rem horizontal padding so the
-   slate-100 surface paints edge-to-edge inside the dialog. */
-.sk-fb--dialog .sk-fb__actions {
-    background: theme('colors.slate.100');
+/* Match AppDialog and PrimeVue action bars without changing page forms. */
+.sk-fb--dialog > .sk-fb__grid {
+    gap: 1.2rem 1.25rem;
 }
 
-:root.dark .sk-fb--dialog .sk-fb__actions {
-    background: var(--p-surface-950);
+.sk-fb--dialog .sk-fb__label {
+    font-size: 0.9375rem;
 }
 
-.sk-fb--dialog .sk-fb__actions--bottom {
-    @apply -mx-6 px-6 py-3.5 rounded-b-md mt-6;
-    margin-bottom: 0;
+.sk-fb--dialog > .sk-fb__actions {
+    flex-wrap: wrap;
+    gap: 0.625rem;
+    background: var(--sk-dialog-bg, var(--p-content-background));
+    margin-inline: calc(-1 * var(--sk-dialog-gutter, 1.5rem));
+    padding: var(--sk-dialog-action-padding, 1.125rem) var(--sk-dialog-gutter, 1.5rem);
 }
 
-.sk-fb--dialog .sk-fb__actions--top {
-    @apply -mx-6 px-6 py-3.5 rounded-t-md mb-6;
-    margin-top: 0;
+.sk-fb--dialog > .sk-fb__actions--bottom {
+    margin-block: 1.5rem 0;
 }
 
-/* İptal (secondary text) hover'ı slate footer üzerinde belirgin olsun. */
-.sk-fb--dialog .sk-fb__actions .p-button-secondary.p-button-text:not(:disabled):hover {
-    background: var(--p-surface-200);
-    color: var(--p-surface-900);
-}
-
-:root.dark .sk-fb--dialog .sk-fb__actions .p-button-secondary.p-button-text:not(:disabled):hover {
-    background: var(--p-surface-700);
-    color: var(--p-surface-0);
+.sk-fb--dialog > .sk-fb__actions--top {
+    margin-block: 0 1.5rem;
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -125,7 +114,8 @@
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
 .sk-fb__label {
-    @apply text-base font-bold inline-flex items-center gap-1.5;
+    /* Keep the absolute sr-only required marker inside the scrollable form. */
+    @apply relative text-base font-semibold inline-flex items-center gap-1.5;
     color: var(--p-surface-700);
 }
 
@@ -236,25 +226,16 @@
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
 .sk-fb__secrow {
-    @apply flex items-center gap-3.5 rounded-md border;
-    padding: 1rem 1.125rem; /* 16px 18px */
+    @apply flex items-center gap-3.5 border-t pt-4;
     border-color: var(--p-surface-200);
-    background: var(--p-content-background);
 }
 
 :root.dark .sk-fb__secrow {
     border-color: var(--p-surface-700);
 }
 
-/* Ardışık satır kartları arası ~10px boşluk. Her satır kendi grid hücresinde
-   (.sk-fb__section-field) yer alır; rich-row içeren hücrelerin dikey aralığını
-   global grid gap-y'sini (.sk-fb__grid) ezmeden :has() ile sıkılaştırırız. */
-.sk-fb__section-field:has(.sk-fb__secrow) + .sk-fb__section-field:has(.sk-fb__secrow) {
-    margin-top: -0.625rem; /* gap-y-5 (20px) → ~10px efektif aralık */
-}
-
 .sk-fb__secrow-icon {
-    @apply inline-flex shrink-0 items-center justify-center rounded-lg;
+    @apply inline-flex shrink-0 items-center justify-center rounded-md;
     width: 2.375rem; /* 38px */
     height: 2.375rem;
     font-size: 1.0625rem;
@@ -274,7 +255,7 @@
 }
 
 .sk-fb__secrow-title {
-    @apply text-base font-bold inline-flex items-center gap-1;
+    @apply text-base font-semibold inline-flex items-center gap-1;
     color: var(--p-surface-700);
 }
 
@@ -624,18 +605,11 @@
     background: color-mix(in srgb, var(--p-red-900) 30%, transparent);
 }
 
-/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   "OUTLINE FERAH + SOFT" — form-control skin (Form Bileşenleri.html)
-   ─────────────────────────────────────────────────────────────────
-   The kit's form design language. Distinctive traits: a 1.5px OUTLINE
-   border (Material ships 1px), 6px radius (preset), a roomy ~46px control
-   height inside forms, a soft hover (border darkens a step) and a soft
-   translucent focus ring (preset focusRing @15%). All colors read PrimeVue
-   `--p-*` tokens so dark mode AND the runtime accent carry through. These
-   rules are UNLAYERED, so they win over Material's `@layer` defaults with no
-   `!important`. `borderWidth` is not a formField token, so the 1.5px outline
-   has to live here rather than in preset.ts.
-   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+/* Shared PrimeVue controls. The preset supplies colors, radius and focus.
+   FormBuilder adds its own heights, leaving dense filters and editors compact. */
+:root {
+    --sk-fb-radius: var(--p-form-field-border-radius, var(--radius, 5px));
+}
 
 /* Outline + radius — GLOBAL (every input, everywhere, stays consistent).
    Text-like inputs share `.p-inputtext` (InputText, InputMask, Password,
@@ -646,8 +620,8 @@
 .p-select,
 .p-multiselect,
 .p-inputotp-input {
-    border-width: 1.5px;
-    border-radius: 5px;
+    border-width: 1px;
+    border-radius: var(--sk-fb-radius);
 }
 
 /* Idle / hover / focus / invalid border COLORS are token-driven (preset
@@ -655,14 +629,7 @@
    Unlayered CSS would beat the layered focus/invalid rules and break the
    primary focus + red invalid borders, so border color stays on the token. */
 
-/* ── InputGroup — keep the group seam clean under the global outline skin ──
-   The global `.p-inputtext{border-radius:6px;border-width:1.5px}` re-rounds an
-   input's INNER corners inside a group (password show/generate buttons,
-   prefix/suffix addons, translatable inline locale addon), leaving a rounded
-   notch against the square addon plus a 1.5px↔1px thickness mismatch. PrimeVue
-   already flattens those corners in `@layer primevue`, but the unlayered skin
-   wins — so re-flatten inner corners here, round only the group's outer edge to
-   6px, and lift addon borders to 1.5px so input + addons read as one control. */
+/* Only the outer corners of a group inherit the theme radius. */
 .p-inputgroup > .p-inputtext,
 .p-inputgroup > .p-component,
 .p-inputgroup > .p-inputwrapper > .p-component {
@@ -672,39 +639,38 @@
 .p-inputgroup > .p-inputtext:first-child,
 .p-inputgroup > .p-component:first-child,
 .p-inputgroup > .p-inputwrapper:first-child > .p-component {
-    border-start-start-radius: 5px;
-    border-end-start-radius: 5px;
+    border-start-start-radius: var(--sk-fb-radius);
+    border-end-start-radius: var(--sk-fb-radius);
 }
 
 .p-inputgroup > .p-inputtext:last-child,
 .p-inputgroup > .p-component:last-child,
 .p-inputgroup > .p-inputwrapper:last-child > .p-component {
-    border-start-end-radius: 5px;
-    border-end-end-radius: 5px;
+    border-start-end-radius: var(--sk-fb-radius);
+    border-end-end-radius: var(--sk-fb-radius);
 }
 
-/* Addons match the 1.5px outline and share the group's outer 6px radius. */
 .p-inputgroupaddon {
-    border-block-width: 1.5px;
+    border-block-width: 1px;
 }
 
 .p-inputgroupaddon:first-child,
 .p-inputgroupaddon + .p-inputgroupaddon {
-    border-inline-start-width: 1.5px;
+    border-inline-start-width: 1px;
 }
 
 .p-inputgroupaddon:last-child {
-    border-inline-end-width: 1.5px;
+    border-inline-end-width: 1px;
 }
 
 .p-inputgroupaddon:first-child {
-    border-start-start-radius: 5px;
-    border-end-start-radius: 5px;
+    border-start-start-radius: var(--sk-fb-radius);
+    border-end-start-radius: var(--sk-fb-radius);
 }
 
 .p-inputgroupaddon:last-child {
-    border-start-end-radius: 5px;
-    border-end-end-radius: 5px;
+    border-start-end-radius: var(--sk-fb-radius);
+    border-end-end-radius: var(--sk-fb-radius);
 }
 
 /* Roomy "ferah" height — scoped to forms so dense non-form inputs
@@ -728,14 +694,14 @@
     min-height: 3rem;
 }
 
-/* ── Checkbox & Radio controls — 1.5px outline, 6px checkbox box ── */
+/* Checkbox and radio outlines match text fields. */
 .p-checkbox-box {
-    border-width: 1.5px;
-    border-radius: 5px;
+    border-width: 1px;
+    border-radius: var(--sk-fb-radius);
 }
 
 .p-radiobutton-box {
-    border-width: 1.5px;
+    border-width: 1px;
 }
 
 /* ── Radio CARDS — vertical radio groups read as selectable cards ──
@@ -747,7 +713,7 @@
     gap: 0.7rem;
     padding: 0.8rem 0.9rem;
     border: 1.5px solid var(--p-surface-200);
-    border-radius: 5px;
+    border-radius: var(--sk-fb-radius);
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s;
 }
@@ -802,63 +768,10 @@
     border-bottom-color: var(--p-surface-700);
 }
 
-/* ── SelectButton → segmented control ──
-   A tinted trough holding a raised active chip — design's FB.selectButton(). */
-.p-selectbutton {
-    display: inline-flex;
-    gap: 3px;
-    padding: 4px;
-    background: var(--p-surface-100);
-    border: 1.5px solid var(--p-surface-200);
-    border-radius: 5px;
-}
-
-.p-selectbutton .p-togglebutton {
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--p-surface-600);
-    font-weight: 600;
-    box-shadow: none;
-}
-
-.p-selectbutton .p-togglebutton .p-togglebutton-content {
-    background: transparent;
-}
-
-.p-selectbutton .p-togglebutton:hover {
-    background: transparent;
-    color: var(--p-surface-900);
-}
-
-.p-selectbutton .p-togglebutton.p-togglebutton-checked {
-    background: var(--p-surface-0);
-    color: var(--p-primary-color);
-    box-shadow: none;
-}
-
-:root.dark .p-selectbutton {
-    background: var(--p-surface-800);
-    border-color: var(--p-surface-700);
-}
-
-:root.dark .p-selectbutton .p-togglebutton {
-    color: var(--p-surface-300);
-}
-
-:root.dark .p-selectbutton .p-togglebutton:hover {
-    color: var(--p-surface-0);
-}
-
-:root.dark .p-selectbutton .p-togglebutton.p-togglebutton-checked {
-    background: var(--p-surface-950);
-    color: var(--p-primary-color);
-}
-
-/* ── Standalone ToggleButton — 1.5px outline; brand fill when on ── */
+/* Standalone toggles retain their solid active state. */
 .p-togglebutton {
-    border-width: 1.5px;
-    border-radius: 5px;
+    border-width: 1px;
+    border-radius: var(--sk-fb-radius);
 }
 
 .p-togglebutton.p-togglebutton-checked {
@@ -867,95 +780,241 @@
     color: var(--p-primary-contrast-color, #fff);
 }
 
-/* ── MultiSelect chips — brand-tinted pills (display="chip") ── */
-.p-multiselect .p-multiselect-chip,
-.p-multiselect .p-chip {
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--p-primary-color) 10%, transparent);
-    @apply text-primary-800 dark:text-primary-300;
+/* Surface tokens also apply to teleported options and standalone choice groups. */
+.sk-fb,
+.p-selectbutton,
+.p-select-overlay,
+.p-multiselect-overlay,
+.sk-fb-overlay,
+.sk-translatable-field {
+    --sk-fb-tint: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
+    --sk-fb-accent-text: var(--p-primary-800);
 }
 
-/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   TRANSLATABLE — segmented locale tabs (FB.translatableText, tabs layout)
-   ─────────────────────────────────────────────────────────────────
-   PrimeVue <Tabs> defaults to an underline tablist; inside a translatable
-   field we restyle it into the design's segmented pill bar, each tab a small
-   mono flag-code + the language name ("TR Türkçe"). Scoped to
-   `.sk-translatable-field`, so the kit's own SkTabs and any other Tabs are
-   untouched.
-   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+:root.dark :is(.sk-fb, .p-selectbutton, .p-select-overlay, .p-multiselect-overlay, .sk-fb-overlay, .sk-translatable-field) {
+    --sk-fb-accent-text: var(--p-primary-300);
+}
 
-.sk-translatable-field .p-tablist {
+:is(.p-inputtext, .p-textarea, .p-select, .p-multiselect):not(.p-invalid):not(:disabled):not(.p-disabled):not(:focus-within):not(.p-focus) {
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--p-surface-950) 4%, transparent);
+}
+
+:is(.p-checkbox, .p-radiobutton):not(.p-inputfield-sm, .p-inputfield-lg) {
+    --p-checkbox-width: 1.25rem;
+    --p-checkbox-height: 1.25rem;
+    --p-radiobutton-width: 1.25rem;
+    --p-radiobutton-height: 1.25rem;
+}
+
+.p-multiselect :is(.p-multiselect-chip, .p-chip) {
+    border-radius: var(--sk-fb-radius);
+    background: var(--p-surface-100);
+    color: var(--p-surface-700);
+    font-size: 0.9rem;
+}
+
+:root.dark .p-multiselect :is(.p-multiselect-chip, .p-chip) {
+    background: var(--p-surface-700);
+    color: var(--p-surface-100);
+}
+
+/* Standalone and remote Selects also teleport outside the form. */
+.sk-fb-overlay,
+.p-select-overlay,
+.p-multiselect-overlay {
+    border-radius: var(--sk-fb-radius);
+    box-shadow: 0 6px 22px color-mix(in srgb, var(--p-surface-950) 13%, transparent);
+    --p-select-list-padding: 0.35rem;
+    --p-multiselect-list-padding: 0.35rem;
+}
+
+.p-select-option,
+.p-multiselect-option {
+    border-radius: var(--sk-fb-radius);
+}
+
+/* The virtual scroller calculates offsets from its configured item height. */
+:is(.p-select-option, .p-multiselect-option):not(.p-virtualscroller *) {
+    padding: 0.625rem 0.75rem;
+}
+
+:is(.p-select-option, .p-multiselect-option)[aria-selected="true"] {
+    color: var(--sk-fb-accent-text);
+    background: var(--sk-fb-tint);
+}
+
+:is(.p-select-option, .p-multiselect-option)[data-p-focused="true"] {
+    box-shadow: inset 0 0 0 1px var(--p-primary-color);
+}
+
+.p-select-option[aria-selected="true"]:not(:has(.p-select-option-check-icon))::after {
+    content: "";
+    flex: none;
+    margin-inline-start: auto;
+    width: 0.4rem;
+    height: 0.75rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-0.1rem) rotate(45deg);
+}
+
+/* All SelectButtons share the same choice cards, including standalone controls. */
+.p-selectbutton {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding: 0;
     border: none;
     background: transparent;
 }
 
-.sk-translatable-field .p-tablist-tab-list {
-    display: inline-flex;
-    gap: 2px;
-    padding: 3px;
-    background: var(--p-surface-100);
-    border: 1px solid var(--p-surface-200);
-    border-radius: 5px;
-}
-
-.sk-translatable-field .p-tablist-active-bar {
-    display: none;
-}
-
-.sk-translatable-field .p-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
+.p-selectbutton .p-togglebutton {
+    flex: 1 1 6rem;
+    min-width: 0;
+    min-height: 3.25rem;
     margin: 0;
-    padding: 0.4rem 0.75rem;
-    border: none;
-    border-radius: 5px;
-    color: var(--p-surface-600);
-    font-size: 0.8125rem;
+    padding: 0.65rem 0.9rem;
+    border: 1px solid var(--p-form-field-border-color);
+    border-radius: var(--sk-fb-radius);
+    background: var(--p-form-field-background);
+    color: var(--p-form-field-color);
+    font-weight: 500;
+}
+
+.p-selectbutton .p-togglebutton-content {
+    width: 100%;
+    gap: 0.65rem;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.p-selectbutton .p-togglebutton-label {
+    min-width: 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.p-selectbutton .p-togglebutton:enabled:hover {
+    border-color: var(--p-primary-color);
+}
+
+.p-selectbutton .p-togglebutton[aria-pressed="true"] {
+    border-color: var(--p-primary-color);
+    background: var(--sk-fb-tint);
+    color: var(--sk-fb-accent-text);
+}
+
+.p-selectbutton .p-togglebutton-content::after {
+    content: "";
+    flex: none;
+    margin-inline-start: auto;
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 50%;
+    border: 1px solid var(--p-surface-400);
+}
+
+.p-selectbutton [aria-pressed="true"] .p-togglebutton-content::after {
+    border-color: transparent;
+    background: var(--p-primary-color) center / 80% no-repeat
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3 3 7-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+@media (max-width: 640px) {
+    .p-selectbutton .p-togglebutton {
+        padding-inline: 0.5rem;
+    }
+
+    .p-selectbutton .p-togglebutton-content {
+        gap: 0.35rem;
+    }
+
+    .p-selectbutton .p-togglebutton-content:has(i) {
+        flex-direction: column;
+        position: relative;
+    }
+
+    .p-selectbutton .p-togglebutton-content:has(i)::after {
+        position: absolute;
+        inset-inline-end: 0;
+        top: 0;
+        width: 0.9rem;
+        height: 0.9rem;
+    }
+}
+
+/* Keep PrimeVue's small variant compact in table filters and editor popovers. */
+.p-selectbutton:has(.p-togglebutton-sm) {
+    gap: 0.375rem;
+}
+
+.p-selectbutton .p-togglebutton-sm {
+    flex: 1 1 auto;
+    min-height: 2.375rem;
+    padding: 0.375rem 0.625rem;
+}
+
+.p-selectbutton .p-togglebutton-sm .p-togglebutton-content {
+    gap: 0.375rem;
+}
+
+.p-selectbutton .p-togglebutton-sm .p-togglebutton-content::after {
+    width: 0.9rem;
+    height: 0.9rem;
+}
+
+.p-selectbutton .p-togglebutton:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 2px;
+}
+
+.sk-translatable-field__languages button {
+    border-radius: var(--sk-fb-radius);
+    color: var(--p-text-muted-color);
+}
+
+.sk-translatable-field__languages button:hover {
+    color: var(--p-text-color);
+}
+
+.sk-translatable-field__languages button[aria-selected="true"] {
+    background: var(--sk-fb-tint);
+    color: var(--sk-fb-accent-text);
     font-weight: 600;
 }
 
-.sk-translatable-field .p-tab:hover {
-    background: transparent;
-    color: var(--p-surface-900);
+/* Keep the layout in Vue so older, locally customized stylesheets still render swatches. */
+.sk-fb__ramp,
+.sk-fb__tones span {
+    border-radius: var(--sk-fb-radius);
 }
 
-.sk-translatable-field .p-tab-active {
-    background: var(--p-surface-0);
-    color: var(--p-primary-color);
+.sk-fb__ramp li,
+.sk-fb__tones span {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-surface-500) 18%, transparent);
 }
 
-.sk-translatable-field .p-tabpanels {
-    padding: 0.75rem 0 0;
-    background: transparent;
+.sk-fb__tones button {
+    color: var(--p-text-muted-color);
 }
 
-.sk-translatable-field .p-tabpanel {
-    padding: 0;
+.sk-fb__tones button[aria-pressed="true"] {
+    color: var(--p-text-color);
 }
 
-:root.dark .sk-translatable-field .p-tablist-tab-list {
-    background: var(--p-surface-800);
-    border-color: var(--p-surface-700);
+.sk-fb__tones button:enabled:hover span,
+.sk-fb__tones button:focus-visible span {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 1px;
 }
 
-:root.dark .sk-translatable-field .p-tab {
-    color: var(--p-surface-300);
-}
-
-:root.dark .sk-translatable-field .p-tab:hover {
-    color: var(--p-surface-0);
-}
-
-:root.dark .sk-translatable-field .p-tab-active {
-    background: var(--p-surface-950);
-    color: var(--p-primary-color);
-}
-
-/* ── File dropzone — 6px radius + circular brand icon (design .drop) ── */
+/* ── File dropzone — theme radius + circular brand icon (design .drop) ── */
 .sk-fb__upload-zone {
-    border-radius: 5px;
+    border-radius: var(--sk-fb-radius);
     border-width: 1.5px;
 }
 

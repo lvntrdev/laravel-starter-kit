@@ -1,0 +1,40 @@
+/* Ship the base style with the components so local theme overrides remain optional. */
+@layer components {
+    .sk-search-field {
+        align-items: center;
+        gap: 0.5rem;
+        padding-inline: 0.75rem;
+        font-size: 0.875rem;
+        transition: border-color 150ms, box-shadow 150ms;
+        border: 1px solid var(--p-form-field-border-color);
+        border-radius: var(--sk-fb-radius, var(--p-form-field-border-radius, 5px));
+        color: var(--p-form-field-color);
+        background: var(--p-form-field-background);
+
+        & > .pi-search {
+            color: var(--p-form-field-icon-color, var(--p-text-muted-color));
+        }
+
+        & > input {
+            min-width: 0;
+            flex: 1;
+            border: 0;
+            background: transparent;
+            outline: none;
+            color: inherit;
+        }
+
+        & > input::placeholder {
+            color: var(--p-form-field-placeholder-color);
+        }
+
+        &:hover {
+            border-color: var(--p-form-field-hover-border-color);
+        }
+
+        &:focus-within {
+            border-color: var(--p-form-field-focus-border-color);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+        }
+    }
+}

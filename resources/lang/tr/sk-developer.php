@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'title' => 'Geliştirme Ayarları',
+    'subtitle' => 'Bakım komutları ve geliştirici kontrolleri.',
+    'api' => 'API Dokümanları',
+    'api_hint' => 'API dokümantasyonunu ve kayıtlı rotaları yeni sekmede inceleyin.',
+    'tools' => 'Geliştirici Araçları',
+    'tools_hint' => 'Sistem kayıtları, bileşenler ve mevcut izleme panelleri yeni sekmede açılır.',
+    'documentation' => 'Dokümanlar',
+    'logs' => 'Sistem Logları',
+    'sync_hint' => 'config/permission-resources.php dosyasındaki izinleri veritabanıyla eşitler ve yeni izinleri ilgili rollere uygular.',
+    'sync' => 'Senkronize Et',
+    'sync_confirm' => 'Tanımdan kaldırılan izinler de silinebilir. İzinler eşitlensin mi? İşlem sonunda Roller sayfası açılır.',
+    'cache' => 'Önbelleği Temizle',
+    'cache_hint' => 'Yapılandırma, rota, görünüm ve olay önbelleklerini temizler. Uygulama verileri korunur.',
+    'clear' => 'Temizle',
+    'cache_confirm' => 'Bu uygulamanın yapılandırma, rota, görünüm ve olay önbellekleri temizlensin mi?',
+    'cache_done' => 'Önbellekler temizlendi.',
+    'cache_failed' => 'Önbelleklerin tamamı temizlenemedi.',
+    'tables' => 'Tablo Ayarlarını Sıfırla',
+    'tables_hint' => 'Bu tarayıcıdaki sütun sırasını, gizli sütunları ve filtreleri sıfırlar. Sayfa yenilenir.',
+    'reset' => 'Sıfırla',
+    'tables_confirm' => 'Bu tarayıcıdaki tüm tablo ayarları sıfırlansın mı? Kayıtlı görünümler korunur.',
+];

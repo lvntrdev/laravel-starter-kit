@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'title' => 'Developer Settings',
+    'subtitle' => 'Maintenance commands and developer controls.',
+    'api' => 'API Documentation',
+    'api_hint' => 'Explore the API documentation and registered routes in a new tab.',
+    'tools' => 'Developer Tools',
+    'tools_hint' => 'System logs, components and available monitoring dashboards open in a new tab.',
+    'documentation' => 'Documentation',
+    'logs' => 'System Logs',
+    'sync_hint' => 'Syncs permissions from config/permission-resources.php with the database and assigns new permissions to the relevant roles.',
+    'sync' => 'Sync',
+    'sync_confirm' => 'Permissions removed from the configuration may also be deleted. Sync permissions and open the Roles page?',
+    'cache' => 'Clear Cache',
+    'cache_hint' => 'Clears configuration, route, view and event caches. Application data is preserved.',
+    'clear' => 'Clear',
+    'cache_confirm' => 'Clear the configuration, route, view and event caches for this application?',
+    'cache_done' => 'Caches cleared.',
+    'cache_failed' => 'Some caches could not be cleared.',
+    'tables' => 'Reset Table Settings',
+    'tables_hint' => 'Resets column order, hidden columns and filters in this browser, then reloads the page.',
+    'reset' => 'Reset',
+    'tables_confirm' => 'Reset all table settings in this browser? Saved views will be preserved.',
+];

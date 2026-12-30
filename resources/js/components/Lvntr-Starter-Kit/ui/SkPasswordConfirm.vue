@@ -167,8 +167,8 @@
                 </small>
             </div>
 
-            <div class="mt-4 flex justify-end gap-2">
-                <Button type="button" :label="trans('sk-button.cancel')" severity="secondary" @click="close(false)" />
+            <div class="sk-dlg__form-actions mt-4 flex justify-end gap-2">
+                <Button type="button" :label="trans('sk-button.cancel')" severity="secondary" outlined @click="close(false)" />
                 <Button type="submit" :label="trans('sk-button.confirm')" icon="pi pi-lock" :loading="processing" />
             </div>
         </form>

@@ -285,6 +285,15 @@ class SettingsDefaultsQuery
         ];
     }
 
+    /** Use the kit example only when defaulting a missing sender. */
+    public static function mailFromAddress(?string $address): string
+    {
+        return match ($address) {
+            null, '', 'hello@example.com' => 'no-reply@example.com',
+            default => $address,
+        };
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -302,7 +311,7 @@ class SettingsDefaultsQuery
             'password' => null,
             'password_is_set' => $this->isFilled($password),
             'encryption' => $stored['encryption'] ?? config('mail.mailers.smtp.encryption'),
-            'from_address' => $stored['from_address'] ?? config('mail.from.address'),
+            'from_address' => $stored['from_address'] ?? self::mailFromAddress(config('mail.from.address')),
             'from_name' => $stored['from_name'] ?? config('mail.from.name'),
             'reply_to' => $stored['reply_to'] ?? config('mail.reply_to.address'),
             // 0 = unlimited; the outgoing-mail throttle treats <= 0 as "no cap".

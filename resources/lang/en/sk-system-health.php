@@ -13,6 +13,7 @@ return [
     // Badges / status labels
     'status_ok' => 'OK',
     'status_warn' => 'Warning',
+    'status_critical' => 'Critical',
     'status_fail' => 'Failed',
 
     // Error / warning banners
@@ -27,6 +28,7 @@ return [
     // Flash / toast messages after run
     'run_ok' => 'All checks passed.',
     'run_warn' => ':count warning(s) detected. Review the details below.',
+    'run_critical' => ':count check(s) require immediate attention.',
     'run_fail' => ':count check(s) failed. Immediate attention required.',
 
     // Table columns

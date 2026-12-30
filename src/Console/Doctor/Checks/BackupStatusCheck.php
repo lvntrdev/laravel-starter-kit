@@ -53,7 +53,7 @@ class BackupStatusCheck implements DoctorCheck
                     }
                 }
 
-                return DoctorReport::warn(
+                return DoctorReport::criticalWarning(
                     $this->name(),
                     (string) __('sk-doctor.backup_status.disk_error', ['disk' => (string) $disk, 'error' => $e->getMessage()]),
                     (string) __('sk-doctor.backup_status.disk_error_hint')
@@ -62,7 +62,7 @@ class BackupStatusCheck implements DoctorCheck
         }
 
         if ($newest === null) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.backup_status.none', ['disks' => implode(', ', array_map('strval', $disks))]),
                 (string) __('sk-doctor.backup_status.none_hint')
@@ -73,7 +73,7 @@ class BackupStatusCheck implements DoctorCheck
         $last = now()->setTimestamp($newest);
 
         if ($last->lt(now()->subDays($maxAgeDays))) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.backup_status.stale', ['date' => $last->toDateTimeString(), 'days' => $maxAgeDays]),
                 (string) __('sk-doctor.backup_status.stale_hint')

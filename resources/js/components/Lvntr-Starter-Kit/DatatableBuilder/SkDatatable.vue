@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import '@lvntr/components/ui/search-field.css';
     import { useApi, type ApiError } from '@/composables/useApi';
     import { withBasePath } from '@/composables/useBasePath';
     import { useConfirm } from '@/composables/useConfirm';
@@ -1930,12 +1931,13 @@
                      onto their own line below (flex line break, sm+ only). -->
                 <div v-if="hasToolbarHead" class="sk-dt-toolbar__break" />
 
-                <!-- Left: Search (hidden on mobile, shown on sm+) — gray compact box per design -->
-                <div v-if="config.searchable" class="sk-dt-search sk-dt-toolbar__search">
-                    <i class="pi pi-search" />
+                <!-- Compact search (hidden on mobile, shown on sm+) -->
+                <div v-if="config.searchable" class="sk-search-field sk-dt-search sk-dt-toolbar__search">
+                    <i class="pi pi-search" aria-hidden="true" />
                     <input
                         v-model="search"
                         type="text"
+                        :aria-label="$t('sk-common.search')"
                         :placeholder="$t('sk-common.search')"
                         autocomplete="one-time-code"
                     />
@@ -2051,6 +2053,8 @@
                             <SelectButton
                                 v-else-if="filter.type === 'select-button'"
                                 v-model="activeFilters[filter.key]"
+                                size="small"
+                                :aria-label="resolveFilterLabel(filter)"
                                 :options="getFilterOptions(filter)"
                                 option-label="label"
                                 option-value="value"
@@ -2272,6 +2276,8 @@
                             <SelectButton
                                 v-else-if="filter.type === 'select-button'"
                                 v-model="activeFilters[filter.key]"
+                                size="small"
+                                :aria-label="resolveFilterLabel(filter)"
                                 :options="getFilterOptions(filter)"
                                 option-label="label"
                                 option-value="value"
@@ -2543,7 +2549,7 @@
             </div>
 
             <!-- Table -->
-            <div class="sk-dt">
+            <div class="sk-dt" :data-sync-url="config.syncUrl !== false">
                 <div ref="scrollRef" class="sk-dt__scroll" :style="scrollMaxH ? { maxHeight: scrollMaxH } : undefined">
                     <table ref="tableRef" class="sk-dt__table" :tabindex="hasEditableColumns ? -1 : undefined">
                         <thead class="sk-dt__thead">

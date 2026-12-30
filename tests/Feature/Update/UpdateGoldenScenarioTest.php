@@ -174,3 +174,42 @@ it('refreshes the hash registry to the CURRENT stub hash for files updated in th
     expect($registry[$relative])->toBe(md5(updateGoldenCurrentStubContents()))
         ->and($registry[$relative])->not->toBe(md5($stockBody));
 });
+
+it('updates stock form CSS independently of a customized theme file', function (bool $customForm): void {
+    $form = 'resources/css/theme/main/components/formbuilder.css';
+    $button = 'resources/css/theme/main/components/button.css';
+    $old = '.field { padding: 1rem; }';
+    $custom = $old.'
+.local { color: teal; }';
+    $other = '.custom-button { padding: 2rem; }';
+    $fs = new Filesystem;
+    $fs->ensureDirectoryExists(dirname(base_path($form)));
+    $files = [$form => $customForm ? $custom : $old, $button => $other];
+    $originals = [];
+    $registry = seedUpdateGoldenHashRegistry([$form => md5($old), $button => md5('.button {}')]);
+
+    try {
+        foreach ($files as $path => $contents) {
+            $target = base_path($path);
+            $originals[$target] = $fs->exists($target) ? $fs->get($target) : null;
+            $fs->put($target, $contents);
+        }
+
+        [$command] = bootUpdateGoldenCommand();
+        runUpdateGoldenModifiableFiles($command);
+        runUpdateGoldenHashRegistryRefresh($command);
+
+        $stub = $fs->get(StarterKitServiceProvider::stubsPath($form));
+        $hashes = json_decode($fs->get($registry), true);
+        expect($fs->get(base_path($button)))->toBe($other)
+            ->and(readUpdateGoldenProperty($command, 'skipped'))->toContain($button)
+            ->and(readUpdateGoldenProperty($command, $customForm ? 'skipped' : 'updated'))->toContain($form)
+            ->and($fs->get(base_path($form)))->toBe($customForm ? $custom : $stub)
+            ->and($hashes[$form])->toBe(md5($customForm ? $old : $stub));
+    } finally {
+        foreach ($originals as $target => $contents) {
+            $contents === null ? $fs->delete($target) : $fs->put($target, $contents);
+        }
+        $fs->delete($registry);
+    }
+})->with(['stock form' => false, 'customized form' => true]);

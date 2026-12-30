@@ -60,6 +60,7 @@ it('warns when the newest backup is older than the default one-day maximum age',
     $report = installedBackupCheck()->run();
 
     expect($report->status)->toBe(DoctorStatus::Warn)
+        ->and($report->critical)->toBeTrue()
         ->and($report->message)->toContain('1-day maximum age');
 });
 
@@ -85,6 +86,7 @@ it('warns when no backup archive exists', function () {
     $report = installedBackupCheck()->run();
 
     expect($report->status)->toBe(DoctorStatus::Warn)
+        ->and($report->critical)->toBeTrue()
         ->and($report->hint)->toContain('backup:run');
 });
 
@@ -107,6 +109,7 @@ it('warns instead of failing when a destination disk errors', function () {
     $report = installedBackupCheck()->run();
 
     expect($report->status)->toBe(DoctorStatus::Warn)
+        ->and($report->critical)->toBeTrue()
         ->and($report->message)->toContain('missing-disk');
 });
 

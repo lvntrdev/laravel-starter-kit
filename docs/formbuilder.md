@@ -126,7 +126,7 @@ For most field types the rendered `<label for>` targets the field's own `key`. S
 - `FB.select()`
 - `FB.multiselect()`
 - `FB.radio()`
-- `FB.selectButton()`
+- `FB.selectButton()` — optional icon class per option, `{ label: 'List', value: 'list', icon: 'pi pi-list' }`
 - `FB.checkbox()`
 - `FB.checkboxGroup()` — supports `optionsUrl` the same as `select`/`multiselect`/`radio`/`selectButton` (see [Dynamic Options from API](#dynamic-options-from-api-dependent-selects))
 - `FB.password()`
@@ -408,7 +408,7 @@ Common methods:
 - `onlyLocales(['tr', 'en'])` — render only these locale codes.
 - `exceptLocales(['en'])` — hide these locale codes.
 - Multi-locale fields always render as tabbed locale panels (the kit's single multilingual input design).
-- `localeLabelStyle('badge' | 'name' | 'flag')` — locale label rendering.
+- `localeLabelStyle('badge' | 'name' | 'flag')` — locale label rendering. Defaults to `name`.
 
 ```ts
 FB.form().addFields(

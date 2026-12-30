@@ -4,7 +4,7 @@ FormBuilder's translatable field types let you store and edit multi-language tex
 
 ## What It Does
 
-- Renders one input per active language, grouped with a locale badge (`TR`, `EN`, ...).
+- Each field has its own language selector at the end of the label row. Full names are the default. Use `.localeLabelStyle('badge')` for short codes.
 - Stores values as `{"tr": "...", "en": "..."}` in JSON columns through `spatie/laravel-translatable`.
 - Generates per-locale Laravel validation rules from one FormRequest trait call.
 - Provides locale-aware search, sort and resource helpers for datatable responses.

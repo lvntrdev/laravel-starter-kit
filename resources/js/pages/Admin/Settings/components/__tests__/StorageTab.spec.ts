@@ -142,6 +142,23 @@ async function mountWithDirtyHiddenForm() {
     expect((r2!.vm as unknown as { isDirty: boolean }).isDirty).toBe(true);
 }
 
+it('uses the shared choice cards without activating a disk when switching modes', async () => {
+    await mountTab();
+
+    const choices = wrapper!.get('.sk-fb .sk-fb__choices[aria-labelledby="storage-mode-label"]');
+    const buttons = choices.findAll('button');
+    expect(buttons).toHaveLength(2);
+    expect(choices.findAll('.p-togglebutton-label')).toHaveLength(2);
+    expect(buttons[0].attributes('aria-pressed')).toBe('true');
+
+    await buttons[1].trigger('click');
+    expect(buttons[0].attributes('aria-pressed')).toBe('false');
+    expect(buttons[1].attributes('aria-pressed')).toBe('true');
+    await buttons[1].trigger('click');
+    expect(buttons[1].attributes('aria-pressed')).toBe('true');
+    expect(confirmRun).not.toHaveBeenCalled();
+});
+
 describe('StorageTab — leave guard', () => {
     it('lets a provider save or an activation through while another provider form is dirty', async () => {
         await mountWithDirtyHiddenForm();

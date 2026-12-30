@@ -34,7 +34,7 @@ it('warns about a job that failed in the last 24 hours', function (): void {
 
     $report = (new FailedJobsCheck)->run();
 
-    expect($report->isWarn())->toBeTrue()
+    expect($report->isWarn())->toBeTrue()->and($report->critical)->toBeTrue()
         ->and($report->message)->toBe('1 job(s) failed in the last 24 hours (2 in total).')
         ->and($report->hint)->toContain('queue:failed');
 });
@@ -52,7 +52,7 @@ it('warns instead of throwing when the table or the connection is missing', func
 
     $report = (new FailedJobsCheck)->run();
 
-    expect($report->isWarn())->toBeTrue()->and($report->message)->toContain($value);
+    expect($report->isWarn())->toBeTrue()->and($report->critical)->toBeTrue()->and($report->message)->toContain($value);
 })->with([['table', 'no_such_table'], ['database', 'no_such_connection']]);
 
 it('runs as `failed-jobs` in sk:doctor', function (): void {

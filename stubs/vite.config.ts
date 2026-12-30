@@ -99,6 +99,14 @@ if (skThemeEnv.VITE_SK_THEME && !process.env.VITE_SK_THEME) {
     process.env.VITE_SK_THEME = skThemeEnv.VITE_SK_THEME;
 }
 
+// Inertia embeds the listening port in the production Node bundle. Only read SSR settings.
+const ssrEnv = loadEnv(skThemeMode, process.cwd(), 'INERTIA_SSR_');
+const ssrUrl = ssrEnv.INERTIA_SSR_URL;
+const ssrPort = (ssrUrl ? new URL(ssrUrl).port : ssrEnv.INERTIA_SSR_PORT) || '13714';
+if (!/^[1-9]\d{0,4}$/.test(ssrPort) || Number(ssrPort) > 65535) {
+    throw new Error('INERTIA_SSR_PORT must be an integer from 1 to 65535.');
+}
+
 export default defineConfig({
     resolve: {
         preserveSymlinks: true,
@@ -160,7 +168,19 @@ export default defineConfig({
                     input: ['resources/css/app.css', 'resources/js/app.ts'],
                     refresh: true,
                 }),
-                inertia(),
+                inertia({
+                    ssr: {
+                        port: Number(ssrPort),
+                        host: !ssrUrl && ssrEnv.INERTIA_SSR_PORT ? '127.0.0.1' : undefined,
+                    },
+                }),
+                {
+                    name: 'sk-ssr-port',
+                    apply: (_config, env) => !!env.isSsrBuild,
+                    generateBundle() {
+                        this.emitFile({ type: 'asset', fileName: 'sk-ssr-port.txt', source: ssrPort });
+                    },
+                },
             ]),
 
         vue(),

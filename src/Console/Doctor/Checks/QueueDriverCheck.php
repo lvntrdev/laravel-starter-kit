@@ -51,7 +51,7 @@ class QueueDriverCheck implements DoctorCheck
                 $table = (string) config('queue.connections.database.table', 'jobs');
 
                 if (! DB::connection($connection)->getSchemaBuilder()->hasTable($table)) {
-                    return DoctorReport::warn(
+                    return DoctorReport::criticalWarning(
                         $this->name(),
                         (string) __('sk-doctor.queue_worker.database_table_missing', ['table' => $table]),
                         (string) __('sk-doctor.queue_worker.database_table_missing_hint')
@@ -63,7 +63,7 @@ class QueueDriverCheck implements DoctorCheck
                     (string) __('sk-doctor.queue_driver.database_active', ['driver' => $driver])
                 );
             } catch (Throwable $e) {
-                return DoctorReport::warn(
+                return DoctorReport::criticalWarning(
                     $this->name(),
                     (string) __('sk-doctor.queue_driver.database_error', ['driver' => $driver, 'error' => $e->getMessage()]),
                     (string) __('sk-doctor.queue_driver.database_error_hint')

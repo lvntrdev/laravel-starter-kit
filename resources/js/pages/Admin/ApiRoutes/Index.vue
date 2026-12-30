@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import '@lvntr/components/ui/search-field.css';
     import { computed, ref } from 'vue';
     import { Head } from '@inertiajs/vue3';
     import AdminLayout from '@/layouts/AdminLayout.vue';
@@ -281,14 +282,14 @@
                     {{ activeSubtitle }}
                 </p>
                 <div
-                    class="ml-auto flex h-9 w-[232px] max-w-[46vw] items-center gap-2 rounded-md border border-surface-200 bg-surface-50 px-3 transition-colors focus-within:border-[var(--p-primary-color)] dark:border-surface-700 dark:bg-surface-800"
+                    class="sk-search-field ml-auto flex h-9 w-[232px] max-w-[46vw]"
                 >
-                    <i class="pi pi-search text-[13px] text-surface-400 dark:text-surface-500" />
+                    <i class="pi pi-search" aria-hidden="true" />
                     <input
                         v-model="search"
                         type="text"
+                        :aria-label="$t('sk-api-route.search_placeholder')"
                         :placeholder="$t('sk-api-route.search_placeholder')"
-                        class="w-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-surface-900 outline-none placeholder:text-surface-400 dark:text-surface-0 dark:placeholder:text-surface-500"
                     />
                 </div>
             </div>

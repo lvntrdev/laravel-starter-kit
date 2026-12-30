@@ -124,6 +124,8 @@ class PreventDuringImpersonation
         // `leave`. Reading the state is not blocked.
         'settings.maintenance.enable',
         'settings.maintenance.disable',
+        'sk-developer.clear-cache',
+        'roles.syncPermissions',
     ];
 
     /**

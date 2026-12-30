@@ -15,6 +15,7 @@ final readonly class DoctorReport
         public DoctorStatus $status,
         public string $message,
         public string $hint = '',
+        public bool $critical = false,
     ) {}
 
     public function isOk(): bool
@@ -40,6 +41,7 @@ final readonly class DoctorReport
             'status' => $this->status->value,
             'message' => $this->message,
             'hint' => $this->hint,
+            ...($this->critical ? ['critical' => true] : []),
         ];
     }
 
@@ -52,6 +54,12 @@ final readonly class DoctorReport
     public static function warn(string $name, string $message, string $hint = ''): self
     {
         return new self($name, DoctorStatus::Warn, $message, $hint);
+    }
+
+    /** Highlight urgent warnings in System Health without changing the CLI exit code. */
+    public static function criticalWarning(string $name, string $message, string $hint = ''): self
+    {
+        return new self($name, DoctorStatus::Warn, $message, $hint, critical: true);
     }
 
     public static function fail(string $name, string $message, string $hint = ''): self

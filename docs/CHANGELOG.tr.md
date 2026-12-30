@@ -2,6 +2,25 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2026-12-31 — v13.14.0
+
+### Eklendi
+
+- **Geliştirme Ayarları.** Sistem yöneticileri üst çubuktan API Dock, Bileşenler, dokümanlar ve kurulu izleme panellerine ulaşabilir. İzinleri eşitleyebilir, Laravel yapılandırma, rota, görünüm ve olay önbelleklerini temizleyebilir veya kayıtlı görünümleri koruyarak tarayıcıdaki tablo tercihlerini sıfırlayabilir.
+- **Site ayrımı ve SSR denetimleri.** Yeni kurulumlarda SSR varsayılan olarak kapalıdır (`INERTIA_SSR_ENABLED=false`). Kurulum, yerel bir SSR portu ve siteye özgü önbellek, Redis, Horizon ve oturum adları belirler. `sk:doctor` SSR yapılandırmasını ve veri karışması risklerini denetler. Mevcut adlar korunur.
+
+### Değişti
+
+- **Formlar ve pencereler.** Main ve Aura temalarında seçim kartları, açılır listeler ve pencereler ortak tasarımı kullanır. Her alanın dil seçimi bağımsızdır. Rol düzenleme ekranında sekmeler üstte yer alır. Kullanıcı düzenleme penceresinde profil fotoğrafı ve parola kontrolleri yenilendi.
+- **Sistem Sağlığı.** Zamanlayıcı kaydının eksik veya eski olması, yedek sorunları ve veri karışması riski gibi kritik uyarılar kırmızı renkle en üstte gösterilir. Bu uyarıların komut satırı çıkış kodu korunur. Redis ile Horizon kullanılan sistemlerde çalışan ana süreç yoksa veya tüm süreçler duraklatılmışsa komut 2 hata koduyla çıkar.
+- **Güncelleme ve varsayılanlar.** `sk:upgrade` olay önbelleğini temizler ve uygulama verilerini önbellekte korur. Formlarda dil adları varsayılan olarak tam yazılır. Profil fotoğrafı seçimi sunucunun kabul ettiği JPEG, PNG ve WebP biçimleriyle uyumludur. Pencerelerdeki onay düğmelerinden varsayılan ikon kaldırıldı. Yeni e-posta ayarlarında örnek gönderen adresi `no-reply@example.com` olur. Kayıtlı adresler korunur.
+
+### Düzeltildi
+
+- Zorunlu alanların gizli etiketlerinin sayfa altında fazladan boşluk oluşturması giderildi.
+
+`composer sk-update` ve `npm run build` komutlarını çalıştırın. Güncellemenin atladığı özel tema dosyalarını yeni stillerle birleştirmeden önce inceleyin. `INERTIA_SSR_PORT` değerini değiştirirseniz SSR paketini yeniden derleyip servisi yeniden başlatın.
+
 ## 2026-12-29 — v13.13.0
 
 ### Eklendi

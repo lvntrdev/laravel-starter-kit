@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Domain\Setting\SettingService;
 use Illuminate\Database\Seeder;
+use Lvntr\StarterKit\Domain\Setting\Queries\SettingsDefaultsQuery;
 
 class _03_SettingSeeder extends Seeder
 {
@@ -54,7 +55,7 @@ class _03_SettingSeeder extends Seeder
                 'username' => config('mail.mailers.smtp.username'),
                 'password' => config('mail.mailers.smtp.password'),
                 'encryption' => config('mail.mailers.smtp.encryption', 'tls'),
-                'from_address' => config('mail.from.address', 'hello@example.com'),
+                'from_address' => SettingsDefaultsQuery::mailFromAddress(config('mail.from.address')),
                 'from_name' => config('mail.from.name', config('app.name')),
             ],
             'storage' => [

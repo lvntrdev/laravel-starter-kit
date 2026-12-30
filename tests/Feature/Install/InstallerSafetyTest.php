@@ -739,3 +739,52 @@ function istProperty(InstallCommand $command, string $property): array
     /** @var list<string> */
     return $reflected->getValue($command);
 }
+
+it('seeds a stable set of site-specific names and a local SSR port with SSR off', function (): void {
+    $example = file_get_contents(dirname(__DIR__, 3).'/stubs/.env.example');
+    $dir = istBoot(['.env.example' => $example, '.env' => "APP_KEY=existing\nCACHE_STORE=file\n"]);
+    app(Kernel::class)->registerCommand(new IstEnsureEnvRunner);
+    Artisan::call('sk:test-ensure-env', ['--first-install' => true], new BufferedOutput);
+    $first = file_get_contents($dir.'/.env');
+    $values = Dotenv::parse($first);
+
+    expect($values['INERTIA_SSR_ENABLED'])->toBe('false')
+        ->and((int) $values['INERTIA_SSR_PORT'])->toBeBetween(14000, 29999);
+    $keys = ['CACHE_PREFIX', 'REDIS_PREFIX', 'HORIZON_PREFIX', 'SESSION_COOKIE'];
+    $names = array_map(fn ($key) => $values[$key], $keys);
+    expect(array_unique($names))->toHaveCount(4);
+    foreach ($names as $name) {
+        expect($name)->toStartWith('sk_');
+    }
+
+    Artisan::call('sk:test-ensure-env', ['--first-install' => true], new BufferedOutput);
+    expect(file_get_contents($dir.'/.env'))->toBe($first);
+
+    // Even when a new site is created under the same directory name.
+    file_put_contents($dir.'/.env', "APP_KEY=another\nCACHE_STORE=file\n");
+    Artisan::call('sk:test-ensure-env', ['--first-install' => true], new BufferedOutput);
+    $second = Dotenv::parse(file_get_contents($dir.'/.env'));
+    foreach ($keys as $key) {
+        expect($second[$key])->not->toBe($values[$key]);
+    }
+});
+
+it('preserves explicit service settings and does not adopt new namespaces on re-install', function (): void {
+    $example = file_get_contents(dirname(__DIR__, 3).'/stubs/.env.example');
+    $base = "APP_KEY=existing\nCACHE_STORE=file\n";
+    $dir = istBoot(['.env.example' => $example, '.env' => $base]);
+    app(Kernel::class)->registerCommand(new IstEnsureEnvRunner);
+    Artisan::call('sk:test-ensure-env', [], new BufferedOutput);
+    $env = Dotenv::parse(file_get_contents($dir.'/.env'));
+    $custom = [
+        'INERTIA_SSR_ENABLED' => 'true', 'INERTIA_SSR_PORT' => '25000', 'CACHE_PREFIX' => 'existing-cache',
+        'REDIS_PREFIX' => 'existing-redis', 'HORIZON_PREFIX' => 'existing-horizon', 'SESSION_COOKIE' => 'existing-session',
+    ];
+    foreach ($custom as $key => $value) {
+        expect($env)->not->toHaveKey($key);
+        $base .= "{$key}={$value}\n";
+    }
+    file_put_contents($dir.'/.env', $base);
+    Artisan::call('sk:test-ensure-env', ['--first-install' => true], new BufferedOutput);
+    expect(Dotenv::parse(file_get_contents($dir.'/.env')))->toMatchArray($custom);
+});

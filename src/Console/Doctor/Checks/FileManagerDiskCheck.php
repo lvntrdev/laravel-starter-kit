@@ -48,7 +48,7 @@ class FileManagerDiskCheck implements DoctorCheck
         $root = $diskConfig['root'] ?? '';
 
         if ($root !== '' && is_dir($root) && ! is_writable($root)) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.file_manager_disk.root_not_writable', [
                     'disk' => $fileManagerDisk,
@@ -67,7 +67,7 @@ class FileManagerDiskCheck implements DoctorCheck
         }
 
         if ($root !== '' && ! is_dir($root)) {
-            return DoctorReport::warn(
+            return DoctorReport::criticalWarning(
                 $this->name(),
                 (string) __('sk-doctor.file_manager_disk.root_missing', [
                     'disk' => $fileManagerDisk,

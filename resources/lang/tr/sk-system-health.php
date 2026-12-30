@@ -13,6 +13,7 @@ return [
     // Rozetler / durum etiketleri
     'status_ok' => 'Tamam',
     'status_warn' => 'Uyarı',
+    'status_critical' => 'Kritik',
     'status_fail' => 'Başarısız',
 
     // Hata / uyarı bannerları
@@ -27,6 +28,7 @@ return [
     // Çalıştırma sonrası flash / toast mesajları
     'run_ok' => 'Tüm kontroller başarıyla tamamlandı.',
     'run_warn' => ':count uyarı tespit edildi. Aşağıdaki ayrıntıları inceleyin.',
+    'run_critical' => ':count kontrol acil müdahale gerektiriyor.',
     'run_fail' => ':count kontrol başarısız oldu. Acil müdahale gerekiyor.',
 
     // Tablo sütunları
