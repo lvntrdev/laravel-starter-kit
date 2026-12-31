@@ -66,14 +66,17 @@ $user->notify(new InvoicePaid('INV-1042', url('/admin/invoices/1042')));
 
 Laravel Echo bağlıysa yeni bildirim anında toast gösterir ve rozeti günceller; açık liste de yenilenir. Echo yoksa hiçbir şey değişmez: zil, sayfa yüklemesinde ve pencere odağında yenilenir.
 
-1. Reverb'i kurun. `php artisan sk:install --modules=reverb` zili de bağlar. Reverb'i zaten olan bir uygulamada `resources/js/app.ts` dosyasına şunu ekleyin:
+1. Uygulamada Reverb kurulu değilse `php artisan sk:install --modules=reverb` ile kurun. Kit, `resources/js/app.ts` dosyasını güncelleyebildiğinde bildirim zilini otomatik olarak bağlar.
+
+   Reverb zaten yapılandırılmışsa ve zil henüz bağlı değilse `resources/js/app.ts` içindeki mevcut Echo kurulumunu kullanın. Gerekirse mevcut `@laravel/echo-vue` import'una `echo` ekleyin ve aşağıdaki import'u bir kez ekleyin:
 
    ```ts
-   import { configureEcho, echo } from '@laravel/echo-vue';
    import { connectNotifications } from '@/composables/useNotifications';
+   ```
 
-   configureEcho({ broadcaster: 'reverb' });
+   Mevcut `configureEcho(...)` çağrısından sonra şu satırı bir kez ekleyin:
 
+   ```ts
    connectNotifications(() => echo());
    ```
 

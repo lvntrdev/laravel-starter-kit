@@ -58,7 +58,11 @@ Arşivleri `.env` içindeki bir parolayla şifreleyin:
 BACKUP_ARCHIVE_PASSWORD=uzun-ve-rastgele-bir-deger
 ```
 
-`config/backup.php` bunu `'password' => env('BACKUP_ARCHIVE_PASSWORD')` olarak okur. Eskiden yayımlanmış bir config dosyasında bu satır olmayabilir; `backup` altına ekleyin. Parolayı sunucunun dışında bir yerde saklayın: yalnızca şifreli arşivin içindeki `.env`'de duran bir kopya işe yaramaz. Parolayı ayarlamadan önce alınan arşivler şifresiz kalır. Zip aracınız şifreli arşivi açamıyorsa 7-Zip kullanın.
+`config/backup.php` bunu `'password' => env('BACKUP_ARCHIVE_PASSWORD')` olarak okur. Yayımladığınız yapılandırma dosyasında bu satır eksikse `backup` altına ekleyin.
+
+Parolayı ekledikten veya değiştirdikten sonra uygulamayı, worker'ı ya da zamanlayıcıyı çalıştıran sunucularda varsa yapılandırma önbelleğini `php artisan config:cache` ile yenileyin. Ardından yedekleme kuyruğunu işleyen worker'ı yeniden başlatın. `queue:work` için `php artisan queue:restart`, Horizon için `php artisan horizon:terminate` çalıştırın. Süreci elle başlattıysanız kapandıktan sonra tekrar başlatın. Yedek almadan önce worker'ın yeni yapılandırmayla çalışmasını bekleyin.
+
+Parolayı sunucunun dışında saklayın. Şifreli arşivi açıp içindeki `.env` dosyasını kurtarmak için bu parola gerekir. Şifreleme devreye girmeden önce alınan arşivler şifresiz kalır. Zip aracınız şifreli arşivi açamıyorsa 7-Zip kullanın.
 
 ### Diskler
 

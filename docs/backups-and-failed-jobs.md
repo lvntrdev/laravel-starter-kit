@@ -58,7 +58,11 @@ Encrypt the archives with a password in `.env`:
 BACKUP_ARCHIVE_PASSWORD=use-a-long-random-value
 ```
 
-`config/backup.php` reads it as `'password' => env('BACKUP_ARCHIVE_PASSWORD')`. A config file published long ago may not have that line; add it under `backup`. Keep the password somewhere outside the server: a copy that exists only in the `.env` inside the encrypted archive is of no use. Archives made before you set it stay unencrypted. If your unzip tool cannot open an encrypted archive, use 7-Zip.
+`config/backup.php` reads it as `'password' => env('BACKUP_ARCHIVE_PASSWORD')`. If your published config is missing that line, add it under `backup`.
+
+After adding or changing the password, rebuild any cached configuration with `php artisan config:cache` on the servers that run the app, worker or scheduler. Then restart the backup queue worker. For `queue:work`, run `php artisan queue:restart`. For Horizon, run `php artisan horizon:terminate`. If you started the process by hand, start it again after it exits. Wait until the worker is running with the new configuration before starting a backup.
+
+Keep the password somewhere outside the server. You need it to open the encrypted archive and recover the `.env` inside it. Archives made before encryption took effect stay unencrypted. If your unzip tool cannot open an encrypted archive, use 7-Zip.
 
 ### Disks
 

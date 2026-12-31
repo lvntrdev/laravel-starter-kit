@@ -66,14 +66,17 @@ $user->notify(new InvoicePaid('INV-1042', url('/admin/invoices/1042')));
 
 With Laravel Echo connected, a new notification shows a toast and updates the badge at once; an open list refreshes too. Without Echo nothing changes: the bell refreshes on page load and window focus.
 
-1. Install Reverb. `php artisan sk:install --modules=reverb` also connects the bell. In an app that already has Reverb, add this to `resources/js/app.ts`:
+1. If Reverb is new to the app, install it with `php artisan sk:install --modules=reverb`. The kit connects the bell automatically when it can update `resources/js/app.ts`.
+
+   If Reverb is already configured and the bell still needs to be connected, keep the existing Echo setup in `resources/js/app.ts`. Add `echo` to the existing `@laravel/echo-vue` import if needed, and add this import once:
 
    ```ts
-   import { configureEcho, echo } from '@laravel/echo-vue';
    import { connectNotifications } from '@/composables/useNotifications';
+   ```
 
-   configureEcho({ broadcaster: 'reverb' });
+   After the existing `configureEcho(...)` call, add this line once:
 
+   ```ts
    connectNotifications(() => echo());
    ```
 
