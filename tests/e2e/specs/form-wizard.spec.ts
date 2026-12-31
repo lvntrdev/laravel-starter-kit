@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Request, type Response } from '@playwright/test';
 import { expectNoA11yViolations } from '../support/a11y';
+import { fillTitle } from '../support/product-title';
 
 /**
  * A multi-step form (`FB.wizard()`) against real server rules: the page
@@ -24,11 +25,6 @@ test.skip(!!process.env.SK_UPGRADE_FROM, 'the upgrade fixture has no generated d
 const stepTab = (page: Page, name: string) => page.locator('.sk-fb__steps [data-pc-name="step"]').getByRole('tab', { name });
 const panel = (page: Page, key: string) => page.locator(`[data-sk-step="${key}"]`);
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-
-async function fillTitle(page: Page, locale: 'EN' | 'TR', value: string): Promise<void> {
-    await panel(page, 'general').getByRole('tab', { name: locale, exact: true }).click();
-    await page.locator('#title').fill(value);
-}
 
 /** The products table as the server lists it, newest first. */
 async function records(page: Page): Promise<{ total: number; data: Array<{ id: number; title_current: string }> }> {
@@ -89,8 +85,8 @@ test('a multi-step form checks each step on the server and saves once, at the en
     });
 
     await test.step('Enter on the first step checks it and moves on without saving', async () => {
-        await fillTitle(page, 'TR', lampTr);
-        await fillTitle(page, 'EN', lamp);
+        await fillTitle(panel(page, 'general'), 'tr', lampTr);
+        await fillTitle(panel(page, 'general'), 'en', lamp);
 
         const response = await stepCheck(page, () => page.locator('#title').press('Enter'));
 
@@ -154,7 +150,7 @@ test('a multi-step form checks each step on the server and saves once, at the en
         await expectNoA11yViolations(page);
         await stepTab(page, 'General').click();
 
-        await fillTitle(page, 'EN', renamed);
+        await fillTitle(panel(page, 'general'), 'en', renamed);
         await button(page, 'Update').click();
         await expect(page.getByText('Record updated.')).toBeVisible();
 

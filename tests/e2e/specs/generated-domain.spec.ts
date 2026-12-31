@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { fillTitle, titleTab } from '../support/product-title';
 
 /**
  * The Products screens that scripts/bootstrap-fixture-app.sh generates with
@@ -21,11 +22,6 @@ const PNG = Buffer.from(
 test.skip(!!process.env.SK_UPGRADE_FROM, 'the upgrade fixture has no generated domain');
 
 const fileNames = (dialog: Locator) => dialog.locator('.sk-fb__file-name');
-
-async function fillTitle(dialog: Locator, locale: 'EN' | 'TR', value: string): Promise<void> {
-    await dialog.getByRole('tab', { name: locale }).click();
-    await dialog.locator('#title').fill(value);
-}
 
 async function openEdit(page: Page, title: string): Promise<Locator> {
     await page.getByRole('row').filter({ hasText: title }).getByRole('button', { name: 'Edit' }).click();
@@ -69,8 +65,8 @@ test('a generated domain keeps its translations and files, and lists, sorts, sea
         await page.getByRole('button', { name: 'Create', exact: true }).click();
         const dialog = page.getByRole('dialog');
 
-        await fillTitle(dialog, 'EN', lamp);
-        await fillTitle(dialog, 'TR', lampTr);
+        await fillTitle(dialog, 'en', lamp);
+        await fillTitle(dialog, 'tr', lampTr);
         await dialog.getByRole('spinbutton').pressSequentially('12');
         await dialog.locator('#gallery').setInputFiles([
             { name: 'first.png', mimeType: 'image/png', buffer: PNG },
@@ -84,13 +80,13 @@ test('a generated domain keeps its translations and files, and lists, sorts, sea
         let dialog = await openEdit(page, lamp);
         await expect(fileNames(dialog)).toHaveText(['first.png', 'second.png']);
 
-        await fillTitle(dialog, 'EN', renamed);
+        await fillTitle(dialog, 'en', renamed);
         await save(page, dialog, 'Update', 'Record updated.');
 
         await page.reload();
         dialog = await openEdit(page, renamed);
         await expect(fileNames(dialog)).toHaveText(['first.png', 'second.png']);
-        await dialog.getByRole('tab', { name: 'TR' }).click();
+        await titleTab(dialog, 'tr').click();
         await expect(dialog.locator('#title')).toHaveValue(lampTr);
         await expect(dialog.getByRole('spinbutton')).toHaveValue('12');
     });
@@ -124,7 +120,7 @@ test('a generated domain keeps its translations and files, and lists, sorts, sea
         await page.reload();
         await page.getByRole('button', { name: 'Create', exact: true }).click();
         const dialog = page.getByRole('dialog');
-        await fillTitle(dialog, 'EN', table);
+        await fillTitle(dialog, 'en', table);
         await dialog.getByRole('spinbutton').pressSequentially('40');
         await save(page, dialog, 'Save', 'Record created.');
 

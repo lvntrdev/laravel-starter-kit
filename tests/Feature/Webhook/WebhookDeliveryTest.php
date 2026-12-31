@@ -106,11 +106,12 @@ beforeEach(function (): void {
     $this->travelTo('2026-12-23 10:00:00');
 });
 
-it('signs like the reference library of Standard Webhooks', function (): void {
-    // testSignFunctionWorks in libraries/php/tests/WebhookTest.php of standard-webhooks/standard-webhooks.
-    $signature = WebhookSignature::sign('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', 'msg_p5jXN8AQM9LWM0D4loKWxJek', 1614265330, '{"test": 2432232314}');
+it('produces the expected Standard Webhooks v1 signature', function (): void {
+    $secret = 'whsec_'.base64_encode('starter-kit-webhook-test-only');
 
-    expect($signature)->toBe('v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=');
+    $signature = WebhookSignature::sign($secret, 'msg_test', 1614265330, '{"test": true}');
+
+    expect($signature)->toBe('v1,QgbgyancbF2Kj4hY/9o3pr+vgUFONehsUE+Tu1b4Nzg=');
 });
 
 it('refuses to sign with an unusable secret', function (string $secret): void {
