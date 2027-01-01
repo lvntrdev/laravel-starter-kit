@@ -132,7 +132,7 @@ class UserController extends Controller
         User $user,
         UpdateUserAction $action,
     ): RedirectResponse {
-        $action->execute($user, UserDTO::fromArray($request->validated()));
+        $action->execute($user, UserDTO::fromArray($request->safe()->except('current_password')));
 
         return back()->with('success', __('sk-message.updated', ['entity' => __('sk-user.user')]));
     }

@@ -85,7 +85,7 @@ class UserController extends Controller
                 'email' => $user->email,
                 'status' => $user->status,
             ],
-            $request->validated(),
+            $request->safe()->except('current_password'),
         ));
 
         $user = $action->execute($user, $dto);

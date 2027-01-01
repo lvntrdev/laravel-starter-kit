@@ -7,6 +7,25 @@
 
     const page = usePage<{ timezones: string[]; timezone: string }>();
     const user = computed(() => page.props.auth?.user);
+    const formRef = ref<InstanceType<typeof SkForm>>();
+    const needsCurrentPassword = ({ email }: Record<string, unknown>) =>
+        typeof email === 'string' && email.trim() !== user.value?.email;
+
+    function clearCurrentPassword() {
+        formRef.value?.setValue('current_password', '');
+    }
+
+    function handleSuccess() {
+        void nextTick(clearCurrentPassword);
+    }
+
+    watch(
+        () => needsCurrentPassword(formRef.value?.currentValues ?? {}),
+        (required) => {
+            if (!required) clearCurrentPassword();
+        },
+    );
+
     const timezoneOptions = computed(() => [
         {
             label: trans('sk-profile.timezone_site_default', { timezone: page.props.timezone }),
@@ -36,6 +55,14 @@
                 FB.inputText().key('first_name'),
                 FB.inputText().key('last_name'),
                 FB.inputText().key('email').inputType('email').placeholder('example@mail.com').class('col-span-full'),
+                FB.password()
+                    .key('current_password')
+                    .label('sk-profile.current_password')
+                    .props({ autocomplete: 'current-password' })
+                    .visible(needsCurrentPassword)
+                    .toggleMask()
+                    .class('col-span-full')
+                    .default(''),
                 FB.select()
                     .key('timezone')
                     .label('sk-profile.timezone')
@@ -60,5 +87,9 @@
   />
 
   <!-- Profile form -->
-  <SkForm :config="formConfig" />
+  <SkForm
+    ref="formRef"
+    :config="formConfig"
+    @success="handleSuccess"
+  />
 </template>

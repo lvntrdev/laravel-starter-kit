@@ -49,15 +49,26 @@ class UpdateUserRequest extends FormRequest
      */
     public function rules(): array
     {
-        $allowedRoles = collect(app(RoleSelectOptionsQuery::class)->get($this->user()))
-            ->pluck('value')
-            ->all();
+        $target = $this->route('user');
+        $actor = $this->user();
+        $requiresCurrentPassword = ! $this->isPrecognitive()
+            && $target instanceof User
+            && $target->is($actor)
+            && ($this->input('email') !== $target->email || $this->input('password') !== null);
+
+        $allowedRoles = $actor instanceof User
+            ? array_column(app(RoleSelectOptionsQuery::class)->get($actor), 'value')
+            : [];
 
         return [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($this->route('user'))],
             'password' => ['nullable', 'confirmed', Password::defaults()],
+            // Verify credentials only on save requests.
+            ...($requiresCurrentPassword ? [
+                'current_password' => ['bail', 'required', 'string', 'current_password:web'],
+            ] : []),
             'status' => ['required', 'string', Rule::in(['active', 'inactive', 'banned'])],
             'role' => ['required', 'string', Rule::in($allowedRoles)],
             'timezone' => ['nullable', 'string', 'timezone'],

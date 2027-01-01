@@ -25,6 +25,8 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             $input['timezone'] = null;
         }
 
+        $changesEmail = array_key_exists('email', $input) && $input['email'] !== $user->email;
+
         Validator::make($input, [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
@@ -36,10 +38,14 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
                 'max:255',
                 Rule::unique('users')->ignore($user->id),
             ],
+            ...($changesEmail ? [
+                'current_password' => ['bail', 'required', 'string', 'current_password:web'],
+            ] : []),
             'timezone' => ['nullable', 'string', 'timezone'],
         ])->validateWithBag('updateProfileInformation');
+        unset($input['current_password']);
 
-        if ($input['email'] !== $user->email &&
+        if ($changesEmail &&
             $user instanceof MustVerifyEmail &&
             Features::enabled(Features::emailVerification())) {
             $this->updateVerifiedUser($user, $input);

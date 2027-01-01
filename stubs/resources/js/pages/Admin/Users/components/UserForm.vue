@@ -28,9 +28,14 @@
     const formRef = ref<InstanceType<typeof SkForm>>();
     const page = usePage<{ timezone: string; locale?: string }>();
     const isEdit = computed(() => !!props.userId);
+    const isSelf = computed(() => isEdit.value && props.userId === String(page.props.auth?.user?.id ?? ''));
     const editDialog = computed(() => isEdit.value && props.inDialog);
     const passwordOpen = ref(false);
     const showPassword = () => !editDialog.value || passwordOpen.value;
+    const needsCurrentPassword = ({ email, password }: Record<string, unknown>) =>
+        isSelf.value &&
+        ((typeof email === 'string' && email.trim() !== page.props.auth?.user?.email) ||
+            (typeof password === 'string' && password !== ''));
     const avatar = computed(() => formRef.value?.remoteData as { avatar_url?: string | null; initials?: string } | null);
     const initials = computed(() => {
         const values = formRef.value?.currentValues;
@@ -47,6 +52,24 @@
             formRef.value?.setValue('password', '');
             formRef.value?.setValue('password_confirmation', '');
         }
+    }
+
+    watch(
+        () => needsCurrentPassword(formRef.value?.currentValues ?? {}),
+        (required) => {
+            if (!required) formRef.value?.setValue('current_password', '');
+        },
+    );
+
+    function handleSuccess() {
+        if (isSelf.value) {
+            void nextTick(() => {
+                formRef.value?.setValue('current_password', '');
+                formRef.value?.setValue('password', '');
+                formRef.value?.setValue('password_confirmation', '');
+            });
+        }
+        emit('success');
     }
 
     const timezoneOptions = computed(() => [
@@ -109,6 +132,18 @@
                     .required(!isEdit.value)
                     .toggleMask()
                     .default(''),
+                ...(isSelf.value
+                    ? [
+                          FB.password()
+                              .key('current_password')
+                              .label('sk-profile.current_password')
+                              .props({ autocomplete: 'current-password' })
+                              .visible(needsCurrentPassword)
+                              .toggleMask()
+                              .class('col-span-full')
+                              .default(''),
+                      ]
+                    : []),
             )
             .build();
     });
@@ -131,7 +166,7 @@
     <SkForm
       ref="formRef"
       :config="formConfig"
-      @success="emit('success')"
+      @success="handleSuccess"
       @cancel="emit('cancel')"
     >
       <template #passwordToggle>
