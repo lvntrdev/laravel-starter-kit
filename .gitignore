@@ -54,3 +54,6 @@ graphify-out/
 
 # Local impeccable design-lint state (ignore-values, hook cache).
 /.impeccable/
+
+# Local HTML design previews.
+/docs/design/
