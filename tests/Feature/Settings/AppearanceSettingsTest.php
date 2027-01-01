@@ -372,3 +372,34 @@ it('appearance() runtime_themes matches ThemeResolver::RUNTIME_THEMES', function
 
     expect($appearance['runtime_themes'])->toBe(ThemeResolver::RUNTIME_THEMES);
 });
+
+it('uses the cached theme setting after the marker and before the default', function (): void {
+    setupThemeDir(['brand']);
+    $original = $_SERVER['VITE_SK_THEME'] ?? null;
+    try {
+        $_SERVER['VITE_SK_THEME'] = ' brand ';
+        $settings = require dirname(__DIR__, 3).'/config/starter-kit.php';
+        config(['starter-kit.theme' => $settings['theme']]);
+        expect(ThemeResolver::activeTheme())->toBe('brand');
+
+        // A cached request sees only the frozen config, even when a worker
+        // starts with a different environment.
+        $_SERVER['VITE_SK_THEME'] = 'main';
+        app()->instance('config_loaded_from_cache', true);
+        expect(ThemeResolver::activeTheme())->toBe('brand');
+    } finally {
+        if ($original === null) {
+            unset($_SERVER['VITE_SK_THEME']);
+        } else {
+            $_SERVER['VITE_SK_THEME'] = $original;
+        }
+    }
+
+    ThemeResolver::writeMarker('main');
+    expect(ThemeResolver::activeTheme())->toBe('main');
+    ThemeResolver::writeMarker('missing');
+    expect(ThemeResolver::activeTheme())->toBe('brand');
+
+    config(['starter-kit.theme' => '../invalid']);
+    expect(ThemeResolver::activeTheme())->toBe('main');
+});

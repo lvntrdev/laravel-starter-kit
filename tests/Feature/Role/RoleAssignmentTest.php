@@ -313,3 +313,13 @@ it('opens the edit page, and links to it, only for a user the actor may save', f
         ->and($url('manager', 'weaker'))->toEndWith('/edit')
         ->and($url('root', 'holder'))->toEndWith('/edit');
 });
+
+it('uses web permissions and roles even when the request selects the api guard', function (): void {
+    config(['auth.guards.api' => ['driver' => 'session', 'provider' => 'users']]);
+    app('auth')->shouldUse('api');
+
+    expect(Role::findByName('admin')->guard_name)->toBe('web')
+        ->and(Permission::findByName('users.update')->guard_name)->toBe('web')
+        ->and(Role::create(['name' => 'operator'])->guard_name)->toBe('web')
+        ->and(Permission::create(['name' => 'reports.read'])->guard_name)->toBe('web');
+});

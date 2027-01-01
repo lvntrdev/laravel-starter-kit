@@ -212,6 +212,19 @@ class CheckResourcePermission
         'settings.contentLanguages.save' => 'settings.update',
         'settings.contentLanguages.remove' => 'settings.update',
 
+        // Match the vendor gates when an application overrides the routes.
+        // Migration status exposes the disk layout and requires write access.
+        'settings.definitions.list' => 'settings.read',
+        'settings.definitions.add' => 'settings.update',
+        'settings.definitions.reorder' => 'settings.update',
+        'settings.definitions.save' => 'settings.update',
+        'settings.definitions.remove' => 'settings.update',
+        'settings.system-banner.save' => 'settings.update',
+        'settings.social-login.save' => 'settings.update',
+        'settings.storage-migration.status' => 'settings.update',
+        'settings.storage-migration.start' => 'settings.update',
+        'settings.storage-migration.verify' => 'settings.update',
+
         // --- Settings writes (stubs/routes/web/settings-route.php)
         // "settings.update.general" ends in `general`, "settings.upload.logo"
         // in `logo`: the last segment is the settings SECTION, not a verb, so

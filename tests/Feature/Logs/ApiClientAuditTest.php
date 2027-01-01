@@ -245,6 +245,7 @@ it('audits a created personal access token and never logs the access-token value
 
     expect($entry->event)->toBe('created')
         ->and($entry->description)->toBe('Personal access token created')
+        ->and((string) $entry->causer_id)->toBe((string) $actor->getKey())
         ->and($entry->getProperty('token_id'))->toBe('new-pat-id')
         ->and($entry->getProperty('user_id'))->toBe(42)
         ->and($entry->getProperty('scopes'))->toBe(['files.read']);

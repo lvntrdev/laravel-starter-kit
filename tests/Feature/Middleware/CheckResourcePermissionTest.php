@@ -578,3 +578,24 @@ it('every route registered inside a check.permission-protected -route.php stub r
         'but resolutionFor() derives no permission for them and they are not in PACKAGE_UNRESTRICTED_ROUTES either — '.
         'add them to PACKAGE_ROUTE_PERMISSIONS or PACKAGE_UNRESTRICTED_ROUTES: '.implode(', ', $unresolved));
 });
+
+it('enforces the vendor permission on settings overrides without an explicit argument', function (string $name, string $ability): void {
+    seedPermission('settings.read');
+    seedPermission('settings.update');
+    $wrong = $ability === 'settings.read' ? 'settings.update' : 'settings.read';
+
+    expect(fn () => runMiddleware(permRequest($name, user: makePermUser([$wrong]))))
+        ->toThrow(AuthorizationException::class);
+    expect(runMiddleware(permRequest($name, user: makePermUser([$ability])))->getContent())->toBe('ok');
+})->with([
+    ['settings.definitions.list', 'settings.read'],
+    ['settings.definitions.add', 'settings.update'],
+    ['settings.definitions.reorder', 'settings.update'],
+    ['settings.definitions.save', 'settings.update'],
+    ['settings.definitions.remove', 'settings.update'],
+    ['settings.system-banner.save', 'settings.update'],
+    ['settings.social-login.save', 'settings.update'],
+    ['settings.storage-migration.status', 'settings.update'],
+    ['settings.storage-migration.start', 'settings.update'],
+    ['settings.storage-migration.verify', 'settings.update'],
+]);

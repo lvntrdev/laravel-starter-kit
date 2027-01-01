@@ -24,6 +24,9 @@ return [
 
     'run_migrations' => true,
 
+    // The build marker takes priority over the configured theme.
+    'theme' => env('VITE_SK_THEME'),
+
     // A published config/inertia.php owns its settings. Otherwise the local
     // renderer uses the port embedded by Vite, unless an explicit URL wins.
     'inertia_ssr' => [
@@ -267,8 +270,8 @@ return [
 
         // Default catalog of scopes. Enforcement is opt-in: attach
         // `middleware('scope:users.read')` (or similar) to API routes you
-        // want to restrict. Leaving `default_scopes` empty preserves
-        // Passport's implicit `*` scope so existing clients keep working.
+        // want to restrict. An empty default list grants no additional
+        // scopes. Routes without a scope check still use their normal gates.
         'scopes' => [
             'users.read' => 'Read user data',
             'users.write' => 'Create and modify users',

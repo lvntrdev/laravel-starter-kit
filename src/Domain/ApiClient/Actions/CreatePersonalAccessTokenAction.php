@@ -30,12 +30,13 @@ class CreatePersonalAccessTokenAction
         // activity_log.subject_id char(36). performedOn($token) strict SQL'de
         // truncation/hata verir (token zaten üretildikten SONRA → 500 + tek-
         // seferlik plaintext token kaybı). Kimlik properties.token_id'de tutulur.
-        if (auth()->check()) {
+        $actor = auth()->user();
+        if ($actor !== null) {
             activity('audit')
-                ->causedBy($user)
+                ->causedBy($actor)
                 ->event('created')
                 ->withProperties([
-                    'token_id' => $result->token->id,
+                    'token_id' => $result->accessTokenId,
                     'user_id' => $user->id,
                     'name' => $name,
                     'scopes' => $scopes,

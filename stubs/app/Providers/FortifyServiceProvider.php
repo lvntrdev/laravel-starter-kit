@@ -158,22 +158,23 @@ class FortifyServiceProvider extends ServiceProvider
             // bare `register` name stays in the list so a consumer that rebinds
             // the endpoint under the short name is still covered.
             if ($request->isMethod('POST')) {
-                $routeName = $event->route->getName();
+                // Throttle before the outbound Turnstile check. API registration
+                // already carries its own per-IP throttle.
+                $guards = match ($event->route->getName()) {
+                    'register', 'register.store' => ['throttle:5,1', 'throttle:mail-trigger', 'turnstile'],
+                    'password.email' => ['throttle:mail-trigger', 'turnstile'],
+                    'verification.send', 'api.v1.auth.register' => ['throttle:mail-trigger'],
+                    default => [],
+                };
 
-                if (in_array($routeName, ['register', 'register.store'], true)) {
-                    // Throttle stays FIRST in the list so a flood cannot force
-                    // one outbound Cloudflare verification (5s timeout) per
-                    // request — the same ordering rule routes/api/public-api.php
-                    // states. Fortify ships POST /register with `guest:` only,
-                    // i.e. no rate limit whatsoever on anonymous account
-                    // creation; 5/min per IP matches the ceiling the API
-                    // register endpoint already carries.
-                    $event->route->middleware(['throttle:5,1', 'throttle:mail-trigger', 'turnstile']);
-                } elseif ($routeName === 'password.email') {
-                    $event->route->middleware(['throttle:mail-trigger', 'turnstile']);
-                } elseif (in_array($routeName, ['verification.send', 'api.v1.auth.register'], true)) {
-                    // The API registration brings its own throttle:5,1.
-                    $event->route->middleware(['throttle:mail-trigger']);
+                // A worker may reuse this route, including a list gathered by
+                // route inspection before the first POST reached this listener.
+                if ($guards !== []) {
+                    $missing = array_diff($guards, $event->route->middleware());
+                    if ($missing !== []) {
+                        $event->route->middleware(array_values($missing));
+                        $event->route->computedMiddleware = null;
+                    }
                 }
             }
         });

@@ -137,11 +137,11 @@ class ThemeResolver
             return $marker;
         }
 
-        $env = env('VITE_SK_THEME');
-        if (is_string($env)) {
-            $env = trim($env);
-            if (self::isValidName($env) && in_array($env, $available, true)) {
-                return $env;
+        $theme = config('starter-kit.theme');
+        if (is_string($theme)) {
+            $theme = trim($theme);
+            if (self::isValidName($theme) && in_array($theme, $available, true)) {
+                return $theme;
             }
         }
 

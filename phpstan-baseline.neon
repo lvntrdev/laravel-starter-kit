@@ -103,12 +103,6 @@ parameters:
 			path: src/Domain/ApiClient/Actions/CreateApiClientAction.php
 
 		-
-			message: '#^Access to protected property Laravel\\Passport\\PersonalAccessTokenResult\:\:\$token\.$#'
-			identifier: property.protected
-			count: 1
-			path: src/Domain/ApiClient/Actions/CreatePersonalAccessTokenAction.php
-
-		-
 			message: '#^Access to an undefined property Laravel\\Passport\\Client\:\:\$name\.$#'
 			identifier: property.notFound
 			count: 1
@@ -547,18 +541,6 @@ parameters:
 			path: src/Http/Bulk/BulkActionDispatcher.php
 
 		-
-			message: '#^Access to protected property Laravel\\Passport\\PersonalAccessTokenResult\:\:\$token\.$#'
-			identifier: property.protected
-			count: 1
-			path: src/Http/Controllers/Admin/ApiTokenController.php
-
-		-
-			message: '#^Parameter \$user of method Lvntr\\StarterKit\\Domain\\ApiClient\\Actions\\CreatePersonalAccessTokenAction\:\:execute\(\) expects App\\Models\\User, Illuminate\\Foundation\\Auth\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Admin/ApiTokenController.php
-
-		-
 			message: '#^Call to an undefined method Illuminate\\Foundation\\Auth\\User\:\:hasRole\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -756,12 +738,6 @@ parameters:
 			identifier: trait.unused
 			count: 1
 			path: src/Support/HasTranslatableRules.php
-
-		-
-			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
-			identifier: larastan.noEnvCallsOutsideOfConfig
-			count: 1
-			path: src/Support/ThemeResolver.php
 
 		-
 			message: '#^Trait Lvntr\\StarterKit\\Traits\\HasActivityLogging is used zero times and is not analysed\.$#'

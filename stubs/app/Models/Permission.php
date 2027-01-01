@@ -14,6 +14,9 @@ class Permission extends SpatiePermission
 {
     use HasActivityLogging;
 
+    // Share the User model's permission namespace even under auth:api.
+    protected string $guard_name = 'web';
+
     /**
      * @return array<string, string>
      */

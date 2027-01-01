@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Http\Controllers\Admin;
 
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -74,14 +75,17 @@ class ApiTokenController extends Controller
         StoreApiTokenRequest $request,
         CreatePersonalAccessTokenAction $action,
     ): ApiResponse {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
         $result = $action->execute(
-            user: $request->user(),
+            user: $user,
             name: $request->validated('name'),
-            scopes: $request->validated('scopes', []),
+            scopes: $request->validated('scopes') ?? [],
         );
 
         // ApiTokenResource'a access_token ekle — sadece bu response'ta
-        $resource = new ApiTokenResource($result->token);
+        $resource = new ApiTokenResource($result->getToken());
         $resource->accessToken = $result->accessToken;
 
         return to_api($resource, __('sk-api-tokens.created'))

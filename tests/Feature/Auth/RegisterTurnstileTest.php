@@ -519,3 +519,26 @@ it('still verifies when no route has been matched', function (): void {
     expect(fn () => skTurnstilePasses($request))->toThrow(ValidationException::class);
     Http::assertNothingSent();
 });
+
+it('keeps a fixed middleware list across ten thousand register matches', function (): void {
+    $route = skFortifyRoute('register.store');
+    $first = skFireRouteMatched($route, 'POST', '/register');
+
+    for ($i = 1; $i < 10000; $i++) {
+        skFireRouteMatched($route, 'POST', '/register');
+    }
+
+    expect($route->middleware())->toHaveCount(count($first))->toBe($first);
+});
+
+it('preserves existing throttles when attaching mail limits', function (string $name): void {
+    $route = new RoutingRoute(['POST'], 'probe', static fn () => null);
+    $route->name($name)->middleware('throttle:5,1');
+    $route->gatherMiddleware();
+
+    skFireRouteMatched($route, 'POST', '/probe');
+    skFireRouteMatched($route, 'POST', '/probe');
+
+    expect($route->middleware())->toBe(['throttle:5,1', 'throttle:mail-trigger'])
+        ->and($route->gatherMiddleware())->toContain('throttle:mail-trigger');
+})->with(['verification.send', 'api.v1.auth.register']);
