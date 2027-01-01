@@ -51,7 +51,7 @@ Tam vendor-resident model ve reconcile adımları için [ddd.md](./ddd.tr.md) do
 
 ### Domain Event'leri
 
-Vendor-resident `User`, `Role` ve `Logs` runtime'ına ait kit audit event/listener eşleşmeleri vendor FQCN'leriyle `StarterKitServiceProvider::registerEventListeners()` içinde kaydedilir:
+Vendor-resident `User`, `Role` ve `Logs` runtime'ına ait kit audit event/listener eşleşmeleri vendor FQCN'leriyle `KitEventRegistrar::registerListeners()` içinde kaydedilir:
 
 - `UserCreated -> LogUserCreated`
 - `UserUpdated -> LogUserUpdated`

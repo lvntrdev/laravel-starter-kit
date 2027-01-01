@@ -142,8 +142,9 @@ trait InstallsModules
      * and true once genuine runtime has landed — which is exactly what both the
      * pre-eject gate and the post-eject evidence check need.
      *
-     * Pure filesystem probe (no eject side effects) so it is unit testable in
-     * isolation, mirroring shouldEjectDefaultDomains().
+     * This probe observes filesystem changes made by the eject command.
+     *
+     * @phpstan-impure
      */
     private function domainHasRuntime(string $domain): bool
     {

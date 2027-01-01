@@ -8,6 +8,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 /**
  * Metadata for a single file in storage/logs/.
  * Built by LogFileQuery; consumed by datatable + delete validation.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class LogFileDTO extends BaseDTO
 {

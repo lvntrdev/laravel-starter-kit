@@ -934,7 +934,7 @@ final class EncryptionRekeyCommand extends Command
                         // A composite or absent key makes keyset paging
                         // meaningless; fall back rather than build a broken
                         // query that would abort halfway through a rekey.
-                        is_string($keyName) && $keyName !== '' ? $keyName : $fallbackKey,
+                        $keyName !== '' ? $keyName : $fallbackKey,
                     ];
                 }
             } catch (Throwable) {

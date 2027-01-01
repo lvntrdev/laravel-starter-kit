@@ -771,8 +771,7 @@ trait AsksDomainQuestions
             $type = match ($type) {
                 'belongsto' => 'belongsTo',
                 'hasmany' => 'hasMany',
-                'morphto' => 'morphTo',
-                default => $type,
+                default => 'morphTo',
             };
 
             if ($type === 'morphTo') {

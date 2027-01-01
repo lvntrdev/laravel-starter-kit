@@ -6,8 +6,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
 /**
  * Data Transfer Object for turnstile settings.
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class TurnstileSettingsDTO extends BaseDTO
+readonly class TurnstileSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public string $enabled,

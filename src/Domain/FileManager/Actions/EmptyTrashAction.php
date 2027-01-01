@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\FileManager\Actions;
 
+use App\Models\FileFolder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -25,13 +26,13 @@ class EmptyTrashAction extends FileManagerAction
      */
     public function execute(FileManagerContextDTO $context): array
     {
-        /** @var class-string<Model> $folderModel */
+        /** @var class-string<FileFolder> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         return DB::transaction(function () use ($context, $folderModel) {
             $fileCount = 0;
 
-            $this->mediaModel()::onlyTrashed()
+            $this->mediaQueryOnlyTrashed()
                 ->where('model_type', $context->ownerType)
                 ->where('model_id', $context->ownerId)
                 ->where('collection_name', 'files')

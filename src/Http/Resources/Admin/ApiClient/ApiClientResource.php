@@ -4,10 +4,17 @@ namespace Lvntr\StarterKit\Http\Resources\Admin\ApiClient;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 use Laravel\Passport\Client;
 
 /**
  * @mixin Client
+ *
+ * @property-read string $name
+ * @property-read bool $revoked
+ * @property-read string|null $secret
+ * @property-read Carbon|null $created_at
+ * @property-read Carbon|null $updated_at
  *
  * Secret handling:
  *   - `plainSecret` yalnızca yeni istemci oluşturulduğunda Passport tarafından

@@ -8,7 +8,7 @@ use Lvntr\StarterKit\Domain\SocialLogin\SocialProviders;
 /**
  * Data Transfer Object for social login settings.
  */
-final readonly class SocialLoginSettingsDTO extends BaseDTO
+final readonly class SocialLoginSettingsDTO extends BaseDTO implements SettingsPayload
 {
     /**
      * @param  array<string, array{enabled: string, client_id: string|null, client_secret: string|null}>  $providers  provider key => values

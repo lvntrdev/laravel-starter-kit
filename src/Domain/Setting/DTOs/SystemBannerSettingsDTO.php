@@ -9,7 +9,7 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 /**
  * Data Transfer Object for the announcement banner. Dates are ISO-8601 in UTC.
  */
-final readonly class SystemBannerSettingsDTO extends BaseDTO
+final readonly class SystemBannerSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public bool $enabled,

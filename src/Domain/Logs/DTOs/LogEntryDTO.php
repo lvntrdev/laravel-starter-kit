@@ -8,6 +8,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 /**
  * One parsed log entry. Multiline stack traces are joined into `stack`.
  * `isRaw` marks lines the parser couldn't interpret as a Laravel-format entry.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class LogEntryDTO extends BaseDTO
 {

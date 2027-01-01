@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Each action must implement PipeableAction interface:
  *   public function handle(mixed $payload, Closure $next): mixed
+ *
+ * @phpstan-consistent-constructor
  */
 class ActionPipeline
 {

@@ -8,13 +8,14 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
 use Lvntr\StarterKit\Exceptions\DomainRuleException;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Spatie\MediaLibrary\HasMedia;
 
 /**
  * Action: Upload a file to a media collection, replacing any existing one.
  */
 class UploadMediaAction extends BaseAction
 {
+    /** @param Model&HasMedia $model */
     public function execute(Model $model, Request $request, string $collection, ?string $inputName = null): void
     {
         $inputName ??= $collection;
@@ -47,7 +48,7 @@ class UploadMediaAction extends BaseAction
             ->where('collection_name', $collection)
             ->whereIn('id', $previousIds)
             ->get()
-            ->each(static fn (Media $media) => $media->delete());
+            ->each(static fn (Model $media) => $media->delete());
     }
 
     /**

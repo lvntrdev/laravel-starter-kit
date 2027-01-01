@@ -51,7 +51,7 @@ See [ddd.md](./ddd.md) for the full vendor-resident model and reconcile steps.
 
 ### Domain Events
 
-Kit-provided audit event/listener pairs for vendor-resident `User`, `Role`, and `Logs` runtime are registered in `StarterKitServiceProvider::registerEventListeners()` with vendor FQCNs:
+Kit-provided audit event/listener pairs for vendor-resident `User`, `Role`, and `Logs` runtime are registered in `KitEventRegistrar::registerListeners()` with vendor FQCNs:
 
 - `UserCreated -> LogUserCreated`
 - `UserUpdated -> LogUserUpdated`

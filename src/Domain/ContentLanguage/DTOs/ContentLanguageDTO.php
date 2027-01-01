@@ -12,6 +12,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
  * stays bound to lang files via config('app.languages').
  *
  * Carries validated data from FormRequest to the Action layer.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class ContentLanguageDTO extends BaseDTO
 {

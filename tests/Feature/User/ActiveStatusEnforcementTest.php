@@ -37,7 +37,7 @@
 | ── THE `api` GUARD ─────────────────────────────────────────────────────────
 |
 | Passport's own service provider is not booted under Testbench, so the
-| `passport` driver that StarterKitServiceProvider::configurePassport()
+| `passport` driver that AuthSecurityRegistrar::configurePassport()
 | configures has no implementation here. The guard registered in beforeEach()
 | is the same SHAPE Passport uses (a stateless RequestGuard) and resolves the
 | user from an `oauth_access_tokens` row, honouring `revoked` — so a token this

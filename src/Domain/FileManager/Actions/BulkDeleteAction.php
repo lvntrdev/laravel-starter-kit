@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\FileManager\Actions;
 
+use App\Models\FileFolder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
@@ -22,7 +23,7 @@ class BulkDeleteAction extends FileManagerAction
      */
     public function execute(FileManagerContextDTO $context, array $items, bool $force = false): array
     {
-        /** @var class-string<Model> $folderModel */
+        /** @var class-string<FileFolder> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         // With the trash switched off a delete is final, as in DeleteFileAction
@@ -45,7 +46,7 @@ class BulkDeleteAction extends FileManagerAction
             $deletedFolders = 0;
 
             if ($fileIds !== []) {
-                $files = ($force ? $this->mediaModel()::withTrashed() : $this->mediaModel()::query())
+                $files = ($force ? $this->mediaQueryWithTrashed() : $this->mediaModel()::query())
                     ->where('model_type', $context->ownerType)
                     ->where('model_id', $context->ownerId)
                     ->where('collection_name', 'files')
@@ -71,7 +72,7 @@ class BulkDeleteAction extends FileManagerAction
                     $descendants = $this->collectDescendantIds($folder, $childrenByParent);
                     $allIds = [...$descendants, (string) $folder->getKey()];
 
-                    $media = ($force ? $this->mediaModel()::withTrashed() : $this->mediaModel()::query())
+                    $media = ($force ? $this->mediaQueryWithTrashed() : $this->mediaModel()::query())
                         ->where('model_type', $context->ownerType)
                         ->where('model_id', $context->ownerId)
                         ->where('collection_name', 'files')
@@ -108,7 +109,7 @@ class BulkDeleteAction extends FileManagerAction
      * Build an in-memory parent_id => [childId, ...] map for the owner scope,
      * so descendant walks do not issue a query per level.
      *
-     * @param  class-string<Model>  $folderModel
+     * @param  class-string<FileFolder>  $folderModel
      * @return array<string, array<int, string>>
      */
     private function buildChildrenMap(FileManagerContextDTO $context, bool $withTrashed, string $folderModel): array
@@ -120,8 +121,8 @@ class BulkDeleteAction extends FileManagerAction
 
         $map = [];
         foreach ($rows as $row) {
-            $parentId = $row->parent_id === null ? '' : (string) $row->parent_id;
-            $map[$parentId][] = (string) $row->id;
+            $parentId = (string) $row->getAttribute('parent_id');
+            $map[$parentId][] = (string) $row->getKey();
         }
 
         return $map;

@@ -25,7 +25,7 @@ class DomainServiceProvider extends ServiceProvider
         // These domains were moved vendor-first: their events + Log* listeners now
         // live in Lvntr\StarterKit\Domain\{User,Role,Logs}\* and the vendor actions
         // (Create/Update/Delete*) dispatch the VENDOR event. The kit's
-        // StarterKitServiceProvider::registerEventListeners() binds each event to its
+        // KitEventRegistrar::registerListeners() binds each event to its
         // listener with the vendor FQCN on both sides, so the registration key matches
         // the dispatched class. An App-keyed Event::listen here would never match that
         // vendor dispatch (class_alias does not rewrite a `::class` literal), so the

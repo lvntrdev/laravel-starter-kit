@@ -56,7 +56,7 @@ class UpdateUserAction extends BaseAction
             $user->update($data);
 
             if ($dto->role !== null) {
-                $currentRole = $user->roles()->first()?->name;
+                $currentRole = $user->roles()->first()?->getAttribute('name');
 
                 if ($currentRole !== $dto->role) {
                     $user->syncRoles([$dto->role]);

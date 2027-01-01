@@ -142,7 +142,7 @@ class MoveItemAction extends FileManagerAction
             ->where('id', (int) $mediaId)
             ->firstOrFail();
 
-        $media->folder_id = $targetFolderId;
+        $media->setAttribute('folder_id', $targetFolderId);
         $media->save();
     }
 

@@ -553,7 +553,7 @@ final class RedactActivityLogSecretsCommand extends Command
                         // A composite/absent key would make keyset paging
                         // meaningless; fall back to the conventional column
                         // rather than build a broken query.
-                        is_string($keyName) && $keyName !== '' ? $keyName : self::FALLBACK_KEY,
+                        $keyName !== '' ? $keyName : self::FALLBACK_KEY,
                     ];
                 }
             } catch (Throwable) {

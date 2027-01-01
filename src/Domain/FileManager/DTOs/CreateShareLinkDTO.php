@@ -9,6 +9,8 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
  * CreateShareLinkAction'a geçirilen veri taşıyıcı.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class CreateShareLinkDTO extends BaseDTO
 {

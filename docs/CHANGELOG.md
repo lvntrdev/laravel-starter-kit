@@ -2,6 +2,25 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2027-01-01 — v13.14.1
+
+### Security
+
+- Changing your own password or email in Users now requires your current password. The API enforces the same check on self-updates, and Profile asks for your current password when changing the email address. Other edits keep their existing authorization rules.
+- Ten settings routes retain their read or update permission when an application override relies on the group middleware. Storage migration status requires `settings.update`.
+
+### Fixed
+
+- Fortify adds each throttle and Turnstile check once when a worker reuses a route. Precognition still prevents writes on validation requests.
+- The active theme honors `VITE_SK_THEME` after configuration caching. A valid theme marker still wins.
+- Role and Permission default to the same `web` guard as User during API requests. Personal access token audit entries distinguish the actor from the token owner.
+
+### Changed
+
+- The service provider delegates alias, route, authentication, encryption and event registration to internal classes. Settings DTOs now have a dedicated serialization contract.
+
+**Upgrade.** Update API clients to send `current_password` on sensitive self-updates. Run `composer sk-update`, merge any skipped authentication files and forms, then rebuild the frontend and refresh cached configuration. See [the upgrade guide](UPGRADE.md#v13141).
+
 ## 2026-12-31 — v13.14.0
 
 ### Added

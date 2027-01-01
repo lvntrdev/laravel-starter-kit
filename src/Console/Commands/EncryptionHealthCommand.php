@@ -1177,7 +1177,7 @@ final class EncryptionHealthCommand extends Command
                     return [
                         $instance->getConnectionName(),
                         $instance->getTable(),
-                        is_string($keyName) && $keyName !== '' ? $keyName : $fallbackKey,
+                        $keyName !== '' ? $keyName : $fallbackKey,
                     ];
                 }
             } catch (Throwable) {

@@ -301,13 +301,16 @@ test('AppServiceProvider policy binding içeriyor, Passport kayıtları StarterK
     // Tek kaynak StarterKitServiceProvider — duplicate kayıt silent override riski yaratır.
     expect($appContent)->not->toContain('Passport::tokensCan');
 
-    // StarterKitServiceProvider'da Passport scope tanımları var
+    $authContent = file_get_contents(
+        dirname(__DIR__, 3).'/src/Registrars/AuthSecurityRegistrar.php'
+    );
     $skContent = file_get_contents(
         dirname(__DIR__, 3).'/src/StarterKitServiceProvider.php'
     );
 
-    expect($skContent)->toContain('Passport::tokensCan');
-    expect($skContent)->toContain('Gate::before');
+    expect($authContent)->toContain('Passport::tokensCan');
+    expect($skContent)->toContain('AuthSecurityRegistrar::configurePassport()')
+        ->toContain('Gate::before');
 });
 
 // ── H) Policy dosyası doğruluğu ──────────────────────────────────────────────

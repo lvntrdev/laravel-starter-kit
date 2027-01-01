@@ -6,10 +6,17 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Illuminate\Support\Carbon;
 use Laravel\Passport\Token;
 
 /**
  * @mixin Token
+ *
+ * @property-read string $name
+ * @property-read bool $revoked
+ * @property-read Carbon|null $expires_at
+ * @property-read Carbon|null $created_at
+ * @property-read int|string|null $user_id
  *
  * Token handling:
  *   - `accessToken` string'i yalnızca `PersonalAccessTokenResult` üzerinden
@@ -43,15 +50,19 @@ class ApiTokenResource extends JsonResource
      */
     public static function collection($resource): ResourceCollection
     {
-        if ($resource !== null && method_exists($resource, 'pluck')) {
+        if (is_iterable($resource) && method_exists($resource, 'pluck')) {
             $userIds = $resource->pluck('user_id')->filter()->unique()->all();
 
             if ($userIds !== []) {
                 $users = User::query()->whereKey($userIds)->get()->keyBy(fn ($u) => $u->getKey());
 
                 foreach ($resource as $token) {
-                    if ($token instanceof Token && $token->user_id !== null) {
-                        $token->setRelation('user', $users->get($token->user_id));
+                    if ($token instanceof Token) {
+                        $userId = $token->getAttribute('user_id');
+
+                        if ($userId !== null) {
+                            $token->setRelation('user', $users->get($userId));
+                        }
                     }
                 }
             }

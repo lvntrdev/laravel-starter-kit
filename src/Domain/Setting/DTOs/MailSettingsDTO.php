@@ -6,8 +6,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
 /**
  * Data Transfer Object for mail settings.
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class MailSettingsDTO extends BaseDTO
+readonly class MailSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public string $mailer,

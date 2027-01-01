@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\FileManager\Actions;
 
+use App\Models\FileFolder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
@@ -21,7 +22,7 @@ class DeleteFolderAction extends FileManagerAction
             throw new DomainRuleException(__('sk-file-manager.errors.folder_out_of_context'));
         }
 
-        /** @var class-string<Model> $folderModel */
+        /** @var class-string<FileFolder> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         $enableTrash = (bool) config('file-manager.settings.enable_trash', true);
@@ -52,7 +53,7 @@ class DeleteFolderAction extends FileManagerAction
      * Walk the folder subtree in PHP using a single pre-loaded parent_id map,
      * so depth does not translate into an extra query per level.
      *
-     * @param  class-string<Model>  $folderModel
+     * @param  class-string<FileFolder>  $folderModel
      * @return array<int, string>
      */
     private function collectDescendantIds(FileManagerContextDTO $context, Model $folder, string $folderModel): array
@@ -64,8 +65,8 @@ class DeleteFolderAction extends FileManagerAction
 
         $childrenByParent = [];
         foreach ($rows as $row) {
-            $parentId = $row->parent_id === null ? '' : (string) $row->parent_id;
-            $childrenByParent[$parentId][] = (string) $row->id;
+            $parentId = (string) $row->getAttribute('parent_id');
+            $childrenByParent[$parentId][] = (string) $row->getKey();
         }
 
         $ids = [];

@@ -6,8 +6,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
 /**
  * Data Transfer Object for storage settings.
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class StorageSettingsDTO extends BaseDTO
+readonly class StorageSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public ?string $mediaDisk,

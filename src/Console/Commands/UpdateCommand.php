@@ -114,7 +114,7 @@ class UpdateCommand extends Command
         // the listed dirs are reported here only — never force-deleted (they may be
         // customized, and any app copy keeps WINNING via the alias-skip override
         // invariant). The audit event→listener bindings moved to the vendor
-        // StarterKitServiceProvider::registerEventListeners().
+        // KitEventRegistrar::registerListeners().
         'app/Domain/User/Actions/',
         'app/Domain/User/DTOs/',
         'app/Domain/User/Events/',

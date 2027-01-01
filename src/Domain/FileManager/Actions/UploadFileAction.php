@@ -2,7 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\FileManager\Actions;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Models\FileFolder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +11,7 @@ use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
 use Lvntr\StarterKit\Domain\FileManager\Services\FileManagerAuthorizer;
 use Lvntr\StarterKit\Domain\Media\Actions\UploadMediaAction;
 use Lvntr\StarterKit\Exceptions\DomainRuleException;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Spatie\MediaLibrary\HasMedia;
 
 /**
  * Upload one or more files into a folder (or root) of the given context.
@@ -28,7 +28,7 @@ class UploadFileAction extends FileManagerAction
         ?string $folderId = null,
         ?string $folderName = null,
     ): array {
-        /** @var class-string<Model> $folderModel */
+        /** @var class-string<FileFolder> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         // If the caller did not specify an explicit folder_id but asked
@@ -52,17 +52,21 @@ class UploadFileAction extends FileManagerAction
         // All checked up front, so a forged entry stores none of the batch.
         array_walk($files, static fn (mixed $file) => UploadMediaAction::assertRealUpload($file));
 
+        $owner = $context->owner;
+        if (! $owner instanceof HasMedia) {
+            throw new DomainRuleException(__('sk-file-manager.errors.upload_failed'));
+        }
+
         $uploaded = [];
 
         foreach ($files as $file) {
-            /** @var Media $media */
-            $media = $context->owner
+            $media = $owner
                 ->addMedia($file)
                 ->usingName(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME))
                 ->toMediaCollection('files');
 
             if ($folderId !== null) {
-                $media->folder_id = $folderId;
+                $media->setAttribute('folder_id', $folderId);
                 $media->save();
             }
 
@@ -85,7 +89,7 @@ class UploadFileAction extends FileManagerAction
      * see the comment at the call site; `create` alone never revives trashed
      * content.
      *
-     * @param  class-string<Model>  $folderModel
+     * @param  class-string<FileFolder>  $folderModel
      */
     private function ensureManagedFolder(FileManagerContextDTO $context, string $name, string $folderModel): string
     {
@@ -116,25 +120,25 @@ class UploadFileAction extends FileManagerAction
                     $existing->restore();
                 }
 
-                return $existing->id;
+                return (string) $existing->getKey();
             }
 
             try {
-                return $folderModel::query()->create([
+                return (string) $folderModel::query()->create([
                     'owner_type' => $context->ownerType,
                     'owner_id' => $context->ownerId,
                     'parent_id' => null,
                     'name' => $name,
-                ])->id;
+                ])->getKey();
             } catch (QueryException) {
                 // Lost the race with a concurrent request — refetch.
-                return $folderModel::withTrashed()
+                return (string) $folderModel::withTrashed()
                     ->where('owner_type', $context->ownerType)
                     ->where('owner_id', $context->ownerId)
                     ->whereNull('parent_id')
                     ->where('name', $name)
                     ->firstOrFail()
-                    ->id;
+                    ->getKey();
             }
         });
     }

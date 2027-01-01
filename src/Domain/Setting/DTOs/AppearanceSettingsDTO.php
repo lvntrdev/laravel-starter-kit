@@ -11,8 +11,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
  * theme, the default accent color, whether dark mode is on by default, and the
  * sidebar surface style. Logo/favicon files are handled by dedicated upload
  * endpoints (not this DTO).
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class AppearanceSettingsDTO extends BaseDTO
+readonly class AppearanceSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public string $theme,

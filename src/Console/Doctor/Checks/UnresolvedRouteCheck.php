@@ -61,11 +61,7 @@ class UnresolvedRouteCheck implements DoctorCheck
     {
         $unresolved = [];
 
-        foreach (RouteFacade::getRoutes() as $route) {
-            if (! $route instanceof Route) {
-                continue;
-            }
-
+        foreach (RouteFacade::getRoutes()->getRoutes() as $route) {
             $middlewareEntry = $this->permissionMiddlewareEntry($route);
 
             if ($middlewareEntry === null) {

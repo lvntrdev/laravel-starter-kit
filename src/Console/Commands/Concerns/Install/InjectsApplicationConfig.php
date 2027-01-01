@@ -486,8 +486,7 @@ trait InjectsApplicationConfig
     private function findArrayItem(Node\Expr\Array_ $array, string $key): ?Node\ArrayItem
     {
         foreach ($array->items as $item) {
-            if ($item instanceof Node\ArrayItem
-                && $item->key instanceof Node\Scalar\String_
+            if ($item->key instanceof Node\Scalar\String_
                 && $item->key->value === $key
             ) {
                 return $item;

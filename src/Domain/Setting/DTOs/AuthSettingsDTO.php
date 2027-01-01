@@ -16,8 +16,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
  * (and never resets an admin-tightened password policy back to defaults).
  * Behavior for keys absent from the DB is defined by the fallbacks in
  * SettingsDefaultsQuery::auth() and the consumer's SettingsServiceProvider.
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class AuthSettingsDTO extends BaseDTO
+readonly class AuthSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public string $registration,

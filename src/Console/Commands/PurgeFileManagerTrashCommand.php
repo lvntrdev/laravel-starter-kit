@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Console\Commands;
 
+use App\Models\FileFolder;
 use BadMethodCallException;
 use Error;
 use Illuminate\Console\Command;
@@ -10,10 +11,13 @@ use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Lvntr\StarterKit\Domain\FileManager\Concerns\ResolvesMediaModel;
 use Throwable;
 
 class PurgeFileManagerTrashCommand extends Command implements Isolatable
 {
+    use ResolvesMediaModel;
+
     protected $signature = 'file-manager:purge-trash
         {--days= : Items older than this many days are permanently deleted; defaults to the configured trash retention period}
         {--chunk=500 : Rows loaded per round trip (1-5000)}';
@@ -65,15 +69,12 @@ class PurgeFileManagerTrashCommand extends Command implements Isolatable
 
         $chunk = max(1, min(5000, (int) $this->option('chunk')));
 
-        /** @var class-string<Model> $mediaModel */
-        $mediaModel = config('media-library.media_model', 'Spatie\\MediaLibrary\\MediaCollections\\Models\\Media');
-
-        /** @var class-string<Model> $folderModel */
+        /** @var class-string<FileFolder> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         // Yalnızca 'files' koleksiyonunu kapsar; avatar/logo/editor koleksiyonları dokunulmaz.
         [$files, $fileFailures] = $this->forceDeleteAll(
-            $mediaModel::onlyTrashed()
+            $this->mediaQueryOnlyTrashed()
                 ->where('collection_name', 'files')
                 ->where('deleted_at', '<', $cutoff),
             $chunk,
@@ -91,7 +92,7 @@ class PurgeFileManagerTrashCommand extends Command implements Isolatable
         // ve kotayı şişirir. Yaş şartı olmadan kalıcı süpürülür — model
         // forceDelete'i Spatie observer'ı tetikler, fiziksel dosya da gider.
         [$orphans, $orphanFailures] = $this->forceDeleteAll(
-            $mediaModel::onlyTrashed()
+            $this->mediaQueryOnlyTrashed()
                 ->where('collection_name', '!=', 'files'),
             $chunk,
         );

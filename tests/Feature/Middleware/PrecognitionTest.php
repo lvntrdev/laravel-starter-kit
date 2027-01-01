@@ -13,6 +13,7 @@ declare(strict_types=1);
 |
 */
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Auth\User as AuthUser;
@@ -21,8 +22,10 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -273,3 +276,45 @@ it('leaves a request without the header alone', function (): void {
         ->and(app('router')->gatherRouteMiddleware($route))->not->toContain(HandlePrecognitiveRequests::class)
         ->and(pcgWrites())->toBe(1);
 });
+
+it('retains the computed stack when a reused ordinary route gains no middleware', function (): void {
+    $route = Route::post(PCG_URL, [PcgController::class, 'store'])->middleware('web');
+    $this->postJson(PCG_URL, PCG_VALID)->assertOk();
+
+    $computed = $route->computedMiddleware;
+    expect($computed)->toBe(['web']);
+
+    Route::matched(static function (RouteMatched $event) use ($route, $computed): void {
+        if ($event->route === $route) {
+            expect($event->route->computedMiddleware)->toBe($computed);
+        }
+    });
+
+    $this->postJson(PCG_URL, PCG_VALID)->assertOk();
+    expect(pcgWrites())->toBe(2);
+});
+
+it('runs guards appended by a legacy Fortify provider to a precomputed route', function (): void {
+    $route = Route::post(PCG_URL, [PcgController::class, 'store'])->name('register.store');
+    expect($route->gatherMiddleware())->toBe([]);
+
+    RateLimiter::for('mail-trigger', static fn () => Limit::none());
+    Route::aliasMiddleware('turnstile', PcgLegacyFortifyGuard::class);
+    Route::matched(static function (RouteMatched $event): void {
+        if ($event->route->getName() === 'register.store') {
+            $event->route->middleware(['throttle:5,1', 'throttle:mail-trigger', 'turnstile']);
+        }
+    });
+
+    $this->postJson(PCG_URL, PCG_VALID)->assertForbidden();
+    expect($route->computedMiddleware)->toContain('turnstile')
+        ->and(pcgWrites())->toBe(0);
+});
+
+class PcgLegacyFortifyGuard
+{
+    public function handle(): never
+    {
+        abort(403);
+    }
+}

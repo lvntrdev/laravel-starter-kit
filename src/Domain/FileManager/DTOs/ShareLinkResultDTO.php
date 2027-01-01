@@ -9,6 +9,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
 /**
  * CreateShareLinkAction'ın döndürdüğü sonuç.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class ShareLinkResultDTO extends BaseDTO
 {

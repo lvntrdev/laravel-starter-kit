@@ -753,12 +753,12 @@ it('backwardCompatAliasPlan() contains NO App\\Models\\* alias (models stay app-
 // ── The source file itself declares no App\Models\* alias (static guard) ────
 
 it('the backwardCompatAliasPlan source declares no App\\Models alias mapping', function (): void {
-    $source = file_get_contents(vfmPkgRoot().'/src/StarterKitServiceProvider.php');
+    $source = file_get_contents(vfmPkgRoot().'/src/Registrars/BackwardCompatAliasRegistrar.php');
 
     // Isolate the method body so unrelated `use App\Models\User;` imports at the
     // top of the file (the User model is referenced for type-hints, not aliased)
     // do not produce a false positive.
-    $start = strpos($source, 'function backwardCompatAliasPlan');
+    $start = strpos($source, 'function plan');
     expect($start)->not->toBeFalse();
     $body = substr($source, (int) $start);
 

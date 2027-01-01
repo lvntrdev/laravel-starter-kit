@@ -7,6 +7,7 @@ use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
 use Lvntr\StarterKit\Domain\Storage\Support\StorageDisks;
 use Lvntr\StarterKit\Exceptions\ApiException;
 use Lvntr\StarterKit\Exceptions\DomainRuleException;
+use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Throwable;
 
@@ -34,7 +35,7 @@ class CopyFileAction extends FileManagerAction
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         // 3. Target folder resolve (default: source's folder)
-        $resolvedFolderId = $targetFolderId ?? $media->folder_id;
+        $resolvedFolderId = $targetFolderId ?? $media->getAttribute('folder_id');
 
         // 4. Target folder context check (if not root)
         if ($resolvedFolderId !== null) {
@@ -77,11 +78,15 @@ class CopyFileAction extends FileManagerAction
         // Not transactional — Spatie does I/O. Manual cleanup on failure.
         $copy = null;
 
-        try {
-            /** @var Media $copy */
-            $copy = $media->copy($context->owner, 'files', $this->copyDisk($media->disk));
+        $owner = $context->owner;
+        if (! $owner instanceof HasMedia) {
+            throw new DomainRuleException(__('sk-file-manager.errors.copy_failed'));
+        }
 
-            $copy->folder_id = $resolvedFolderId;
+        try {
+            $copy = $media->copy($owner, 'files', $this->copyDisk($media->disk));
+
+            $copy->setAttribute('folder_id', $resolvedFolderId);
             $copy->file_name = $newName;
             $copy->name = pathinfo($newName, PATHINFO_FILENAME);
             $copy->save();

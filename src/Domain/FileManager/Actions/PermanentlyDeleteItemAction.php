@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\FileManager\Actions;
 
+use App\Models\FileFolder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
@@ -31,7 +32,7 @@ class PermanentlyDeleteItemAction extends FileManagerAction
     private function forceDeleteFile(FileManagerContextDTO $context, string $fileId): void
     {
         /** @var Media|null $media */
-        $media = $this->mediaModel()::withTrashed()
+        $media = $this->mediaQueryWithTrashed()
             ->where('model_type', $context->ownerType)
             ->where('model_id', $context->ownerId)
             ->where('collection_name', 'files')
@@ -48,7 +49,7 @@ class PermanentlyDeleteItemAction extends FileManagerAction
 
     private function forceDeleteFolder(FileManagerContextDTO $context, string $folderId): void
     {
-        /** @var class-string<Model> $folderModel */
+        /** @var class-string<FileFolder> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         /** @var Model|null $folder */
@@ -69,7 +70,7 @@ class PermanentlyDeleteItemAction extends FileManagerAction
             // Force-delete every media row beneath the folder. Iterate per-model
             // (rather than a bulk delete query) so Spatie's observer fires and
             // removes the physical file from disk.
-            $this->mediaModel()::withTrashed()
+            $this->mediaQueryWithTrashed()
                 ->where('model_type', $context->ownerType)
                 ->where('model_id', $context->ownerId)
                 ->where('collection_name', 'files')
@@ -95,7 +96,7 @@ class PermanentlyDeleteItemAction extends FileManagerAction
      * Includes both trashed and non-trashed folders so the cascade reaches
      * descendants that were already in trash before this call.
      *
-     * @param  class-string<Model>  $folderModel
+     * @param  class-string<FileFolder>  $folderModel
      * @return array<int, string>
      */
     private function collectDescendantIds(FileManagerContextDTO $context, Model $folder, string $folderModel): array
@@ -107,8 +108,8 @@ class PermanentlyDeleteItemAction extends FileManagerAction
 
         $childrenByParent = [];
         foreach ($rows as $row) {
-            $parentId = $row->parent_id === null ? '' : (string) $row->parent_id;
-            $childrenByParent[$parentId][] = (string) $row->id;
+            $parentId = (string) $row->getAttribute('parent_id');
+            $childrenByParent[$parentId][] = (string) $row->getKey();
         }
 
         $ids = [];

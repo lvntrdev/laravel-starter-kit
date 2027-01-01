@@ -11,6 +11,8 @@ use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 /**
  * Shape used by the FileManager frontend for a single file entry.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class FileItemDTO extends BaseDTO
 {
@@ -74,7 +76,7 @@ readonly class FileItemDTO extends BaseDTO
             fileName: $media->file_name,
             mimeType: (string) $media->mime_type,
             size: (int) $media->size,
-            folderId: $media->folder_id,
+            folderId: $media->getAttribute('folder_id'),
             url: $url,
             publicUrl: self::publicUrl($media),
             embedUrl: self::embedUrl($media, $canSign),

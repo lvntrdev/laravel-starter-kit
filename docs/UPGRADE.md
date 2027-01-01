@@ -4,6 +4,22 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
+## v13.14.1
+
+**Deploy the forms and backend together.** For `PUT` or `PATCH /api/v1/users/{user}`, send `current_password` in the request body when the authenticated user changes their own email address or sets a new password. Keep sending `password_confirmation` with a new password. Missing or incorrect proof returns HTTP 422 with a `current_password` validation error. Omit the field for unrelated edits or when an authorized administrator updates another account. Do not store, log or replay it. A user who has never set a local password needs to set one through the account recovery flow first.
+
+Run `composer sk-update`. Compare the following files with the copies in `vendor/lvntr/laravel-starter-kit/stubs/` and merge skipped changes into customized files. A Composer update alone cannot patch application-owned code.
+
+- Apply the self-update rules in `app/Http/Requests/{Api,Admin}/User/UpdateUserRequest.php` and exclude the current password from the DTO in both `app/Http/Controllers/{Api,Admin}/UserController.php`. Merge the email change check in `app/Actions/Fortify/UpdateUserProfileInformation.php`.
+- Merge the matching fields in `resources/js/pages/Admin/Users/components/UserForm.vue` and `resources/js/pages/Profile/components/ProfileInfoTab.vue`.
+- Merge the route listener in `app/Providers/FortifyServiceProvider.php` so repeated requests do not accumulate middleware. Keep the reset setting check on every request.
+- For single-guard installations, align `app/Models/Role.php` and `app/Models/Permission.php` with User’s `web` guard. If you maintain separate permission sets, preserve your guard selection and review existing rows. This release does not rename stored guards.
+- Review custom settings routes for definitions, the system banner, social login and storage migration. The definition list uses `settings.read`. The other nine actions require `settings.update`, including migration status. If you ejected API clients, merge the actor change in `CreatePersonalAccessTokenAction` as well.
+
+Run `npm run build` and rebuild any cached configuration with `php artisan config:cache`. Restart long-lived workers after deployment. Verify that a sensitive self-edit without the current password fails and that an unchanged email still saves without a password. No database migration is required.
+
+---
+
 ## v13.11.2 → v13.12.0 — Record search, live notifications, managed definitions
 
 Run `php artisan migrate`: two columns on `definitions` and the `notification_opt_outs`, `passkeys`, `sk_social_accounts`, `sk_webhook_endpoints`, `sk_webhook_deliveries`, `sk_datatable_views` and `sk_datatable_view_defaults` tables are added.

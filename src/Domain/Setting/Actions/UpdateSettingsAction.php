@@ -3,6 +3,8 @@
 namespace Lvntr\StarterKit\Domain\Setting\Actions;
 
 use App\Models\Setting;
+use InvalidArgumentException;
+use Lvntr\StarterKit\Domain\Setting\DTOs\SettingsPayload;
 use Lvntr\StarterKit\Domain\Shared\Actions\BaseAction;
 use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
@@ -13,10 +15,23 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 class UpdateSettingsAction extends BaseAction
 {
     /**
-     * Execute the action.
+     * Persist a settings DTO that exposes its keys through toArray().
      */
     public function execute(string $group, BaseDTO $dto): void
     {
-        Setting::setGroup($group, $dto->toArray());
+        if ($dto instanceof SettingsPayload) {
+            Setting::setGroup($group, $dto->toArray());
+
+            return;
+        }
+
+        // Existing consumers can pass their own BaseDTO with a toArray method.
+        $serialize = [$dto, 'toArray'];
+
+        if (! is_callable($serialize)) {
+            throw new InvalidArgumentException('A settings DTO must expose a public toArray() method.');
+        }
+
+        Setting::setGroup($group, $serialize());
     }
 }

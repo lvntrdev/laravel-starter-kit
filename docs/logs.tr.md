@@ -72,7 +72,7 @@ src/Domain/Logs/   (Lvntr\StarterKit\Domain\Logs\)
     └── LaravelLogParser.php    # stateless satır parser'ı; çok satırlı stack trace farkındalığı var
 ```
 
-`LogFilesDeleted → LogActivityForLogFilesDeleted` eşleşmesi `StarterKitServiceProvider::registerEventListeners()` (vendor) içinde register edilir; her iki taraf da vendor FQCN'ine bağlanır, böylece dispatch edilen event registration anahtarıyla eşleşir.
+`LogFilesDeleted → LogActivityForLogFilesDeleted` eşleşmesi `KitEventRegistrar::registerListeners()` (vendor) içinde register edilir; her iki taraf da vendor FQCN'ine bağlanır, böylece dispatch edilen event registration anahtarıyla eşleşir.
 
 ### Streaming Kayıt Okuyucu
 

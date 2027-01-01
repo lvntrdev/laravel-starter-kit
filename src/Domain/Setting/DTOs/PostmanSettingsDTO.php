@@ -9,8 +9,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
  *
  * `api_key` is treated like Turnstile's secret — a blank submission means
  * "keep the currently stored value".
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class PostmanSettingsDTO extends BaseDTO
+readonly class PostmanSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public ?string $apiKey,

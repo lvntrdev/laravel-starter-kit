@@ -3,7 +3,6 @@
 namespace Lvntr\StarterKit\Domain\FileManager\Concerns;
 
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
@@ -46,14 +45,24 @@ trait ResolvesMediaModel
      */
     protected function mediaQueryWithTrashed(): Builder
     {
-        $mediaModel = $this->mediaModel();
+        $query = $this->mediaModel()::query();
 
-        if (in_array(SoftDeletes::class, class_uses_recursive($mediaModel), true)) {
-            // @phpstan-ignore staticMethod.notFound (SoftDeletes macro, feature-detected above)
-            return $mediaModel::withTrashed();
-        }
+        return $query->hasMacro('withTrashed') ? $query->getMacro('withTrashed')($query) : $query;
+    }
 
-        return $mediaModel::query();
+    /**
+     * Start a query for soft-deleted media. A model without the SoftDeletes
+     * macro has no trash rows.
+     *
+     * @return Builder<Media>
+     */
+    protected function mediaQueryOnlyTrashed(): Builder
+    {
+        $query = $this->mediaModel()::query();
+
+        return $query->hasMacro('onlyTrashed')
+            ? $query->getMacro('onlyTrashed')($query)
+            : $query->whereRaw('1 = 0');
     }
 
     /**

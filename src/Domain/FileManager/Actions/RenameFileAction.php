@@ -25,7 +25,7 @@ class RenameFileAction extends FileManagerAction
         $exists = $this->mediaModel()::query()
             ->where('model_type', $context->ownerType)
             ->where('model_id', $context->ownerId)
-            ->where('folder_id', $media->folder_id)
+            ->where('folder_id', $media->getAttribute('folder_id'))
             ->where('file_name', $newName)
             ->where('id', '!=', $media->id)
             ->exists();

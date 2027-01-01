@@ -31,7 +31,7 @@ class RevokeApiClientAction
                 ->event('deleted')
                 ->withProperties([
                     'client_id' => $client->id,
-                    'name' => $client->name,
+                    'name' => $client->getAttribute('name'),
                 ])
                 ->log('OAuth client revoked');
         }

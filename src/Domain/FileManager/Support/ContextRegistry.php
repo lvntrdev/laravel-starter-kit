@@ -68,22 +68,28 @@ class ContextRegistry
         $this->register('global', [
             'model' => $globalBucketClass,
             'path' => 'global/files',
-            'resolve' => fn (?string $id) => $globalBucketClass::singleton(),
+            'resolve' => static function () use ($globalBucketClass): Model {
+                if (! method_exists($globalBucketClass, 'singleton')) {
+                    throw new InvalidArgumentException('The global FileManager model must expose a singleton() method.');
+                }
+
+                return $globalBucketClass::singleton();
+            },
             'authorize' => function (Model $actor, string $ability, Model $owner): bool {
                 // One permission per ability. The previous OR-collapse meant a
                 // role holding only `files.create` could also delete files and
                 // empty the trash — FileManager routes are excluded from
                 // CheckResourcePermission, so this closure is the only gate.
                 return match ($ability) {
-                    'read' => $actor->can('files.read'),
-                    'create' => $actor->can('files.create'),
-                    'update' => $actor->can('files.update'),
-                    'delete' => $actor->can('files.delete'),
+                    'read' => $this->actorCan($actor, 'files.read'),
+                    'create' => $this->actorCan($actor, 'files.create'),
+                    'update' => $this->actorCan($actor, 'files.update'),
+                    'delete' => $this->actorCan($actor, 'files.delete'),
                     // Deprecated ability, kept only for callers that still
                     // invoke ContextDefinition::authorize() with the old
                     // `write` name. Resolved as the narrowest mutating
                     // permission — never create or delete.
-                    'write' => $actor->can('files.update'),
+                    'write' => $this->actorCan($actor, 'files.update'),
                     // Unknown ability → fail closed.
                     default => false,
                 };
@@ -227,7 +233,12 @@ class ContextRegistry
             return true;
         }
 
-        return $actor->can($ability === 'read' ? 'view' : 'update', $owner);
+        return $this->actorCan($actor, $ability === 'read' ? 'view' : 'update', $owner);
+    }
+
+    private function actorCan(Model $actor, string $ability, mixed ...$arguments): bool
+    {
+        return method_exists($actor, 'can') && $actor->can($ability, ...$arguments);
     }
 
     /** PHP class names ignore case, so `VEHICLE` can load the same class as `vehicle`. */

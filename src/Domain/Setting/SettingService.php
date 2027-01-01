@@ -278,7 +278,7 @@ class SettingService
 
         activity('audit')
             ->event('updated')
-            ->withProperties(['keys' => array_values($keys)])
+            ->withProperties(['keys' => $keys])
             ->log('Settings updated');
     }
 

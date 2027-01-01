@@ -2,6 +2,7 @@
 
 namespace Lvntr\StarterKit\Domain\FileManager\Queries;
 
+use App\Models\FileFolder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Lvntr\StarterKit\Domain\FileManager\Concerns\ResolvesMediaModel;
@@ -29,7 +30,7 @@ class TrashContentsQuery
      */
     public function execute(FileManagerContextDTO $context, array $options = []): array
     {
-        /** @var class-string<Model> $folderModel */
+        /** @var class-string<FileFolder> $folderModel */
         $folderModel = config('file-manager.models.folder', 'App\\Models\\FileFolder');
 
         $sorted = isset($options['sort']);
@@ -69,8 +70,7 @@ class TrashContentsQuery
             ->values()
             ->all();
 
-        $mediaModel = $this->mediaModel();
-        $mediaQuery = $mediaModel::onlyTrashed()
+        $mediaQuery = $this->mediaQueryOnlyTrashed()
             ->where('model_type', $context->ownerType)
             ->where('model_id', $context->ownerId)
             ->where('collection_name', 'files');
@@ -83,14 +83,16 @@ class TrashContentsQuery
         // Hide files whose parent folder is also in trash — the folder restore will
         // cascade-restore them automatically.
         $mediaModels = $allTrashedMedia->filter(function (Media $media) use ($trashedFolderIds) {
-            return $media->folder_id === null || ! isset($trashedFolderIds[(string) $media->folder_id]);
+            $folderId = $media->getAttribute('folder_id');
+
+            return $folderId === null || ! isset($trashedFolderIds[(string) $folderId]);
         })->values();
 
         $files = $mediaModels
             ->map(function (Media $media) use ($context) {
                 $payload = FileItemDTO::fromModel($media, $context)->toArray();
                 $payload['is_favorited'] = false;
-                $payload['deleted_at'] = $media->deleted_at?->toIso8601String();
+                $payload['deleted_at'] = $media->getAttribute('deleted_at')?->toIso8601String();
 
                 return $payload;
             })

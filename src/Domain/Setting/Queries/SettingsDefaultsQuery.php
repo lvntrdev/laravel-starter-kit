@@ -245,7 +245,7 @@ class SettingsDefaultsQuery
             // fall back to the first active language otherwise.
             'default_language' => in_array($stored['default_language'] ?? null, $languages, true)
                 ? $stored['default_language']
-                : ($languages[0] ?? config('app.fallback_locale', 'en')),
+                : $languages[0],
             'currency' => $stored['currency'] ?? 'TRY',
             'date_format' => $stored['date_format'] ?? 'd.m.Y',
         ];

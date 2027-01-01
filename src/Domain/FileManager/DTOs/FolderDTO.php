@@ -5,6 +5,7 @@ namespace Lvntr\StarterKit\Domain\FileManager\DTOs;
 use Illuminate\Database\Eloquent\Model;
 use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
+/** @phpstan-consistent-constructor */
 readonly class FolderDTO extends BaseDTO
 {
     public function __construct(

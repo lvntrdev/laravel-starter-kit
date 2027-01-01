@@ -29,7 +29,7 @@ class RevokeApiTokenAction
                 ->event('deleted')
                 ->withProperties([
                     'token_id' => $token->id,
-                    'user_id' => $token->user_id,
+                    'user_id' => $token->getAttribute('user_id'),
                 ])
                 ->log('API token revoked');
         }

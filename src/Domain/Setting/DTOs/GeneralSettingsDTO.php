@@ -6,8 +6,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
 /**
  * Data Transfer Object for general settings.
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class GeneralSettingsDTO extends BaseDTO
+readonly class GeneralSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public string $appName,

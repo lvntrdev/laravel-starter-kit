@@ -7,6 +7,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 /**
  * Bulk delete payload — list of filenames already validated for path safety
  * by DeleteLogFilesRequest.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class DeleteLogFilesDTO extends BaseDTO
 {

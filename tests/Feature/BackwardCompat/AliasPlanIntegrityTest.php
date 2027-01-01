@@ -25,15 +25,16 @@
 |
 */
 
+use Lvntr\StarterKit\Registrars\BackwardCompatAliasRegistrar;
 use Lvntr\StarterKit\StarterKitServiceProvider;
 
 /**
- * Raw source text of backwardCompatAliasPlan(), used to inspect literal array
+ * Raw source text of the alias plan, used to inspect literal array
  * keys BEFORE PHP merges/dedupes them at runtime.
  */
 function aliasPlanMethodSource(): string
 {
-    $method = new ReflectionMethod(StarterKitServiceProvider::class, 'backwardCompatAliasPlan');
+    $method = new ReflectionMethod(BackwardCompatAliasRegistrar::class, 'plan');
     $lines = file($method->getFileName());
 
     return implode('', array_slice(

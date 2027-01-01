@@ -10,6 +10,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 /**
  * Resolved FileManager context — carries the owner model and ownership identity
  * used to scope folder trees, media queries, and PathGenerator output.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class FileManagerContextDTO extends BaseDTO
 {
@@ -48,7 +50,7 @@ readonly class FileManagerContextDTO extends BaseDTO
 
         $owner = $definition->resolveOwner($contextId);
 
-        return new self(
+        return new static(
             context: $context,
             contextId: $contextId,
             owner: $owner,

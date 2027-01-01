@@ -1081,7 +1081,7 @@ class EjectCommand extends Command
      * method of app/Providers/DomainServiceProvider.php.
      *
      * Why this is required: after ejection the consumer's App action dispatches
-     * the App event, but the vendor binding in registerEventListeners() is keyed
+     * the App event, but the vendor binding in KitEventRegistrar::registerListeners() is keyed
      * by the VENDOR FQCN — it never matches the App-namespaced dispatch, so the
      * audit listener would silently stop. Re-binding with App FQCNs here keeps it
      * firing. No double-fire: the vendor binding becomes dormant (the vendor
@@ -1309,7 +1309,7 @@ class EjectCommand extends Command
 
         // v13.6.0 vendor-first HTTP layer summary (controllers + requests +
         // resources + route).
-        $resourceCount = $httpResult['resources'] ?? 0;
+        $resourceCount = $httpResult['resources'];
         if ($httpResult['controllers'] > 0 || $httpResult['requests'] > 0 || $resourceCount > 0) {
             $this->components->twoColumnDetail(
                 '<fg=green>HTTP files</>',

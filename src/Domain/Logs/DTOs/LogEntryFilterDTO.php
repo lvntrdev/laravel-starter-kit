@@ -9,6 +9,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
  * Filter / pagination payload for LogEntryQuery.
  * Entries are returned newest first; `cursor` is the byte offset returned by
  * the previous page's `next_cursor` (where that page's oldest entry began).
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class LogEntryFilterDTO extends BaseDTO
 {

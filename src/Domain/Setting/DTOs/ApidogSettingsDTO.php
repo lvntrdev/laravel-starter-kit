@@ -9,8 +9,10 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
  *
  * `access_token` follows the same rule as Turnstile's secret — a blank
  * submission means "keep the currently stored value".
+ *
+ * @phpstan-consistent-constructor
  */
-readonly class ApidogSettingsDTO extends BaseDTO
+readonly class ApidogSettingsDTO extends BaseDTO implements SettingsPayload
 {
     public function __construct(
         public ?string $accessToken,

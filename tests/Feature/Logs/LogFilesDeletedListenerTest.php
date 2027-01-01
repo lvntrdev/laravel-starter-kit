@@ -14,7 +14,7 @@
 | dispatcher matches listeners by string key, so the two strings never met and
 | the audit log was silently lost on every fresh install.
 |
-| Fix: StarterKitServiceProvider::registerEventListeners() now binds the
+| Fix: KitEventRegistrar::registerListeners() now binds the
 | listener with the vendor FQCN on BOTH sides; the stub no longer registers it.
 |
 | These tests prove the REAL dispatch→listen match (not Event::fake — a fake

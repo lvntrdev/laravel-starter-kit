@@ -72,7 +72,7 @@ src/Domain/Logs/   (Lvntr\StarterKit\Domain\Logs\)
     └── LaravelLogParser.php    # stateless line parser; multiline stack-trace aware
 ```
 
-`LogFilesDeleted → LogActivityForLogFilesDeleted` is wired in `StarterKitServiceProvider::registerEventListeners()` (vendor), with both sides bound to the vendor FQCN so the dispatched event matches the registration key.
+`LogFilesDeleted → LogActivityForLogFilesDeleted` is wired in `KitEventRegistrar::registerListeners()` (vendor), with both sides bound to the vendor FQCN so the dispatched event matches the registration key.
 
 ### Streaming entry reader
 

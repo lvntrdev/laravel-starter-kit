@@ -2,6 +2,25 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2027-01-01 — v13.14.1
+
+### Güvenlik
+
+- Kullanıcılar ekranında ve API üzerinden kendi parolanızı veya e-posta adresinizi değiştirirken mevcut parolanızı girmeniz gerekir. Profil ekranında da e-posta değişirken aynı kontrol yapılır. Diğer düzenlemelerde mevcut yetki kuralları korunur.
+- On ayar rotası, uygulama bu rotaları yalnızca grup yetkisiyle yeniden tanımladığında da okuma veya güncelleme iznini denetler. Depolama taşıma durumunu görüntülemek için `settings.update` gerekir.
+
+### Düzeltildi
+
+- Aynı rota birden fazla istekte kullanıldığında Fortify hız sınırlarını ve Turnstile kontrolünü yalnızca bir kez ekler. Precognition doğrulama isteklerinde veri yazılmasını engellemeye devam eder.
+- Yapılandırma önbelleğe alındığında `VITE_SK_THEME` değeri korunur. Geçerli tema işaret dosyası önceliklidir.
+- API isteklerinde Role ve Permission modelleri User ile aynı `web` yetkilerini kullanır. Kişisel erişim belirteci üretilirken işlemi yapan kişi ile belirtecin sahibi ayrı kaydedilir.
+
+### Değişti
+
+- Servis sağlayıcısının sınıf eşlemeleri, rota, kimlik doğrulama, şifreleme ve olay kayıtları ayrı sınıflara taşındı. Ayar DTO’larının diziye dönüşümü için ortak bir arayüz eklendi.
+
+**Güncelleme.** API istemcilerinde kendi e-posta adresini veya parolasını değiştiren kullanıcı için `current_password` gönderin. `composer sk-update` komutunu çalıştırın, atlanan kimlik doğrulama dosyalarını ve formları birleştirin. Ön yüzü yeniden derleyip yapılandırma önbelleğini yenileyin. [Geçiş rehberini inceleyin](UPGRADE.md#v13141).
+
 ## 2026-12-31 — v13.14.0
 
 ### Eklendi

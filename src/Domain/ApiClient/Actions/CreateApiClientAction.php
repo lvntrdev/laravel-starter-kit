@@ -52,7 +52,7 @@ class CreateApiClientAction
                 ->event('created')
                 ->withProperties([
                     'client_id' => $client->id,
-                    'name' => $client->name,
+                    'name' => $client->getAttribute('name'),
                     'grant_type' => $grantType,
                 ])
                 ->log('OAuth client created');

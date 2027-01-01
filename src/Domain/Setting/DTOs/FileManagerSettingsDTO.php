@@ -4,7 +4,8 @@ namespace Lvntr\StarterKit\Domain\Setting\DTOs;
 
 use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 
-readonly class FileManagerSettingsDTO extends BaseDTO
+/** @phpstan-consistent-constructor */
+readonly class FileManagerSettingsDTO extends BaseDTO implements SettingsPayload
 {
     /**
      * @param  array<int, string>  $acceptedMimes

@@ -234,10 +234,6 @@ trait InjectsBootstrap
         $names = [];
 
         foreach ($array->items as $item) {
-            if (! $item instanceof Node\ArrayItem) {
-                continue;
-            }
-
             if ($item->value instanceof Node\Expr\ClassConstFetch
                 && $item->value->class instanceof Node\Name
             ) {

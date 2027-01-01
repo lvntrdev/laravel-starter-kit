@@ -162,7 +162,7 @@ trait RemovesRetiredFiles
 
         foreach (self::VENDOR_MIGRATED_MODULES as $layers) {
             foreach (['php', 'vue'] as $layer) {
-                $entries = $layers[$layer] ?? [];
+                $entries = $layers[$layer];
 
                 if ($entries === []) {
                     continue;
@@ -326,7 +326,7 @@ trait RemovesRetiredFiles
     private function vendorMigratedModulesHaveVuePages(): bool
     {
         foreach (self::VENDOR_MIGRATED_MODULES as $layers) {
-            foreach ($this->vendorMigratedLayerFiles($layers['vue'] ?? []) as $relativePath) {
+            foreach ($this->vendorMigratedLayerFiles($layers['vue']) as $relativePath) {
                 if ($this->files->exists(base_path($relativePath))) {
                     return true;
                 }

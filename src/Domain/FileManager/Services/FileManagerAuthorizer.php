@@ -3,7 +3,7 @@
 namespace Lvntr\StarterKit\Domain\FileManager\Services;
 
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Lvntr\StarterKit\Domain\FileManager\DTOs\FileManagerContextDTO;
 use Lvntr\StarterKit\Domain\FileManager\Support\ContextRegistry;
@@ -65,10 +65,9 @@ class FileManagerAuthorizer
 
     private function assert(FileManagerContextDTO $context, string $ability): void
     {
-        /** @var Authenticatable|null $user */
         $user = Auth::user();
 
-        if ($user === null) {
+        if (! $user instanceof Model) {
             throw new AuthorizationException;
         }
 

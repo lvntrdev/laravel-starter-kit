@@ -7,6 +7,8 @@ use Lvntr\StarterKit\Domain\Shared\DTOs\BaseDTO;
 /**
  * Data Transfer Object for creating or updating a role.
  * Carries validated data from FormRequest to Action layer.
+ *
+ * @phpstan-consistent-constructor
  */
 readonly class RoleDTO extends BaseDTO
 {

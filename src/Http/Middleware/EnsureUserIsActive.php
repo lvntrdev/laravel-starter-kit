@@ -123,7 +123,7 @@ class EnsureUserIsActive
      * Guards consulted for an authenticated user.
      *
      * `api` is listed even though Laravel's default `auth.php` no longer
-     * declares it — StarterKitServiceProvider::configurePassport() synthesises
+     * declares it — AuthSecurityRegistrar::configurePassport() synthesises
      * it when Passport is installed. A guard that does not exist is skipped.
      *
      * @var list<string>

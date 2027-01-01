@@ -222,7 +222,7 @@ class UpgradeCommand extends Command
 
         $installed = InstalledVersions::getPrettyVersion('lvntr/laravel-starter-kit') ?? 'unknown';
         $normalized = ltrim((string) $installed, 'v');
-        $major = (int) (explode('.', $normalized)[0] ?? 0);
+        $major = (int) explode('.', $normalized)[0];
 
         // Dev installs (e.g. "dev-main") cannot be reliably version-checked,
         // so trust them when the Laravel version check has already passed.
@@ -284,8 +284,7 @@ class UpgradeCommand extends Command
             }
 
             foreach ($array->items as $item) {
-                if (! $item instanceof Node\ArrayItem
-                    || ! $item->key instanceof Node\Scalar\String_
+                if (! $item->key instanceof Node\Scalar\String_
                     || $item->key->value !== 'display_timezone'
                     || ! $item->value instanceof Node\Expr\FuncCall
                     || ! $item->value->name instanceof Node\Name
@@ -606,8 +605,7 @@ class UpgradeCommand extends Command
     private function findArrayItem(Node\Expr\Array_ $array, string $key): ?Node\ArrayItem
     {
         foreach ($array->items as $item) {
-            if ($item instanceof Node\ArrayItem
-                && $item->key instanceof Node\Scalar\String_
+            if ($item->key instanceof Node\Scalar\String_
                 && $item->key->value === $key
             ) {
                 return $item;
