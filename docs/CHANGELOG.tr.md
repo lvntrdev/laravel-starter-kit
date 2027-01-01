@@ -19,7 +19,7 @@ Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
 - Servis sağlayıcısının sınıf eşlemeleri, rota, kimlik doğrulama, şifreleme ve olay kayıtları ayrı sınıflara taşındı. Ayar DTO’larının diziye dönüşümü için ortak bir arayüz eklendi.
 
-**Güncelleme.** API istemcilerinde kendi e-posta adresini veya parolasını değiştiren kullanıcı için `current_password` gönderin. `composer sk-update` komutunu çalıştırın, atlanan kimlik doğrulama dosyalarını ve formları birleştirin. Ön yüzü yeniden derleyip yapılandırma önbelleğini yenileyin. [Geçiş rehberini inceleyin](UPGRADE.md#v13141).
+**Güncelleme.** API istemcilerinde kendi e-posta adresini veya parolasını değiştiren kullanıcı için `current_password` gönderin. `composer sk-update` komutunu çalıştırın, atlanan kimlik doğrulama dosyalarını ve formları birleştirin. Ön yüzü yeniden derleyip yapılandırma önbelleğini yenileyin. [Geçiş rehberini inceleyin](UPGRADE.tr.md#v13141).
 
 ## 2026-12-31 — v13.14.0
 
@@ -427,7 +427,7 @@ Düzeltmelerin bir kısmı projenizdeki dosyalardadır; almak için `php artisan
 
 ### Düzeltildi
 
-- **`sk:update` artık kendi bağımlılık yükseltmesinin yol açtığı `ERESOLVE` hatasından nasıl çıkılacağını söylüyor.** 13.7.0 frontend araç zincirini güncel sürümlere taşıdı, `@tiptap/*` dahil (`^3.27.1` → `^3.31.3`). Uygulamanın `package.json`'ına birleştirme sorunsuz oturuyor, ama 13.6.x'ten devralınan `package-lock.json` hâlâ eski grafiği sabitliyor — ve her `@tiptap/extension-*` paketi `@tiptap/core`'a *tam sürüm* peer bağımlılığı tanımladığı için npm ailenin yarısını yükseltemiyor ve `ERESOLVE` ile duruyor. İki komut da yalnızca `npm install && npm run build` yazdırıyordu; yani patlayan komutun kendisini. `sk:update` artık birleştirmenin uygulamada zaten var olan bir kısıtı değiştirdiğini tespit edip yanına lockfile kurtarma satırını basıyor; `sk:upgrade` de kendi `npm install` adımı başarısız olduğunda aynı satırı basıyor. Kurtarma [UPGRADE.md](UPGRADE.tr.md) içinde belgelendi — `rm -rf node_modules package-lock.json && npm install`; `--force` ya da `--legacy-peer-deps` asla, çünkü ikisi de etrafındaki extension'ların derlenmediği bir `@tiptap/core` kuruyor.
+- **`sk:update` artık kendi bağımlılık yükseltmesinin yol açtığı `ERESOLVE` hatasından nasıl çıkılacağını söylüyor.** 13.7.0 frontend araç zincirini güncel sürümlere taşıdı, `@tiptap/*` dahil (`^3.27.1` → `^3.31.3`). Uygulamanın `package.json`'ına birleştirme sorunsuz oturuyor, ama 13.6.x'ten devralınan `package-lock.json` hâlâ eski grafiği sabitliyor — ve her `@tiptap/extension-*` paketi `@tiptap/core`'a *tam sürüm* peer bağımlılığı tanımladığı için npm ailenin yarısını yükseltemiyor ve `ERESOLVE` ile duruyor. İki komut da yalnızca `npm install && npm run build` yazdırıyordu; yani patlayan komutun kendisini. `sk:update` artık birleştirmenin uygulamada zaten var olan bir kısıtı değiştirdiğini tespit edip yanına lockfile kurtarma satırını basıyor; `sk:upgrade` de kendi `npm install` adımı başarısız olduğunda aynı satırı basıyor. Kurtarma [UPGRADE.tr.md](UPGRADE.tr.md) içinde belgelendi — `rm -rf node_modules package-lock.json && npm install`; `--force` ya da `--legacy-peer-deps` asla, çünkü ikisi de etrafındaki extension'ların derlenmediği bir `@tiptap/core` kuruyor.
 
 ## 2026-09-08 — v13.7.2
 
@@ -1501,7 +1501,7 @@ php artisan sk:update
 
 ### Major sürüm — Vendor-first runtime ve frontend UI lib taşıması
 
-Starter kit runtime tamamen vendor'a taşındı. FileManager backend, paylaşılan base sınıflar, trait'ler, helper'lar, middleware'ler, ApiResponse ve route loader artık `vendor/lvntr/laravel-starter-kit/src/` altında `Lvntr\StarterKit\` namespace'iyle çalışıyor. Frontend bileşen kütüphanesi (`DatatableBuilder`, `FormBuilder`, `TabBuilder`, `FileManager`, `Skeleton`, `ui`) de artık paketin canonical konumunda, app tarafı vendor symlink üzerinden tüketiyor. Mevcut uygulamalar yalnızca `composer update` çalıştırmalı; hiçbir dosya değişmez, rota adı kırılmaz, `php artisan migrate` "Nothing to migrate" döner. Frontend geçişi tamamen isteğe bağlıdır. Yükseltme talimatları: [UPGRADE.md](UPGRADE.md).
+Starter kit runtime tamamen vendor'a taşındı. FileManager backend, paylaşılan base sınıflar, trait'ler, helper'lar, middleware'ler, ApiResponse ve route loader artık `vendor/lvntr/laravel-starter-kit/src/` altında `Lvntr\StarterKit\` namespace'iyle çalışıyor. Frontend bileşen kütüphanesi (`DatatableBuilder`, `FormBuilder`, `TabBuilder`, `FileManager`, `Skeleton`, `ui`) de artık paketin canonical konumunda, app tarafı vendor symlink üzerinden tüketiyor. Mevcut uygulamalar yalnızca `composer update` çalıştırmalı; hiçbir dosya değişmez, rota adı kırılmaz, `php artisan migrate` "Nothing to migrate" döner. Frontend geçişi tamamen isteğe bağlıdır. Yükseltme talimatları: [UPGRADE.tr.md](UPGRADE.tr.md).
 
 #### Changed
 
@@ -1541,7 +1541,7 @@ composer update lvntr/laravel-starter-kit
 php artisan migrate
 ```
 
-Mevcut `app/Domain/FileManager/`, `app/Domain/Shared/`, `app/Traits/`, `app/Helpers/sk-helpers.php` gibi dosyalar yerinde kalır ve çalışmaya devam eder. Bu dosyaları vendor versiyonuyla değiştirmek tamamen isteğe bağlıdır. Frontend cleanup (Vite alias'ını vendor path'e yönlendirme ve app tarafındaki kopyayı silme) da opt-in'dir. Her iki rehber için bkz. [UPGRADE.md](UPGRADE.md).
+Mevcut `app/Domain/FileManager/`, `app/Domain/Shared/`, `app/Traits/`, `app/Helpers/sk-helpers.php` gibi dosyalar yerinde kalır ve çalışmaya devam eder. Bu dosyaları vendor versiyonuyla değiştirmek tamamen isteğe bağlıdır. Frontend cleanup (Vite alias'ını vendor path'e yönlendirme ve app tarafındaki kopyayı silme) da opt-in'dir. Her iki rehber için bkz. [UPGRADE.tr.md](UPGRADE.tr.md).
 
 ---
 

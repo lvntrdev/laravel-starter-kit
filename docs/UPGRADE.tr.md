@@ -1,6 +1,34 @@
 # UPGRADE — Lvntr Starter Kit
 
-Bu dosya büyük sürümler arası geçiş rehberidir. Her sürüm kendi bölümünü taşır; son sürüm en üstte. Küçük hata düzeltmeleri yalnız `CHANGELOG.md`'de listelenir — bu dosyaya sadece **publish edilmiş** (yani `sk:install` ile user app'ine kopyalanan) dosyalara dokunan değişiklikler girer, çünkü bu tip değişiklikleri `composer update` tek başına taşımaz.
+Bu rehber, mevcut uygulamalarda elle yapılması gereken değişiklikleri en yeni sürümden başlayarak açıklar. `composer update`, `sk:install` ile uygulamanıza kopyalanmış dosyaları güncellemez. Ek işlem gerektirmeyen düzeltmeleri [değişiklik notlarında](CHANGELOG.tr.md) bulabilirsiniz.
+
+---
+
+## v13.14.1
+
+**Formları ve sunucu tarafındaki değişiklikleri birlikte yayımlayın.** Bu sürüm için veritabanı değişikliği gerekmez.
+
+### API istemcilerini güncelleyin
+
+Oturum açmış kullanıcı kendi e-posta adresini değiştirirken veya yeni bir parola belirlerken `/api/v1/users/{user}` adresine gönderilen `PUT` veya `PATCH` isteğinin gövdesine `current_password` alanını ekleyin. Yeni parolayla birlikte `password_confirmation` göndermeye devam edin. Mevcut parola eksik veya yanlışsa API, HTTP 422 yanıtında `current_password` alanı için doğrulama hatası döndürür.
+
+Diğer düzenlemelerde veya yetkili bir yönetici başka bir hesabı güncellerken bu alanı göndermeyin. Mevcut parolayı saklamayın, günlüklere yazmayın ve önceki istekten alıp yeniden göndermeyin. Henüz yerel parolası olmayan kullanıcılar önce hesap kurtarma adımlarını izleyerek parola belirlemelidir.
+
+### Uygulamanızdaki dosyaları güncelleyin
+
+`composer sk-update` çalıştırın. Aşağıdaki dosyaları `vendor/lvntr/laravel-starter-kit/stubs/` altındaki karşılıklarıyla karşılaştırın. Güncelleme sırasında atlanan değişiklikleri özelleştirdiğiniz dosyalara elle uygulayın.
+
+- **Kullanıcı doğrulaması.** `app/Http/Requests/{Api,Admin}/User/UpdateUserRequest.php` dosyalarına kullanıcının kendi hesabını güncellemesine ilişkin kuralları ekleyin. `app/Http/Controllers/{Api,Admin}/UserController.php` dosyalarında mevcut parolayı DTO’ya aktarmayın. `app/Actions/Fortify/UpdateUserProfileInformation.php` dosyasına e-posta değişikliği kontrolünü ekleyin.
+- **Formlar.** `resources/js/pages/Admin/Users/components/UserForm.vue` ve `resources/js/pages/Profile/components/ProfileInfoTab.vue` dosyalarındaki mevcut parola alanlarını ve ilgili doğrulama değişikliklerini uygulayın.
+- **Fortify.** `app/Providers/FortifyServiceProvider.php` içindeki rota dinleyicisini güncelleyin. Böylece art arda gelen isteklerde aynı ara katman tekrar eklenmez. Parola sıfırlama ayarını her istekte denetlemeye devam edin.
+- **Roller ve izinler.** Tek guard kullanıyorsanız `app/Models/Role.php` ve `app/Models/Permission.php` dosyalarında User modeliyle aynı guard’ı (`web`) kullanın. Ayrı izin kümeleriniz varsa mevcut guard seçiminizi koruyun ve kayıtları gözden geçirin. Bu sürüm veritabanındaki guard adlarını değiştirmez.
+- **Ayarlar ve API istemcileri.** Tanımlar, sistem duyurusu, sosyal giriş ve depolama taşıma için özelleştirdiğiniz rotaları inceleyin. Tanım listesini görmek için `settings.read`, taşıma durumunu görüntülemek dahil diğer dokuz işlem için `settings.update` gerekir. API istemcileri modülünü uygulamanıza aktardıysanız `CreatePersonalAccessTokenAction` içinde işlemi yapan kullanıcının kaydedilmesine ilişkin değişikliği de uygulayın.
+
+### Derleyin ve doğrulayın
+
+`npm run build` çalıştırın. Yapılandırma önbelleği kullanıyorsanız `php artisan config:cache` ile yenileyin. Dağıtımdan sonra uzun süre çalışan işçileri yeniden başlatın.
+
+Kullanıcının mevcut parolasını girmeden kendi e-posta adresini veya parolasını değiştiremediğini doğrulayın. Ardından e-posta adresini aynı bırakıp yalnızca adını değiştirdiğinde kaydın parola sorulmadan güncellendiğini kontrol edin.
 
 ---
 
