@@ -180,6 +180,7 @@
     async function confirmTwoFactor() {
         confirmForm.post(withBasePath('/user/confirmed-two-factor-authentication'), {
             preserveScroll: true,
+            errorBag: 'confirmTwoFactorAuthentication',
             onSuccess: async () => {
                 confirmForm.reset();
                 qrCodeSvg.value = '';

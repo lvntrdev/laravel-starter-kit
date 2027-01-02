@@ -1,12 +1,14 @@
 <?php
 
 use App\Actions\Fortify\PasswordValidationRules;
+use App\Actions\Fortify\UpdateUserPassword;
 use App\Models\User;
 use App\Support\PasswordPolicy;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 /*
 |--------------------------------------------------------------------------
@@ -31,6 +33,7 @@ use Illuminate\Validation\Rules\Password;
 
 require_once dirname(__DIR__, 3).'/stubs/app/Support/PasswordPolicy.php';
 require_once dirname(__DIR__, 3).'/stubs/app/Actions/Fortify/PasswordValidationRules.php';
+require_once dirname(__DIR__, 3).'/stubs/app/Actions/Fortify/UpdateUserPassword.php';
 
 if (! class_exists(User::class)) {
     require_once dirname(__DIR__, 3).'/stubs/app/Models/User.php';
@@ -224,6 +227,41 @@ beforeEach(function (): void {
         });
     }
 });
+
+it('reports Fortify password errors in the updatePassword bag by field', function (array $input, string $field): void {
+    passwordPolicyBridge(['min_length' => 10, 'require_numbers' => true]);
+    $current = str_repeat('a', 12);
+    $user = stampingUserClass()::create([
+        'first_name' => 'Password',
+        'last_name' => 'Validation',
+        'email' => 'password-validation@example.test',
+        'password' => $current,
+    ]);
+    $this->actingAs($user, 'web');
+    $originalHash = $user->password;
+
+    try {
+        (new UpdateUserPassword)->update($user, $input + [
+            'current_password' => $current,
+            'password' => 'Long-Example-123',
+            'password_confirmation' => 'Long-Example-123',
+        ]);
+        $this->fail('Expected Fortify to reject the password update.');
+    } catch (ValidationException $exception) {
+        expect($exception->errorBag)->toBe('updatePassword')
+            ->and(array_keys($exception->errors()))->toBe([$field])
+            ->and($user->refresh()->password)->toBe($originalHash);
+    }
+})->with([
+    'six characters' => function (): array {
+        $short = str_repeat('a', 5).'1';
+
+        return [['password' => $short, 'password_confirmation' => $short], 'password'];
+    },
+    'incorrect current password' => [['current_password' => 'incorrect-fixture-input'], 'current_password'],
+    'confirmation mismatch' => [['password_confirmation' => 'Different-Example-123'], 'password_confirmation'],
+    'empty confirmation' => [['password_confirmation' => ''], 'password_confirmation'],
+]);
 
 it('stamps password_changed_at on create at the model boundary', function (): void {
     $user = stampingUserClass()::create([

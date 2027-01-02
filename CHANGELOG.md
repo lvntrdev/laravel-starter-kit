@@ -5,6 +5,12 @@ All notable changes to `lvntr/laravel-starter-kit` will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.14.2] - 2027-01-02
+
+### Fixed
+
+- Add the optional `errorBag` to FormBuilder submit configuration and pass named Inertia validation bags through FormBuilder, the two-factor setup form and the expired-password form so Fortify errors appear below the affected fields. Password mismatches appear under password confirmation.
+
 ## [13.14.1] - 2027-01-01
 
 ### Security

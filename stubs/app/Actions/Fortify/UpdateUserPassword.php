@@ -20,9 +20,13 @@ class UpdateUserPassword implements UpdatesUserPasswords
      */
     public function update(User $user, array $input): void
     {
+        // Attach confirmation failures to the repeated field and keep the shared password rules.
+        $passwordRules = array_filter($this->passwordRules(), static fn ($rule): bool => $rule !== 'confirmed');
+
         Validator::make($input, [
             'current_password' => ['required', 'string', 'current_password:web'],
-            'password' => $this->passwordRules(),
+            'password' => $passwordRules,
+            'password_confirmation' => ['required_with:password', 'same:password'],
         ], [
             'current_password.current_password' => __('The provided password does not match your current password.'),
         ])->validateWithBag('updatePassword');

@@ -4,6 +4,17 @@ Bu rehber, mevcut uygulamalarda elle yapılması gereken değişiklikleri en yen
 
 ---
 
+## v13.14.2
+
+`composer sk-update` komutunu çalıştırıp `npm run build` ile ön yüzü yeniden derleyin. Güncelleyici özelleştirilmiş dosyaları atlarsa paketin şablonlarından şu değişiklikleri birleştirin.
+
+- `resources/js/pages/Profile/components/PasswordTab.vue` formuna ve `resources/js/pages/Auth/PasswordExpired.vue` dosyasındaki Inertia gönderim seçeneklerine `errorBag: 'updatePassword'` ekleyin.
+- `resources/js/pages/Profile/components/ProfileInfoTab.vue` formuna `errorBag: 'updateProfileInformation'` ekleyin.
+- `resources/js/pages/Profile/components/TwoFactorTab.vue` dosyasındaki kurulum kodu formuna `errorBag: 'confirmTwoFactorAuthentication'` ekleyin.
+- `app/Actions/Fortify/UpdateUserPassword.php` dosyasında mevcut parola politikasını uygulayın ve uyuşmazlığın parola tekrarı alanında görünmesi için doğrulamayı `password_confirmation` alanına bağlayın.
+
+---
+
 ## v13.14.1
 
 **Formları ve sunucu tarafındaki değişiklikleri birlikte yayımlayın.** Bu sürüm için veritabanı değişikliği gerekmez.

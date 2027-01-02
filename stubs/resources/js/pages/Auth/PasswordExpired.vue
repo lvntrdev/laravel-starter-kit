@@ -13,6 +13,7 @@
     const submit = () => {
         form.put(userPassword.update.url(), {
             preserveScroll: true,
+            errorBag: 'updatePassword',
             onFinish: () => form.reset('current_password', 'password', 'password_confirmation'),
         });
     };

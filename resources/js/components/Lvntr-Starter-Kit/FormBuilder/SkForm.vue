@@ -766,7 +766,7 @@
         if (internalForm.processing) {
             return;
         }
-        const { url, method, preserveScroll = true } = props.config.submit;
+        const { url, method, preserveScroll = true, errorBag } = props.config.submit;
 
         // The save checks every step, so a running step check has nothing left to say.
         wizard.cancelCheck();
@@ -777,6 +777,7 @@
         const request = internalForm.transform(toPayload);
         request[method](withBasePath(url), {
                 preserveScroll,
+                errorBag,
                 forceFormData: hasFileFields.value,
                 onSuccess: () => {
                     emit('success');

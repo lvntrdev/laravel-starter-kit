@@ -68,7 +68,7 @@ Bu modda `SkForm` **yalnızca** bağladığın nesneyi okur ve yazar. `initialDa
 - `dataKey(key)`
 - `initialData(record)`
 - `actionsPosition('top' | 'bottom' | 'both')`
-- `submit({ url, method, preserveScroll? })`
+- `submit({ url, method, preserveScroll?, errorBag? })` — Laravel'de `validateWithBag()` çağrısına verdiğiniz adı `errorBag` olarak kullanın. Örneğin `errorBag: 'updatePassword'` ile Inertia o gruptaki hataları ilgili alanlara iletir.
 - `resource({ store, update, data, key, id? })` — `submit`, `dataUrl` ve `dataKey`'i tek bir config'ten türeten kısayol: `id` dolu ise edit modu (PUT ile `update`, veri `data`'dan yüklenir); `id` boş ise create modu (POST ile `store`)
 - `actionLabels(...)`
 - `hideCancel(boolean)`

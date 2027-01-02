@@ -17,6 +17,9 @@ import type { FormBuilderConfig } from '../core';
 
 const apiGet = vi.fn();
 const toastAdd = vi.fn();
+const validationResponse = vi.hoisted(() => ({
+    errors: undefined as Record<string, string | Record<string, string>> | undefined,
+}));
 
 vi.mock('@/composables/useApi', () => ({
     useApi: () => ({ get: apiGet, post: vi.fn(), put: vi.fn(), delete: vi.fn() }),
@@ -42,6 +45,8 @@ vi.mock('@inertiajs/core', async (importOriginal) => {
     interface VisitOptions {
         onBefore?: (visit: unknown) => unknown;
         onStart?: (visit: unknown) => unknown;
+        errorBag?: string;
+        onError?: (errors: Record<string, string>) => unknown;
         onSuccess?: (page: unknown) => unknown;
         onFinish?: (visit: unknown) => unknown;
     }
@@ -50,7 +55,12 @@ vi.mock('@inertiajs/core', async (importOriginal) => {
         options.onBefore?.({});
         options.onStart?.({});
         await Promise.resolve();
-        await options.onSuccess?.({ props: {} });
+        if (validationResponse.errors) {
+            const errors = options.errorBag ? validationResponse.errors[options.errorBag] : validationResponse.errors;
+            await options.onError?.((errors ?? {}) as Record<string, string>);
+        } else {
+            await options.onSuccess?.({ props: {} });
+        }
         options.onFinish?.({});
     }
 
@@ -93,6 +103,7 @@ afterEach(() => {
 beforeEach(() => {
     apiGet.mockReset();
     toastAdd.mockClear();
+    validationResponse.errors = undefined;
 });
 
 interface MountOpts {
@@ -149,6 +160,27 @@ describe('SkForm — v-model external mode (config.submit absent)', () => {
 
         expect(wrapper.emitted('update:modelValue')).toBeTruthy();
         expect(wrapper.emitted('update:modelValue')![0][0]).toEqual({ name: 'Grace' });
+    });
+});
+
+describe('SkForm — submit validation', () => {
+    it.each(['updatePassword', undefined])('shows field errors from the %s error bag', async (errorBag) => {
+        const errors = { current_password: 'The current password is incorrect.' };
+        validationResponse.errors = errorBag
+            ? { [errorBag]: errors, otherForm: { current_password: 'An unrelated error.' } }
+            : errors;
+
+        const config = FB.form()
+            .submit({ url: '/user/password', method: 'put', ...(errorBag ? { errorBag } : {}) })
+            .addFields(FB.password().key('current_password'))
+            .build();
+        const wrapper = full(config);
+
+        wrapper.vm.submit();
+        await flushPromises();
+
+        expect(wrapper.get('#current_password__desc').text()).toBe(errors.current_password);
+        expect(wrapper.emitted('success')).toBeUndefined();
     });
 });
 

@@ -2,6 +2,10 @@
 
 Newly added features and improvements to the starter kit are listed here.
 
+## 2027-01-02 — v13.14.2
+
+- Fortify validation errors now appear under the affected fields in the profile, two-factor setup and expired-password forms. Password confirmation mismatches appear under the confirmation field. See [the upgrade guide](UPGRADE.md#v13142).
+
 ## 2027-01-01 — v13.14.1
 
 ### Security

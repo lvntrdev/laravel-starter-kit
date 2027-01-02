@@ -4,6 +4,17 @@ This file is the cross-major-version migration guide. Every release gets its own
 
 ---
 
+## v13.14.2
+
+Run `composer sk-update` and rebuild with `npm run build`. If the updater skips customized files, merge the following changes from the package stubs.
+
+- Set `errorBag: 'updatePassword'` in `resources/js/pages/Profile/components/PasswordTab.vue` and in the Inertia submit options in `resources/js/pages/Auth/PasswordExpired.vue`.
+- Set `errorBag: 'updateProfileInformation'` in `resources/js/pages/Profile/components/ProfileInfoTab.vue`.
+- Set `errorBag: 'confirmTwoFactorAuthentication'` in the setup-code form in `resources/js/pages/Profile/components/TwoFactorTab.vue`.
+- In `app/Actions/Fortify/UpdateUserPassword.php`, keep the existing password strength policy and validate the confirmation on `password_confirmation` so mismatches appear under the repeated password field.
+
+---
+
 ## v13.14.1
 
 **Deploy the forms and backend together.** For `PUT` or `PATCH /api/v1/users/{user}`, send `current_password` in the request body when the authenticated user changes their own email address or sets a new password. Keep sending `password_confirmation` with a new password. Missing or incorrect proof returns HTTP 422 with a `current_password` validation error. Omit the field for unrelated edits or when an authorized administrator updates another account. Do not store, log or replay it. A user who has never set a local password needs to set one through the account recovery flow first.

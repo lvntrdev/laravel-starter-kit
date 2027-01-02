@@ -14,6 +14,7 @@
                 url: userPassword.update.url(),
                 method: 'put',
                 preserveScroll: true,
+                errorBag: 'updatePassword',
             })
             .addFields(
                 FB.password().key('current_password').toggleMask(),

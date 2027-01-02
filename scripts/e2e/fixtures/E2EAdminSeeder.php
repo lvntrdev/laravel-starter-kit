@@ -39,6 +39,9 @@ class E2EAdminSeeder extends Seeder
 
         $admin = $this->seedAdmin(env('E2E_ADMIN_EMAIL', 'e2e-admin@example.test'), 'Admin', $password);
 
+        // The expired-password spec can age this account without affecting other sign-ins.
+        $this->seedAdmin('e2e-expired-password@example.test', 'ExpiredPassword', $password);
+
         // two-factor.spec.ts turns 2FA on for its user; a separate account keeps
         // a challenge from ever landing in front of the smoke spec's login.
         $this->seedAdmin('e2e-2fa@example.test', 'TwoFactor', $password);

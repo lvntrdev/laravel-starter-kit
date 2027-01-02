@@ -23,13 +23,13 @@ const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'e2e-test-password-only';
 const FIXTURE_DIR = process.env.E2E_FIXTURE_DIR ?? join(tmpdir(), 'sk-e2e-fixture');
 
 /** RFC 6238 TOTP with the defaults Fortify's Google2FA engine uses: SHA-1, 6 digits, 30 s step. */
-function totp(base32Secret: string): string {
+function totp(base32Secret: string, offsetSteps = 0): string {
     const bits = [...base32Secret]
         .map((char) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0'))
         .join('');
     const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
     const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offsetSteps));
     const hmac = createHmac('sha1', key).update(counter).digest();
     const offset = hmac[hmac.length - 1] & 0xf;
 
@@ -86,14 +86,26 @@ test('enable 2FA, pass the login challenge with a recovery code, disable 2FA', a
         // InputOtp renders one textbox per digit. Typing relies on its focus
         // hopping box to box, which drops or misplaces digits; fill each box.
         const verify = page.getByRole('button', { name: 'Verify & Activate' });
-        const digits = page.locator('form').filter({ has: verify }).getByRole('textbox');
-        const code = totp(secret);
-        for (const [index, digit] of [...code].entries()) {
-            await digits.nth(index).fill(digit);
+        const form = page.locator('form').filter({ has: verify });
+        const digits = form.getByRole('textbox');
+        async function enterCode(code: string) {
+            for (const [index, digit] of [...code].entries()) {
+                await digits.nth(index).fill(digit);
+            }
+            for (const [index, digit] of [...code].entries()) {
+                await expect(digits.nth(index)).toHaveValue(digit);
+            }
         }
-        for (const [index, digit] of [...code].entries()) {
-            await expect(digits.nth(index)).toHaveValue(digit);
-        }
+
+        const nearbyCodes = [-2, -1, 0, 1, 2].map((step) => totp(secret, step));
+        const invalidCode = ['111111', '222222', '333333', '444444', '555555', '666666'].find(
+            (candidate) => !nearbyCodes.includes(candidate),
+        )!;
+        await enterCode(invalidCode);
+        await verify.click();
+        await expect(form.getByText('The provided two factor authentication code was invalid.')).toBeVisible();
+
+        await enterCode(totp(secret));
         await verify.click();
 
         await expect(page.getByText('Two-factor authentication is on')).toBeVisible();

@@ -50,6 +50,7 @@
                 url: userProfileInformation.update.url(),
                 method: 'put',
                 preserveScroll: true,
+                errorBag: 'updateProfileInformation',
             })
             .addFields(
                 FB.inputText().key('first_name'),

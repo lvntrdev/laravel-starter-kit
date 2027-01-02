@@ -522,6 +522,8 @@ export interface FormSubmitConfig {
     url: string;
     method: 'post' | 'put' | 'patch';
     preserveScroll?: boolean;
+    /** Inertia validation bag, matching Laravel’s validateWithBag name. */
+    errorBag?: string;
 }
 
 export interface FormResourceConfig {

@@ -68,7 +68,7 @@ In this mode `SkForm` reads and writes **only** the object you bind. `initialDat
 - `dataKey(key)`
 - `initialData(record)`
 - `actionsPosition('top' | 'bottom' | 'both')`
-- `submit({ url, method, preserveScroll? })`
+- `submit({ url, method, preserveScroll?, errorBag? })` — set `errorBag` to the name passed to Laravel's `validateWithBag()`, for example `errorBag: 'updatePassword'`. Inertia passes the selected bag's field errors to the form.
 - `resource({ store, update, data, key, id? })` — shorthand that derives `submit`, `dataUrl`, and `dataKey` from a single config: truthy `id` → edit mode (PUT to `update`, data loaded from `data`); falsy `id` → create mode (POST to `store`)
 - `actionLabels(...)`
 - `hideCancel(boolean)`

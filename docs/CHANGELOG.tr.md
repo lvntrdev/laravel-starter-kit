@@ -2,6 +2,10 @@
 
 Starter kit'e yeni eklenen özellikler ve iyileştirmeler burada listelenir.
 
+## 2027-01-02 — v13.14.2
+
+- Fortify doğrulama hataları profil, iki adımlı doğrulama kurulumu ve süresi dolmuş parola formlarında ilgili alanların altında görünür. Parola tekrarı uyuşmazlıkları tekrar alanında gösterilir. Bkz. [yükseltme rehberi](UPGRADE.tr.md#v13142).
+
 ## 2027-01-01 — v13.14.1
 
 ### Güvenlik
